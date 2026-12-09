@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
+import { Platform } from "react-native";
 
 import { HUNGARIAN_STORES } from "../data/stores";
 import {
@@ -29,6 +30,11 @@ const SETTINGS_STORAGE_KEY = "kupongo.radar.settings.v1";
 const ALERT_COOLDOWNS_KEY = "kupongo.alert.cooldowns.v1";
 const ONBOARDING_DONE_KEY = "kupongo.onboarding.done.v1";
 
+const ENV_API_BASE_URL =
+  typeof process !== "undefined" && process.env?.EXPO_PUBLIC_API_BASE_URL
+    ? process.env.EXPO_PUBLIC_API_BASE_URL
+    : "";
+
 export const DEFAULT_RADAR_SETTINGS: RadarSettings = {
   radiusMeters: 150,
   notifyWhenNoCoupon: true,
@@ -36,18 +42,26 @@ export const DEFAULT_RADAR_SETTINGS: RadarSettings = {
   minTrustPercent: 75,
   cooldownHours: 12,
   mallSummaryEnabled: true,
-  apiBaseUrl: "",
+  apiBaseUrl: ENV_API_BASE_URL,
 };
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+if (Platform.OS !== "web") {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => {
+      const behavior = {
+        shouldShowAlert: true,
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+      };
+      return behavior;
+    },
+  });
+}
 
 export async function setupWatchNotificationCategories(): Promise<void> {
+  if (Platform.OS === "web") return;
   try {
     await Notifications.setNotificationCategoryAsync(WATCH_CATEGORY_HAS_COUPON, [
       {
@@ -302,62 +316,70 @@ export async function sendWatchTestNotification(
 }
 
 // Háttérben futó geofence eseménykezelő anti-spam cooldownnal + Apple Watch / Wear OS kategória akciókkal
-if (!TaskManager.isTaskDefined(KUPONGO_GEOFENCE_TASK)) {
-  TaskManager.defineTask(
-    KUPONGO_GEOFENCE_TASK,
-    async ({
-      data,
-      error,
-    }: TaskManager.TaskManagerTaskBody<{
-      eventType: Location.GeofencingEventType;
-      region: Location.LocationRegion;
-    }>) => {
-      if (error || !data) {
-        return;
-      }
-      if (data.eventType !== Location.GeofencingEventType.Enter) {
-        return;
-      }
-
-      const store = HUNGARIAN_STORES.find((s) => s.id === data.region.identifier);
-      if (!store) {
-        return;
-      }
-
-      let notifyNoCoupon = true;
-      let cooldownHours = DEFAULT_RADAR_SETTINGS.cooldownHours;
-      try {
-        const raw = await AsyncStorage.getItem(SETTINGS_STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw) as Partial<RadarSettings>;
-          if (typeof parsed.notifyWhenNoCoupon === "boolean") {
-            notifyNoCoupon = parsed.notifyWhenNoCoupon;
+if (Platform.OS !== "web") {
+  try {
+    if (!TaskManager.isTaskDefined(KUPONGO_GEOFENCE_TASK)) {
+      TaskManager.defineTask(
+        KUPONGO_GEOFENCE_TASK,
+        async ({
+          data,
+          error,
+        }: TaskManager.TaskManagerTaskBody<{
+          eventType: Location.GeofencingEventType;
+          region: Location.LocationRegion;
+        }>) => {
+          if (error || !data) {
+            return;
           }
-          if (typeof parsed.cooldownHours === "number") {
-            cooldownHours = parsed.cooldownHours;
+          if (data.eventType !== Location.GeofencingEventType.Enter) {
+            return;
           }
+
+          const store = HUNGARIAN_STORES.find(
+            (s) => s.id === data.region.identifier
+          );
+          if (!store) {
+            return;
+          }
+
+          let notifyNoCoupon = true;
+          let cooldownHours = DEFAULT_RADAR_SETTINGS.cooldownHours;
+          try {
+            const raw = await AsyncStorage.getItem(SETTINGS_STORAGE_KEY);
+            if (raw) {
+              const parsed = JSON.parse(raw) as Partial<RadarSettings>;
+              if (typeof parsed.notifyWhenNoCoupon === "boolean") {
+                notifyNoCoupon = parsed.notifyWhenNoCoupon;
+              }
+              if (typeof parsed.cooldownHours === "number") {
+                cooldownHours = parsed.cooldownHours;
+              }
+            }
+          } catch {
+            // Fallback default
+          }
+
+          const hasCoupons = store.coupons.length > 0;
+          if (!hasCoupons && !notifyNoCoupon) {
+            return;
+          }
+
+          const cooldowns = await loadAlertCooldowns();
+          const gate = canAlertStore(cooldowns, store.id, cooldownHours);
+          if (!gate.allowed) {
+            return;
+          }
+
+          const updatedCooldowns = recordStoreAlert(cooldowns, store.id);
+          await saveAlertCooldowns(updatedCooldowns);
+
+          await sendWatchTestNotification(store);
         }
-      } catch {
-        // Fallback default
-      }
-
-      const hasCoupons = store.coupons.length > 0;
-      if (!hasCoupons && !notifyNoCoupon) {
-        return;
-      }
-
-      const cooldowns = await loadAlertCooldowns();
-      const gate = canAlertStore(cooldowns, store.id, cooldownHours);
-      if (!gate.allowed) {
-        return;
-      }
-
-      const updatedCooldowns = recordStoreAlert(cooldowns, store.id);
-      await saveAlertCooldowns(updatedCooldowns);
-
-      await sendWatchTestNotification(store);
+      );
     }
-  );
+  } catch {
+    // Ignore when TaskManager is unavailable
+  }
 }
 
 export async function requestGeofencePermissions(): Promise<{
@@ -367,7 +389,7 @@ export async function requestGeofencePermissions(): Promise<{
 }> {
   const fg = await Location.requestForegroundPermissionsAsync();
   let bgGranted = false;
-  if (fg.status === "granted") {
+  if (fg.status === "granted" && Platform.OS !== "web") {
     try {
       const bg = await Location.requestBackgroundPermissionsAsync();
       bgGranted = bg.status === "granted";
@@ -375,11 +397,19 @@ export async function requestGeofencePermissions(): Promise<{
       bgGranted = false;
     }
   }
-  const notif = await Notifications.requestPermissionsAsync();
+  let notifGranted = false;
+  if (Platform.OS !== "web") {
+    try {
+      const notif = await Notifications.requestPermissionsAsync();
+      notifGranted = notif.status === "granted";
+    } catch {
+      notifGranted = false;
+    }
+  }
   return {
     foreground: fg.status === "granted",
     background: bgGranted,
-    notifications: notif.status === "granted",
+    notifications: notifGranted,
   };
 }
 

@@ -1,3 +1,4 @@
+import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
@@ -36,16 +37,32 @@ export const OnlineCouponCard: React.FC<OnlineCouponCardProps> = ({
     coupon.estimatedSavingHuf ??
     estimateSavingFromBadge(coupon.discountLabel, coupon.minSpendHuf);
 
+  const accentColor = isExpired
+    ? GTA6_THEME.colors.hotPink
+    : isWarning
+    ? GTA6_THEME.colors.gold
+    : GTA6_THEME.colors.turquoise;
+
   return (
-    <View style={styles.card}>
+    <View
+      style={[
+        styles.card,
+        { borderColor: isExpired ? GTA6_THEME.colors.borderPink : GTA6_THEME.colors.borderSubtle, borderLeftColor: accentColor, borderLeftWidth: 4 },
+      ]}
+    >
       <View style={styles.headerRow}>
         <View style={styles.storeMeta}>
           <Text style={styles.storeName}>{coupon.storeName}</Text>
           <Text style={styles.categoryText}>{coupon.category}</Text>
         </View>
-        <View style={styles.discountBadge}>
+        <LinearGradient
+          colors={GTA6_THEME.gradients.hotDeal}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.discountBadge, GTA6_THEME.shadows.glowPink]}
+        >
           <Text style={styles.discountText}>{coupon.discountLabel}</Text>
-        </View>
+        </LinearGradient>
       </View>
 
       <Text style={styles.title}>{coupon.title}</Text>
@@ -63,18 +80,7 @@ export const OnlineCouponCard: React.FC<OnlineCouponCardProps> = ({
             },
           ]}
         >
-          <Text
-            style={[
-              styles.verifyText,
-              {
-                color: isExpired
-                  ? GTA6_THEME.colors.hotPink
-                  : isWarning
-                  ? GTA6_THEME.colors.gold
-                  : GTA6_THEME.colors.turquoise,
-              },
-            ]}
-          >
+          <Text style={[styles.verifyText, { color: accentColor }]}>
             {isExpired
               ? "LEJÁRT"
               : isWarning
@@ -85,6 +91,19 @@ export const OnlineCouponCard: React.FC<OnlineCouponCardProps> = ({
         <Text style={styles.timeText}>{formatRelativeMinutes(coupon.verifiedAtIso)}</Text>
       </View>
 
+      {/* Vizuális bizalmi sáv */}
+      <View style={styles.trustBarTrack}>
+        <View
+          style={[
+            styles.trustBarFill,
+            {
+              width: `${Math.max(6, Math.min(100, trust))}%`,
+              backgroundColor: accentColor,
+            },
+          ]}
+        />
+      </View>
+
       <View style={styles.metaLine}>
         <Text style={styles.metaSmall}>
           {coupon.minSpendHuf > 0
@@ -92,6 +111,13 @@ export const OnlineCouponCard: React.FC<OnlineCouponCardProps> = ({
             : "Nincs minimum kosárérték"}
         </Text>
         <Text style={styles.metaSmall}>{formatExpiryDays(coupon.expiresAtIso)}</Text>
+      </View>
+
+      {/* Perforált kupon-jegy elválasztó félkör kivágásokkal */}
+      <View style={styles.ticketDividerRow}>
+        <View style={[styles.ticketCutout, styles.ticketCutoutLeft]} />
+        <View style={styles.ticketDashLine} />
+        <View style={[styles.ticketCutout, styles.ticketCutoutRight]} />
       </View>
 
       <View style={styles.actionsRow}>
@@ -122,13 +148,17 @@ export const OnlineCouponCard: React.FC<OnlineCouponCardProps> = ({
             <Text style={styles.voteText}>👎 {coupon.failedCount}</Text>
           </TouchableOpacity>
           {onRedeem && (
-            <TouchableOpacity
-              style={styles.redeemPill}
-              onPress={() => onRedeem(coupon)}
-            >
-              <Text style={styles.redeemText}>
-                Beváltottam ✓ (+{estSaving.toLocaleString("hu-HU")} Ft)
-              </Text>
+            <TouchableOpacity activeOpacity={0.88} onPress={() => onRedeem(coupon)}>
+              <LinearGradient
+                colors={GTA6_THEME.gradients.hotDeal}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.redeemPill}
+              >
+                <Text style={styles.redeemText}>
+                  Beváltottam ✓ (+{estSaving.toLocaleString("hu-HU")} Ft)
+                </Text>
+              </LinearGradient>
             </TouchableOpacity>
           )}
         </View>
@@ -144,7 +174,8 @@ const styles = StyleSheet.create({
     borderColor: GTA6_THEME.colors.borderSubtle,
     borderRadius: GTA6_THEME.radii.md,
     padding: 14,
-    marginBottom: 12,
+    marginBottom: 14,
+    overflow: "visible",
   },
   headerRow: {
     flexDirection: "row",
@@ -159,15 +190,14 @@ const styles = StyleSheet.create({
   storeName: {
     color: GTA6_THEME.colors.textIvory,
     fontSize: 16,
-    fontWeight: "800",
+    fontWeight: "900",
   },
   categoryText: {
     color: GTA6_THEME.colors.textDusk,
     fontSize: 12,
   },
   discountBadge: {
-    backgroundColor: GTA6_THEME.colors.hotPink,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 5,
     borderRadius: 8,
   },
@@ -187,7 +217,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 8,
+    marginBottom: 6,
     gap: 8,
   },
   verifyPill: {
@@ -197,20 +227,59 @@ const styles = StyleSheet.create({
   },
   verifyText: {
     fontSize: 11,
-    fontWeight: "800",
+    fontWeight: "900",
   },
   timeText: {
     color: GTA6_THEME.colors.textMuted,
     fontSize: 11,
   },
+  trustBarTrack: {
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: GTA6_THEME.colors.bgInset,
+    overflow: "hidden",
+    marginBottom: 8,
+  },
+  trustBarFill: {
+    height: "100%",
+    borderRadius: 999,
+  },
   metaLine: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginBottom: 10,
+    marginBottom: 8,
   },
   metaSmall: {
     color: GTA6_THEME.colors.textDusk,
     fontSize: 12,
+  },
+  ticketDividerRow: {
+    position: "relative",
+    height: 16,
+    justifyContent: "center",
+    marginBottom: 10,
+    marginHorizontal: -14,
+  },
+  ticketDashLine: {
+    borderBottomWidth: 1,
+    borderStyle: "dashed",
+    borderColor: "rgba(255, 247, 250, 0.16)",
+    marginHorizontal: 12,
+  },
+  ticketCutout: {
+    position: "absolute",
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: GTA6_THEME.colors.bgMidnight,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderSubtle,
+  },
+  ticketCutoutLeft: {
+    left: -9,
+  },
+  ticketCutoutRight: {
+    right: -9,
   },
   actionsRow: {
     flexDirection: "row",
@@ -228,7 +297,7 @@ const styles = StyleSheet.create({
     borderStyle: "dashed",
     borderRadius: 10,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 10,
   },
   codeLabel: {
     color: GTA6_THEME.colors.gold,
@@ -239,7 +308,7 @@ const styles = StyleSheet.create({
   copyHint: {
     color: GTA6_THEME.colors.turquoise,
     fontSize: 11,
-    fontWeight: "800",
+    fontWeight: "900",
   },
   saveBtn: {
     paddingVertical: 10,
@@ -267,6 +336,7 @@ const styles = StyleSheet.create({
   voteBtns: {
     flexDirection: "row",
     flexWrap: "wrap",
+    alignItems: "center",
     gap: 6,
   },
   voteBtn: {
@@ -283,16 +353,13 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   redeemPill: {
-    backgroundColor: "rgba(255, 46, 136, 0.22)",
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.hotPink,
     borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   redeemText: {
     color: GTA6_THEME.colors.textIvory,
     fontSize: 11,
-    fontWeight: "800",
+    fontWeight: "900",
   },
 });

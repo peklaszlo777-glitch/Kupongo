@@ -5,7 +5,7 @@ import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { CardScannerModal } from "./src/components/CardScannerModal";
@@ -61,6 +61,7 @@ import {
 } from "./src/services/geofenceService";
 import {
   awardXpLocally,
+  computeViceRank,
   createLoyaltyCard,
   DEFAULT_SAVINGS_STATS,
   estimateSavingFromBadge,
@@ -385,7 +386,20 @@ export default function App() {
   };
 
   const handleCopyCode = async (code: string) => {
-    await Clipboard.setStringAsync(code);
+    let copied = false;
+    try {
+      await Clipboard.setStringAsync(code);
+      copied = true;
+    } catch {
+      copied = false;
+    }
+    if (!copied && typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(code);
+      } catch {
+        // ignore
+      }
+    }
     setCopiedCode(code);
     try {
       await Haptics.selectionAsync();
@@ -500,6 +514,7 @@ export default function App() {
 
   // Apple Watch / Wear OS értesítés gombok kezelése
   useEffect(() => {
+    if (Platform.OS === "web") return;
     let sub: Notifications.EventSubscription | null = null;
     try {
       sub = Notifications.addNotificationResponseReceivedListener((response) => {
@@ -545,7 +560,7 @@ export default function App() {
     return () => {
       sub?.remove();
     };
-  });
+  }, [stores]);
 
   const handleAddLoyaltyCard = async (input: {
     brandName: string;
@@ -598,241 +613,319 @@ export default function App() {
     [onlineCoupons, savedIds]
   );
 
+  const viceRank = useMemo(
+    () => computeViceRank(savingsStats.xp),
+    [savingsStats.xp]
+  );
+
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
-        <StatusBar style="light" />
-
-        {/* Vice Coast Sunset Header */}
-        <LinearGradient
-          colors={GTA6_THEME.gradients.sunsetHeader}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.header}
+      <View style={styles.webBackdrop}>
+        <SafeAreaView
+          style={[styles.safeArea, Platform.OS === "web" && styles.webAppShell]}
+          edges={["top", "bottom"]}
         >
-          <View>
-            <Text style={styles.brandTitle}>KUPONGO</Text>
-            <Text style={styles.brandSub}>VICE RADAR · MAGYAR KUPONGYŰJTŐ</Text>
+          <StatusBar style="light" />
+
+          {/* Vice Coast Sunset Header */}
+          <LinearGradient
+            colors={GTA6_THEME.gradients.sunsetHeader}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.header}
+          >
+            <View>
+              <Text style={styles.brandTitle}>KUPONGO</Text>
+              <View style={styles.brandSubRow}>
+                <View style={styles.headerLiveDot} />
+                <Text style={styles.brandSub}>VICE RADAR · MAGYAR KUPONGYŰJTŐ</Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              activeOpacity={0.88}
+              style={[styles.headerBadge, GTA6_THEME.shadows.glowTurquoise]}
+              onPress={() => setActiveTab("wallet")}
+            >
+              <Text style={styles.headerBadgeText}>
+                {savingsStats.totalSavedHuf.toLocaleString("hu-HU")} Ft SPÓROLVA
+              </Text>
+              <Text style={styles.headerRankText}>
+                SZINT {viceRank.level} · {viceRank.title}
+              </Text>
+            </TouchableOpacity>
+          </LinearGradient>
+
+          {/* 2px Neon Horizont Csík */}
+          <LinearGradient
+            colors={["#14F1D9", "#FF2E88", "#FFB84D"] as const}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.horizonLine}
+          />
+
+          {/* Belépési Geofence Értesítő Sáv */}
+          <GeofenceBanner
+            alert={activeAlert}
+            onPress={() => {
+              if (activeAlert) setSelectedStoreId(activeAlert.storeId);
+            }}
+            onDismiss={() => setActiveAlert(null)}
+          />
+
+          {/* Aktív képernyő */}
+          <View style={styles.main}>
+            {activeTab === "radar" && (
+              <RadarScreen
+                userLat={userCoords.lat}
+                userLng={userCoords.lng}
+                gpsMode={gpsMode}
+                gpsStatusLabel={gpsStatusLabel}
+                radiusMeters={settings.radiusMeters}
+                proximities={proximities}
+                mallSummary={mallSummary}
+                onlyMallFilter={onlyMallFilter}
+                onToggleMallFilter={() => setOnlyMallFilter((p) => !p)}
+                cooldownHours={settings.cooldownHours}
+                cooldownMutedMessage={cooldownMutedMessage}
+                onClearCooldowns={handleClearCooldowns}
+                onTeleportMall={handleTeleportMall}
+                onUseLiveGps={handleUseLiveGps}
+                onOpenWatchPreview={() =>
+                  setWatchPreviewStoreId(
+                    activeAlert?.storeId ?? proximities[0]?.store.id ?? "store-rossmann"
+                  )
+                }
+                onOpenOnboarding={() => setShowOnboarding(true)}
+                onSimulateEnterStore={handleSimulateEnterStore}
+                onOpenStore={(id) => setSelectedStoreId(id)}
+              />
+            )}
+
+            {activeTab === "online" && (
+              <OnlineScreen
+                coupons={onlineCoupons}
+                savedIds={savedIds}
+                copiedCode={copiedCode}
+                lastSyncIso={lastSyncIso}
+                isSyncing={isSyncing}
+                onRefresh={handleRefreshOnline}
+                onCopyCode={(c) => handleCopyCode(c.code)}
+                onToggleSave={handleToggleSave}
+                onVote={handleVote}
+                onRedeem={(c) =>
+                  handleRedeem({
+                    couponId: c.id,
+                    storeName: c.storeName,
+                    couponCode: c.code,
+                    savedHuf:
+                      c.estimatedSavingHuf ??
+                      estimateSavingFromBadge(c.discountLabel, c.minSpendHuf),
+                  })
+                }
+              />
+            )}
+
+            {activeTab === "wallet" && (
+              <WalletScreen
+                stats={savingsStats}
+                loyaltyCards={loyaltyCards}
+                savedCoupons={savedCoupons}
+                savedIds={savedIds}
+                copiedCode={copiedCode}
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                onClearCooldowns={handleClearCooldowns}
+                onOpenLoyaltyCard={(card) => setSelectedLoyaltyCard(card)}
+                onOpenScanner={() => setShowScanner(true)}
+                onOpenOnboarding={() => setShowOnboarding(true)}
+                onAddLoyaltyCard={handleAddLoyaltyCard}
+                onDeleteLoyaltyCard={handleDeleteLoyaltyCard}
+                onCopyCode={(c) => handleCopyCode(c.code)}
+                onToggleSave={handleToggleSave}
+                onVote={handleVote}
+                onRedeemOnlineCoupon={(c) =>
+                  handleRedeem({
+                    couponId: c.id,
+                    storeName: c.storeName,
+                    couponCode: c.code,
+                    savedHuf:
+                      c.estimatedSavingHuf ??
+                      estimateSavingFromBadge(c.discountLabel, c.minSpendHuf),
+                  })
+                }
+                onSubmitCoupon={handleSubmitCoupon}
+              />
+            )}
           </View>
-          <TouchableOpacity
-            style={styles.headerBadge}
-            onPress={() => setActiveTab("wallet")}
-          >
-            <Text style={styles.headerBadgeText}>
-              {savingsStats.totalSavedHuf.toLocaleString("hu-HU")} Ft SPÓROLVA
-            </Text>
-          </TouchableOpacity>
-        </LinearGradient>
 
-        {/* Belépési Geofence Értesítő Sáv */}
-        <GeofenceBanner
-          alert={activeAlert}
-          onPress={() => {
-            if (activeAlert) setSelectedStoreId(activeAlert.storeId);
-          }}
-          onDismiss={() => setActiveAlert(null)}
-        />
+          {/* Lebegő Neon Alsó Dokk */}
+          <View style={[styles.tabBar, GTA6_THEME.shadows.glowPink]}>
+            <TouchableOpacity
+              style={styles.tabBtn}
+              activeOpacity={0.88}
+              onPress={() => setActiveTab("radar")}
+            >
+              {activeTab === "radar" ? (
+                <LinearGradient
+                  colors={GTA6_THEME.gradients.tabActive}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.tabBtnInner}
+                >
+                  <Text style={[styles.tabLabel, styles.tabLabelActive]}>📡 Radar</Text>
+                </LinearGradient>
+              ) : (
+                <View style={styles.tabBtnInner}>
+                  <Text style={styles.tabLabel}>📡 Radar</Text>
+                </View>
+              )}
+            </TouchableOpacity>
 
-        {/* Aktív képernyő */}
-        <View style={styles.main}>
-          {activeTab === "radar" && (
-            <RadarScreen
-              userLat={userCoords.lat}
-              userLng={userCoords.lng}
-              gpsMode={gpsMode}
-              gpsStatusLabel={gpsStatusLabel}
-              radiusMeters={settings.radiusMeters}
-              proximities={proximities}
-              mallSummary={mallSummary}
-              onlyMallFilter={onlyMallFilter}
-              onToggleMallFilter={() => setOnlyMallFilter((p) => !p)}
-              cooldownHours={settings.cooldownHours}
-              cooldownMutedMessage={cooldownMutedMessage}
-              onClearCooldowns={handleClearCooldowns}
-              onTeleportMall={handleTeleportMall}
-              onUseLiveGps={handleUseLiveGps}
-              onOpenWatchPreview={() =>
-                setWatchPreviewStoreId(
-                  activeAlert?.storeId ?? proximities[0]?.store.id ?? "store-rossmann"
-                )
-              }
-              onOpenOnboarding={() => setShowOnboarding(true)}
-              onSimulateEnterStore={handleSimulateEnterStore}
-              onOpenStore={(id) => setSelectedStoreId(id)}
-            />
-          )}
+            <TouchableOpacity
+              style={styles.tabBtn}
+              activeOpacity={0.88}
+              onPress={() => setActiveTab("online")}
+            >
+              {activeTab === "online" ? (
+                <LinearGradient
+                  colors={GTA6_THEME.gradients.tabActive}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.tabBtnInner}
+                >
+                  <Text style={[styles.tabLabel, styles.tabLabelActive]}>⚡ Online</Text>
+                </LinearGradient>
+              ) : (
+                <View style={styles.tabBtnInner}>
+                  <Text style={styles.tabLabel}>⚡ Online</Text>
+                </View>
+              )}
+            </TouchableOpacity>
 
-          {activeTab === "online" && (
-            <OnlineScreen
-              coupons={onlineCoupons}
-              savedIds={savedIds}
-              copiedCode={copiedCode}
-              lastSyncIso={lastSyncIso}
-              isSyncing={isSyncing}
-              onRefresh={handleRefreshOnline}
-              onCopyCode={(c) => handleCopyCode(c.code)}
-              onToggleSave={handleToggleSave}
-              onVote={handleVote}
-              onRedeem={(c) =>
-                handleRedeem({
-                  couponId: c.id,
-                  storeName: c.storeName,
-                  couponCode: c.code,
-                  savedHuf:
-                    c.estimatedSavingHuf ??
-                    estimateSavingFromBadge(c.discountLabel, c.minSpendHuf),
-                })
-              }
-            />
-          )}
+            <TouchableOpacity
+              style={styles.tabBtn}
+              activeOpacity={0.88}
+              onPress={() => setActiveTab("wallet")}
+            >
+              {activeTab === "wallet" ? (
+                <LinearGradient
+                  colors={GTA6_THEME.gradients.tabActive}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.tabBtnInner}
+                >
+                  <Text style={[styles.tabLabel, styles.tabLabelActive]}>
+                    💳 Tárca ({savedIds.length + loyaltyCards.length})
+                  </Text>
+                </LinearGradient>
+              ) : (
+                <View style={styles.tabBtnInner}>
+                  <Text style={styles.tabLabel}>
+                    💳 Tárca ({savedIds.length + loyaltyCards.length})
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
 
-          {activeTab === "wallet" && (
-            <WalletScreen
-              stats={savingsStats}
-              loyaltyCards={loyaltyCards}
-              savedCoupons={savedCoupons}
-              savedIds={savedIds}
-              copiedCode={copiedCode}
-              settings={settings}
-              onUpdateSettings={handleUpdateSettings}
-              onClearCooldowns={handleClearCooldowns}
-              onOpenLoyaltyCard={(card) => setSelectedLoyaltyCard(card)}
-              onOpenScanner={() => setShowScanner(true)}
-              onOpenOnboarding={() => setShowOnboarding(true)}
-              onAddLoyaltyCard={handleAddLoyaltyCard}
-              onDeleteLoyaltyCard={handleDeleteLoyaltyCard}
-              onCopyCode={(c) => handleCopyCode(c.code)}
-              onToggleSave={handleToggleSave}
-              onVote={handleVote}
-              onRedeemOnlineCoupon={(c) =>
-                handleRedeem({
-                  couponId: c.id,
-                  storeName: c.storeName,
-                  couponCode: c.code,
-                  savedHuf:
-                    c.estimatedSavingHuf ??
-                    estimateSavingFromBadge(c.discountLabel, c.minSpendHuf),
-                })
-              }
-              onSubmitCoupon={handleSubmitCoupon}
-            />
-          )}
-        </View>
+          {/* Üzlet részletező modal */}
+          <StoreDetailModal
+            store={selectedStoreObj?.store ?? null}
+            distanceMeters={selectedStoreObj?.distanceMeters ?? null}
+            copiedCode={copiedCode}
+            matchingLoyaltyCard={matchingLoyaltyCard}
+            onOpenLoyaltyCard={(card) => {
+              setSelectedStoreId(null);
+              setSelectedLoyaltyCard(card);
+            }}
+            onOpenWatchPreview={(store) => {
+              setSelectedStoreId(null);
+              setWatchPreviewStoreId(store.id);
+            }}
+            onClose={() => setSelectedStoreId(null)}
+            onCopyStoreCoupon={(c: StoreCoupon) => handleCopyCode(c.code)}
+            onRedeemStoreCoupon={(store, c) =>
+              handleRedeem({
+                couponId: c.id,
+                storeName: store.name,
+                couponCode: c.code,
+                savedHuf:
+                  c.estimatedSavingHuf ??
+                  estimateSavingFromBadge(c.discountBadge, c.minSpendHuf),
+              })
+            }
+            onJumpToSubmit={() => setActiveTab("wallet")}
+          />
 
-        {/* Alsó 3-füles navigáció */}
-        <View style={styles.tabBar}>
-          <TouchableOpacity
-            style={[styles.tabBtn, activeTab === "radar" && styles.tabBtnActive]}
-            onPress={() => setActiveTab("radar")}
-          >
-            <Text style={[styles.tabLabel, activeTab === "radar" && styles.tabLabelActive]}>
-              Radar
-            </Text>
-          </TouchableOpacity>
+          {/* Teljes képernyős Törzsvásárlói kártya vonalkód modal */}
+          <LoyaltyCardModal
+            card={selectedLoyaltyCard}
+            onClose={() => setSelectedLoyaltyCard(null)}
+          />
 
-          <TouchableOpacity
-            style={[styles.tabBtn, activeTab === "online" && styles.tabBtnActive]}
-            onPress={() => setActiveTab("online")}
-          >
-            <Text style={[styles.tabLabel, activeTab === "online" && styles.tabLabelActive]}>
-              Online Kuponok
-            </Text>
-          </TouchableOpacity>
+          {/* Vonalkód szkenner modal */}
+          <CardScannerModal
+            visible={showScanner}
+            onClose={() => setShowScanner(false)}
+            onScannedCard={handleAddLoyaltyCard}
+          />
 
-          <TouchableOpacity
-            style={[styles.tabBtn, activeTab === "wallet" && styles.tabBtnActive]}
-            onPress={() => setActiveTab("wallet")}
-          >
-            <Text style={[styles.tabLabel, activeTab === "wallet" && styles.tabLabelActive]}>
-              Tárca ({savedIds.length + loyaltyCards.length})
-            </Text>
-          </TouchableOpacity>
-        </View>
+          {/* Apple Watch / Wear OS & Wallet Pass előnézet */}
+          <WatchPreviewModal
+            visible={Boolean(watchPreviewStoreId)}
+            store={watchStoreObj}
+            matchingLoyaltyCard={watchMatchingLoyalty}
+            totalSavedHuf={savingsStats.totalSavedHuf}
+            onClose={() => setWatchPreviewStoreId(null)}
+            onRedeemFromWatch={(store, coupon) =>
+              handleRedeem({
+                couponId: coupon.id,
+                storeName: store.name,
+                couponCode: coupon.code,
+                savedHuf:
+                  coupon.estimatedSavingHuf ??
+                  estimateSavingFromBadge(coupon.discountBadge, coupon.minSpendHuf),
+              })
+            }
+            onSnoozeFromWatch={handleSnoozeStore12h}
+          />
 
-        {/* Üzlet részletező modal */}
-        <StoreDetailModal
-          store={selectedStoreObj?.store ?? null}
-          distanceMeters={selectedStoreObj?.distanceMeters ?? null}
-          copiedCode={copiedCode}
-          matchingLoyaltyCard={matchingLoyaltyCard}
-          onOpenLoyaltyCard={(card) => {
-            setSelectedStoreId(null);
-            setSelectedLoyaltyCard(card);
-          }}
-          onOpenWatchPreview={(store) => {
-            setSelectedStoreId(null);
-            setWatchPreviewStoreId(store.id);
-          }}
-          onClose={() => setSelectedStoreId(null)}
-          onCopyStoreCoupon={(c: StoreCoupon) => handleCopyCode(c.code)}
-          onRedeemStoreCoupon={(store, c) =>
-            handleRedeem({
-              couponId: c.id,
-              storeName: store.name,
-              couponCode: c.code,
-              savedHuf:
-                c.estimatedSavingHuf ??
-                estimateSavingFromBadge(c.discountBadge, c.minSpendHuf),
-            })
-          }
-          onJumpToSubmit={() => setActiveTab("wallet")}
-        />
-
-        {/* Teljes képernyős Törzsvásárlói kártya vonalkód modal */}
-        <LoyaltyCardModal
-          card={selectedLoyaltyCard}
-          onClose={() => setSelectedLoyaltyCard(null)}
-        />
-
-        {/* Vonalkód szkenner modal */}
-        <CardScannerModal
-          visible={showScanner}
-          onClose={() => setShowScanner(false)}
-          onScannedCard={handleAddLoyaltyCard}
-        />
-
-        {/* Apple Watch / Wear OS & Wallet Pass előnézet */}
-        <WatchPreviewModal
-          visible={Boolean(watchPreviewStoreId)}
-          store={watchStoreObj}
-          matchingLoyaltyCard={watchMatchingLoyalty}
-          totalSavedHuf={savingsStats.totalSavedHuf}
-          onClose={() => setWatchPreviewStoreId(null)}
-          onRedeemFromWatch={(store, coupon) =>
-            handleRedeem({
-              couponId: coupon.id,
-              storeName: store.name,
-              couponCode: coupon.code,
-              savedHuf:
-                coupon.estimatedSavingHuf ??
-                estimateSavingFromBadge(coupon.discountBadge, coupon.minSpendHuf),
-            })
-          }
-          onSnoozeFromWatch={handleSnoozeStore12h}
-        />
-
-        {/* App Store & Google Play 3-lépéses engedély varázsló */}
-        <PermissionOnboardingModal
-          visible={showOnboarding}
-          onComplete={async (perms) => {
-            setShowOnboarding(false);
-            await saveOnboardingDone(true);
-            await startLiveGpsTracking(perms);
-          }}
-          onSkipDemo={async () => {
-            setShowOnboarding(false);
-            await saveOnboardingDone(true);
-          }}
-        />
-      </SafeAreaView>
+          {/* App Store & Google Play 3-lépéses engedély varázsló */}
+          <PermissionOnboardingModal
+            visible={showOnboarding}
+            onComplete={async (perms) => {
+              setShowOnboarding(false);
+              await saveOnboardingDone(true);
+              await startLiveGpsTracking(perms);
+            }}
+            onSkipDemo={async () => {
+              setShowOnboarding(false);
+              await saveOnboardingDone(true);
+            }}
+          />
+        </SafeAreaView>
+      </View>
     </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
+  webBackdrop: {
+    flex: 1,
+    backgroundColor: "#04030A",
+    alignItems: Platform.OS === "web" ? "center" : "stretch",
+  },
   safeArea: {
     flex: 1,
     backgroundColor: GTA6_THEME.colors.bgMidnight,
+  },
+  webAppShell: {
+    width: "100%",
+    maxWidth: 460,
+    flex: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: GTA6_THEME.colors.borderPink,
   },
   header: {
     paddingHorizontal: 16,
@@ -843,55 +936,81 @@ const styles = StyleSheet.create({
   },
   brandTitle: {
     color: GTA6_THEME.colors.textIvory,
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: "900",
-    letterSpacing: 1.5,
+    letterSpacing: 1.8,
+  },
+  brandSubRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 2,
+  },
+  headerLiveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: GTA6_THEME.colors.turquoise,
   },
   brandSub: {
-    color: "rgba(255, 247, 250, 0.88)",
+    color: "rgba(255, 247, 250, 0.9)",
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.9,
-    marginTop: 1,
   },
   headerBadge: {
-    backgroundColor: "rgba(13, 11, 26, 0.72)",
+    backgroundColor: "rgba(8, 6, 20, 0.78)",
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.turquoise,
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
+    paddingVertical: 6,
+    borderRadius: 10,
+    alignItems: "flex-end",
   },
   headerBadgeText: {
     color: GTA6_THEME.colors.turquoise,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "900",
+  },
+  headerRankText: {
+    color: GTA6_THEME.colors.gold,
+    fontSize: 9,
+    fontWeight: "800",
+    marginTop: 1,
+  },
+  horizonLine: {
+    height: 2,
+    width: "100%",
   },
   main: {
     flex: 1,
   },
   tabBar: {
     flexDirection: "row",
-    backgroundColor: GTA6_THEME.colors.bgTwilight,
-    borderTopWidth: 1,
-    borderTopColor: GTA6_THEME.colors.borderPink,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 8,
+    backgroundColor: GTA6_THEME.colors.bgGlass,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderPink,
+    borderRadius: 22,
+    marginHorizontal: 12,
+    marginBottom: Platform.OS === "web" ? 10 : 6,
+    padding: 6,
+    gap: 6,
   },
   tabBtn: {
     flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
-    alignItems: "center",
+    borderRadius: 16,
+    overflow: "hidden",
   },
-  tabBtnActive: {
-    backgroundColor: GTA6_THEME.colors.hotPink,
+  tabBtnInner: {
+    paddingVertical: 10,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
   },
   tabLabel: {
     color: GTA6_THEME.colors.textDusk,
-    fontSize: 13,
-    fontWeight: "700",
+    fontSize: 12,
+    fontWeight: "800",
   },
   tabLabelActive: {
     color: GTA6_THEME.colors.textIvory,

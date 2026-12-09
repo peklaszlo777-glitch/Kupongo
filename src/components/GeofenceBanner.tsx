@@ -30,6 +30,7 @@ export const GeofenceBanner: React.FC<GeofenceBannerProps> = ({
         end={{ x: 1, y: 1 }}
         style={[
           styles.banner,
+          alert.hasCoupons ? GTA6_THEME.shadows.glowPink : GTA6_THEME.shadows.glowGold,
           {
             borderColor: alert.hasCoupons
               ? GTA6_THEME.colors.turquoise

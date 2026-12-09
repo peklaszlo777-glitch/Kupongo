@@ -18,7 +18,7 @@ export const SavingsRankCard: React.FC<SavingsRankCardProps> = ({ stats }) => {
       colors={["#2D1645", "#191330", "#121E36"] as const}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
-      style={styles.card}
+      style={[styles.card, GTA6_THEME.shadows.glowPink]}
     >
       <View style={styles.topRow}>
         <View>
@@ -43,7 +43,12 @@ export const SavingsRankCard: React.FC<SavingsRankCardProps> = ({ stats }) => {
           </Text>
         </View>
         <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${rank.progressPct}%` }]} />
+          <LinearGradient
+            colors={["#FF2E88", "#FF6B5B", "#14F1D9"] as const}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={[styles.progressFill, { width: `${rank.progressPct}%` }]}
+          />
         </View>
       </View>
 

@@ -1,3 +1,4 @@
+import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import {
   ScrollView,
@@ -84,24 +85,43 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* GPS / Állapot sáv */}
-      <View style={styles.statusBox}>
+      {/* Vice HUD GPS / Állapot kártya */}
+      <LinearGradient
+        colors={GTA6_THEME.gradients.radarGlass}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.statusBox}
+      >
         <View style={styles.statusLeft}>
-          <Text style={styles.statusTag}>
-            {gpsMode === "live" ? "ÉLŐ GPS AKTÍV" : "ORSZÁGOS SZIMULÁTOR"} • COOLDOWN:{" "}
-            {cooldownHours === 0 ? "Kikapcsolva" : `${cooldownHours} óra`}
-          </Text>
+          <View style={styles.statusTagRow}>
+            <View style={styles.liveDot} />
+            <Text style={styles.statusTag}>
+              {gpsMode === "live" ? "ÉLŐ GPS AKTÍV" : "ORSZÁGOS SZIMULÁTOR"} • COOLDOWN:{" "}
+              {cooldownHours === 0 ? "Ki" : `${cooldownHours}ó`}
+            </Text>
+          </View>
           <Text style={styles.statusText}>{gpsStatusLabel}</Text>
         </View>
         <View style={styles.statusActions}>
-          <TouchableOpacity style={styles.watchQuickBtn} onPress={onOpenWatchPreview}>
+          <TouchableOpacity
+            style={styles.watchQuickBtn}
+            activeOpacity={0.85}
+            onPress={onOpenWatchPreview}
+          >
             <Text style={styles.watchQuickText}>⌚ Óra</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.gpsBtn} onPress={onUseLiveGps}>
-            <Text style={styles.gpsBtnText}>Valódi GPS</Text>
+          <TouchableOpacity activeOpacity={0.85} onPress={onUseLiveGps}>
+            <LinearGradient
+              colors={GTA6_THEME.gradients.hotDeal}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[styles.gpsBtn, GTA6_THEME.shadows.glowPink]}
+            >
+              <Text style={styles.gpsBtnText}>📍 Élő GPS</Text>
+            </LinearGradient>
           </TouchableOpacity>
         </View>
-      </View>
+      </LinearGradient>
 
       {/* Varázsló gyorsgomb */}
       <TouchableOpacity style={styles.onboardPill} onPress={onOpenOnboarding}>
@@ -151,10 +171,30 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
       >
         {HUNGARIAN_MALLS.map((mall) => {
           const isCurrent = mallSummary?.mall.id === mall.id;
+          if (isCurrent) {
+            return (
+              <TouchableOpacity
+                key={mall.id}
+                activeOpacity={0.88}
+                onPress={() => onTeleportMall(mall)}
+              >
+                <LinearGradient
+                  colors={GTA6_THEME.gradients.hotDeal}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[styles.mallPillActive, GTA6_THEME.shadows.glowPink]}
+                >
+                  <Text style={styles.mallPillText}>
+                    {mall.name.replace(" Bevásárlóközpont", "")}
+                  </Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            );
+          }
           return (
             <TouchableOpacity
               key={mall.id}
-              style={[styles.mallPill, isCurrent && styles.mallPillActive]}
+              style={styles.mallPill}
               onPress={() => onTeleportMall(mall)}
             >
               <Text style={styles.mallPillText}>
@@ -208,68 +248,96 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
         <Text style={styles.sectionSub}>Távolság és kupon-elérhetőség szerint rendezve</Text>
       </View>
 
-      {visibleStores.map(({ store, distanceMeters: dist, insideZone, hasCoupons }) => (
-        <TouchableOpacity
-          key={store.id}
-          activeOpacity={0.85}
-          onPress={() => onOpenStore(store.id)}
-          style={[
-            styles.storeCard,
-            insideZone && (hasCoupons ? styles.storeCardInsideHot : styles.storeCardInsideEmpty),
-          ]}
-        >
-          <View style={styles.brandAvatar}>
-            <Text style={styles.brandAvatarText}>{store.brandShort}</Text>
-          </View>
+      {visibleStores.map(({ store, distanceMeters: dist, insideZone, hasCoupons }) => {
+        const topDiscount = store.coupons[0]?.discountBadge;
+        return (
+          <TouchableOpacity
+            key={store.id}
+            activeOpacity={0.85}
+            onPress={() => onOpenStore(store.id)}
+            style={[
+              styles.storeCard,
+              insideZone && (hasCoupons ? styles.storeCardInsideHot : styles.storeCardInsideEmpty),
+            ]}
+          >
+            <LinearGradient
+              colors={
+                hasCoupons
+                  ? GTA6_THEME.gradients.storeAvatarHot
+                  : GTA6_THEME.gradients.storeAvatarEmpty
+              }
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[
+                styles.brandAvatar,
+                {
+                  borderColor: hasCoupons
+                    ? GTA6_THEME.colors.turquoise
+                    : GTA6_THEME.colors.borderGold,
+                },
+              ]}
+            >
+              <Text style={styles.brandAvatarText}>{store.brandShort}</Text>
+            </LinearGradient>
 
-          <View style={styles.storeInfo}>
-            <View style={styles.storeTopLine}>
-              <Text style={styles.storeName}>{store.name}</Text>
-              <Text style={styles.distText}>{dist} m</Text>
-            </View>
-            <Text style={styles.storeCategory}>
-              {store.category} • {store.mallName}
-            </Text>
+            <View style={styles.storeInfo}>
+              <View style={styles.storeTopLine}>
+                <Text style={styles.storeName}>{store.name}</Text>
+                <View style={styles.distChevronRow}>
+                  <Text style={styles.distText}>{dist} m</Text>
+                  <Text style={styles.chevronText}>›</Text>
+                </View>
+              </View>
+              <Text style={styles.storeCategory}>
+                {store.category} • {store.mallName}
+              </Text>
 
-            <View style={styles.badgeRow}>
-              <View
-                style={[
-                  styles.couponBadge,
-                  {
-                    backgroundColor: hasCoupons
-                      ? GTA6_THEME.colors.successBg
-                      : GTA6_THEME.colors.warningBg,
-                    borderColor: hasCoupons
-                      ? GTA6_THEME.colors.turquoise
-                      : GTA6_THEME.colors.gold,
-                  },
-                ]}
-              >
-                <Text
+              <View style={styles.badgeRow}>
+                <View
                   style={[
-                    styles.couponBadgeText,
+                    styles.couponBadge,
                     {
-                      color: hasCoupons
+                      backgroundColor: hasCoupons
+                        ? GTA6_THEME.colors.successBg
+                        : GTA6_THEME.colors.warningBg,
+                      borderColor: hasCoupons
                         ? GTA6_THEME.colors.turquoise
                         : GTA6_THEME.colors.gold,
                     },
                   ]}
                 >
-                  {hasCoupons
-                    ? `VAN KUPON (${store.coupons.length} db)`
-                    : "NINCS AKTÍV KUPON"}
-                </Text>
-              </View>
-
-              {insideZone && (
-                <View style={styles.zoneBadge}>
-                  <Text style={styles.zoneBadgeText}>ZÓNÁN BELÜL</Text>
+                  <Text
+                    style={[
+                      styles.couponBadgeText,
+                      {
+                        color: hasCoupons
+                          ? GTA6_THEME.colors.turquoise
+                          : GTA6_THEME.colors.gold,
+                      },
+                    ]}
+                  >
+                    {hasCoupons
+                      ? `VAN KUPON (${store.coupons.length} db)`
+                      : "NINCS AKTÍV KUPON"}
+                  </Text>
                 </View>
-              )}
+
+                {Boolean(topDiscount) && (
+                  <View style={styles.topDiscountPill}>
+                    <Text style={styles.topDiscountText}>{topDiscount}</Text>
+                  </View>
+                )}
+
+                {insideZone && (
+                  <View style={styles.zoneBadge}>
+                    <Text style={styles.zoneBadgeText}>ZÓNÁN BELÜL</Text>
+                  </View>
+                )}
+              </View>
             </View>
-          </View>
-        </TouchableOpacity>
-      ))}
+          </TouchableOpacity>
+        );
+      })}
     </ScrollView>
   );
 };
@@ -287,15 +355,25 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: GTA6_THEME.colors.bgTwilight,
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
     borderRadius: GTA6_THEME.radii.md,
     padding: 12,
   },
   statusLeft: {
     flex: 1,
     paddingRight: 8,
+  },
+  statusTagRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: GTA6_THEME.colors.turquoise,
   },
   statusTag: {
     color: GTA6_THEME.colors.turquoise,
@@ -306,11 +384,12 @@ const styles = StyleSheet.create({
   statusText: {
     color: GTA6_THEME.colors.textDusk,
     fontSize: 12,
-    marginTop: 2,
+    marginTop: 3,
   },
   statusActions: {
     flexDirection: "row",
     gap: 6,
+    alignItems: "center",
   },
   watchQuickBtn: {
     backgroundColor: GTA6_THEME.colors.bgElevated,
@@ -318,7 +397,7 @@ const styles = StyleSheet.create({
     borderColor: GTA6_THEME.colors.borderTurquoise,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    borderRadius: 8,
+    borderRadius: 9,
   },
   watchQuickText: {
     color: GTA6_THEME.colors.turquoise,
@@ -326,15 +405,14 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   gpsBtn: {
-    backgroundColor: GTA6_THEME.colors.hotPink,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 8,
+    borderRadius: 9,
   },
   gpsBtnText: {
     color: GTA6_THEME.colors.textIvory,
     fontSize: 12,
-    fontWeight: "800",
+    fontWeight: "900",
   },
   onboardPill: {
     marginTop: 8,
@@ -342,7 +420,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.borderSubtle,
     borderRadius: 10,
-    paddingVertical: 7,
+    paddingVertical: 8,
     paddingHorizontal: 10,
     alignItems: "center",
   },
@@ -408,8 +486,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   mallPillActive: {
+    borderWidth: 1,
     borderColor: GTA6_THEME.colors.turquoise,
-    backgroundColor: "rgba(20, 241, 217, 0.14)",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   mallPillText: {
     color: GTA6_THEME.colors.textIvory,
@@ -459,12 +540,10 @@ const styles = StyleSheet.create({
     borderColor: GTA6_THEME.colors.gold,
   },
   brandAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: GTA6_THEME.colors.bgElevated,
+    width: 46,
+    height: 46,
+    borderRadius: 13,
     borderWidth: 1.5,
-    borderColor: GTA6_THEME.colors.borderPink,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -486,10 +565,21 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "800",
   },
+  distChevronRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
   distText: {
     color: GTA6_THEME.colors.turquoise,
     fontSize: 12,
     fontWeight: "800",
+  },
+  chevronText: {
+    color: GTA6_THEME.colors.textMuted,
+    fontSize: 18,
+    fontWeight: "700",
+    lineHeight: 18,
   },
   storeCategory: {
     color: GTA6_THEME.colors.textDusk,
@@ -498,8 +588,9 @@ const styles = StyleSheet.create({
   },
   badgeRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
     marginTop: 8,
   },
   couponBadge: {
@@ -512,8 +603,19 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "800",
   },
-  zoneBadge: {
+  topDiscountPill: {
     backgroundColor: GTA6_THEME.colors.hotPink,
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  topDiscountText: {
+    color: GTA6_THEME.colors.textIvory,
+    fontSize: 11,
+    fontWeight: "900",
+  },
+  zoneBadge: {
+    backgroundColor: GTA6_THEME.colors.neonViolet,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 3,

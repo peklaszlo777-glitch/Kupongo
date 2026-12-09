@@ -1,3 +1,4 @@
+import { LinearGradient } from "expo-linear-gradient";
 import React, { useMemo, useState } from "react";
 import {
   ScrollView,
@@ -74,9 +75,14 @@ export const OnlineScreen: React.FC<OnlineScreenProps> = ({
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Élő ellenőrző fejléc */}
-      <View style={styles.syncCard}>
+      <LinearGradient
+        colors={GTA6_THEME.gradients.radarGlass}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.syncCard, GTA6_THEME.shadows.glowTurquoise]}
+      >
         <View style={styles.syncInfo}>
-          <Text style={styles.syncTitle}>Ellenőrzött Online Kuponok</Text>
+          <Text style={styles.syncTitle}>⚡ Ellenőrzött Online Kuponok</Text>
           <Text style={styles.syncSub}>
             {formatRelativeMinutes(lastSyncIso)} • {coupons.length} aktív magyar kód
           </Text>
@@ -90,7 +96,7 @@ export const OnlineScreen: React.FC<OnlineScreenProps> = ({
             {isSyncing ? "Frissítés..." : "Frissítés ↻"}
           </Text>
         </TouchableOpacity>
-      </View>
+      </LinearGradient>
 
       {/* Kereső + 90% szűrő */}
       <View style={styles.searchRow}>

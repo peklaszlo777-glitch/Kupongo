@@ -25,7 +25,7 @@ export const MallSummaryCard: React.FC<MallSummaryCardProps> = ({
       colors={["#2B184B", "#1A1434", "#122138"] as const}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
-      style={styles.card}
+      style={[styles.card, GTA6_THEME.shadows.glowTurquoise]}
     >
       <View style={styles.topRow}>
         <View style={styles.chip}>
