@@ -1,0 +1,900 @@
+import * as Clipboard from "expo-clipboard";
+import * as Haptics from "expo-haptics";
+import { LinearGradient } from "expo-linear-gradient";
+import * as Location from "expo-location";
+import * as Notifications from "expo-notifications";
+import { StatusBar } from "expo-status-bar";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+
+import { CardScannerModal } from "./src/components/CardScannerModal";
+import { GeofenceBanner } from "./src/components/GeofenceBanner";
+import { LoyaltyCardModal } from "./src/components/LoyaltyCardModal";
+import { PermissionOnboardingModal } from "./src/components/PermissionOnboardingModal";
+import { StoreDetailModal } from "./src/components/StoreDetailModal";
+import { WatchPreviewModal } from "./src/components/WatchPreviewModal";
+import { HUNGARIAN_MALLS } from "./src/data/malls";
+import { VERIFIED_ONLINE_COUPONS } from "./src/data/onlineCoupons";
+import { DEFAULT_USER_COORDS, HUNGARIAN_STORES } from "./src/data/stores";
+import { OnlineScreen } from "./src/screens/OnlineScreen";
+import { RadarScreen } from "./src/screens/RadarScreen";
+import { WalletScreen } from "./src/screens/WalletScreen";
+import {
+  fetchNearbyFromApi,
+  fetchOnlineCouponsFromApi,
+  postCouponToApi,
+  postRedemptionToApi,
+  postVoteToApi,
+} from "./src/services/apiClient";
+import {
+  createUserSubmittedCoupon,
+  loadCustomCoupons,
+  loadRadarSettings,
+  loadSavedCouponIds,
+  refreshVerifiedOnlineCoupons,
+  saveCustomCoupons,
+  saveRadarSettings,
+  saveSavedCouponIds,
+  voteOnCoupon,
+} from "./src/services/couponService";
+import {
+  buildGeofenceAlertForStore,
+  canAlertStore,
+  clearAlertCooldowns,
+  DEFAULT_RADAR_SETTINGS,
+  evaluateMallSummary,
+  evaluateStoreProximity,
+  loadAlertCooldowns,
+  loadOnboardingDone,
+  recordStoreAlert,
+  requestGeofencePermissions,
+  saveAlertCooldowns,
+  saveOnboardingDone,
+  setupWatchNotificationCategories,
+  stopStoreGeofences,
+  syncDynamicGeofences,
+  WATCH_ACTION_OPEN_COUPON,
+  WATCH_ACTION_OPEN_ONLINE,
+  WATCH_ACTION_REDEEM_QUICK,
+  WATCH_ACTION_SNOOZE_12H,
+} from "./src/services/geofenceService";
+import {
+  awardXpLocally,
+  createLoyaltyCard,
+  DEFAULT_SAVINGS_STATS,
+  estimateSavingFromBadge,
+  findMatchingLoyaltyCardForStore,
+  loadLoyaltyCards,
+  loadSavingsStats,
+  recordRedemptionLocally,
+  saveLoyaltyCards,
+  saveSavingsStats,
+} from "./src/services/walletService";
+import { GTA6_THEME } from "./src/theme/gta6Theme";
+import {
+  GeofenceAlertEvent,
+  LoyaltyCard,
+  MallSummary,
+  MallZone,
+  OnlineCategory,
+  OnlineCoupon,
+  RadarSettings,
+  RetailStore,
+  SavingsStats,
+  StoreCoupon,
+} from "./src/types/coupon";
+
+type TabKey = "radar" | "online" | "wallet";
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<TabKey>("radar");
+  const [userCoords, setUserCoords] = useState(DEFAULT_USER_COORDS);
+  const [gpsMode, setGpsMode] = useState<"demo" | "live">("demo");
+  const [gpsStatusLabel, setGpsStatusLabel] = useState(
+    "Westend környéke (demo koordináta)"
+  );
+
+  const [stores, setStores] = useState<RetailStore[]>(HUNGARIAN_STORES);
+  const [apiMallSummary, setApiMallSummary] = useState<MallSummary | null>(null);
+  const [onlyMallFilter, setOnlyMallFilter] = useState(false);
+
+  const [settings, setSettings] = useState<RadarSettings>(DEFAULT_RADAR_SETTINGS);
+  const [alertCooldowns, setAlertCooldowns] = useState<Record<string, number>>({});
+  const [cooldownMutedMessage, setCooldownMutedMessage] = useState<string | null>(null);
+
+  const [activeAlert, setActiveAlert] = useState<GeofenceAlertEvent | null>(null);
+  const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
+  const [watchPreviewStoreId, setWatchPreviewStoreId] = useState<string | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [showScanner, setShowScanner] = useState(false);
+
+  const [onlineCoupons, setOnlineCoupons] = useState<OnlineCoupon[]>(
+    VERIFIED_ONLINE_COUPONS
+  );
+  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [lastSyncIso, setLastSyncIso] = useState<string>(new Date().toISOString());
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const [loyaltyCards, setLoyaltyCards] = useState<LoyaltyCard[]>([]);
+  const [selectedLoyaltyCard, setSelectedLoyaltyCard] = useState<LoyaltyCard | null>(
+    null
+  );
+  const [savingsStats, setSavingsStats] = useState<SavingsStats>(DEFAULT_SAVINGS_STATS);
+
+  const lastCheckedZoneRef = useRef<string | null>(null);
+  const locationSubRef = useRef<Location.LocationSubscription | null>(null);
+
+  useEffect(() => {
+    setupWatchNotificationCategories();
+
+    (async () => {
+      const [
+        loadedSettings,
+        loadedSaved,
+        loadedCustom,
+        loadedCards,
+        loadedStats,
+        loadedCooldowns,
+        onboardingDone,
+      ] = await Promise.all([
+        loadRadarSettings(),
+        loadSavedCouponIds(),
+        loadCustomCoupons(),
+        loadLoyaltyCards(),
+        loadSavingsStats(),
+        loadAlertCooldowns(),
+        loadOnboardingDone(),
+      ]);
+
+      setSettings(loadedSettings);
+      setSavedIds(loadedSaved);
+      setLoyaltyCards(loadedCards);
+      setSavingsStats(loadedStats);
+      setAlertCooldowns(loadedCooldowns);
+
+      if (!onboardingDone) {
+        setShowOnboarding(true);
+      }
+
+      if (loadedCustom.length > 0) {
+        setOnlineCoupons([...loadedCustom, ...VERIFIED_ONLINE_COUPONS]);
+      }
+
+      if (loadedSettings.apiBaseUrl) {
+        const apiOnline = await fetchOnlineCouponsFromApi(loadedSettings.apiBaseUrl);
+        if (apiOnline) {
+          setOnlineCoupons(apiOnline.coupons);
+          setLastSyncIso(apiOnline.syncedAtIso);
+        }
+      }
+    })();
+
+    return () => {
+      locationSubRef.current?.remove();
+    };
+  }, []);
+
+  // Backend opcionális szinkron mozgáskor
+  useEffect(() => {
+    if (!settings.apiBaseUrl) {
+      setApiMallSummary(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const res = await fetchNearbyFromApi(
+        settings.apiBaseUrl,
+        userCoords.lat,
+        userCoords.lng,
+        settings.radiusMeters
+      );
+      if (!cancelled && res) {
+        setStores(res.stores);
+        setApiMallSummary(res.mallSummary);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.apiBaseUrl, userCoords.lat, userCoords.lng, settings.radiusMeters]);
+
+  const proximities = useMemo(
+    () =>
+      evaluateStoreProximity(
+        userCoords.lat,
+        userCoords.lng,
+        stores,
+        settings.radiusMeters
+      ),
+    [userCoords.lat, userCoords.lng, stores, settings.radiusMeters]
+  );
+
+  const mallSummary = useMemo(() => {
+    if (!settings.mallSummaryEnabled) return null;
+    if (apiMallSummary) return apiMallSummary;
+    return evaluateMallSummary(
+      userCoords.lat,
+      userCoords.lng,
+      HUNGARIAN_MALLS,
+      stores
+    );
+  }, [
+    settings.mallSummaryEnabled,
+    apiMallSummary,
+    userCoords.lat,
+    userCoords.lng,
+    stores,
+  ]);
+
+  // Automatikus belépési értesítés anti-spam cooldownnal
+  useEffect(() => {
+    const inside = proximities.find((p) => p.insideZone);
+    if (!inside) return;
+    if (lastCheckedZoneRef.current === inside.store.id) return;
+    if (!inside.hasCoupons && !settings.notifyWhenNoCoupon) return;
+
+    lastCheckedZoneRef.current = inside.store.id;
+    const gate = canAlertStore(alertCooldowns, inside.store.id, settings.cooldownHours);
+    if (!gate.allowed) {
+      setCooldownMutedMessage(
+        `${inside.store.name}: anti-spam némítva (még ~${gate.remainingMinutes} perc cooldown).`
+      );
+      return;
+    }
+
+    const nextCd = recordStoreAlert(alertCooldowns, inside.store.id);
+    setAlertCooldowns(nextCd);
+    saveAlertCooldowns(nextCd);
+    setCooldownMutedMessage(null);
+    setActiveAlert(buildGeofenceAlertForStore(inside.store));
+  }, [proximities, settings.notifyWhenNoCoupon, settings.cooldownHours, alertCooldowns]);
+
+  const startLiveGpsTracking = async (perms: {
+    foreground: boolean;
+    background: boolean;
+  }) => {
+    if (!perms.foreground) {
+      setGpsStatusLabel("Helymeghatározás engedély megtagadva.");
+      return;
+    }
+
+    setGpsMode("live");
+    setGpsStatusLabel("Élő GPS követés aktív...");
+    locationSubRef.current?.remove();
+
+    try {
+      const current = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const coords = {
+        lat: current.coords.latitude,
+        lng: current.coords.longitude,
+      };
+      setUserCoords(coords);
+      locationSubRef.current = await Location.watchPositionAsync(
+        {
+          accuracy: Location.Accuracy.Balanced,
+          distanceInterval: 15,
+        },
+        (loc) => {
+          setUserCoords({
+            lat: loc.coords.latitude,
+            lng: loc.coords.longitude,
+          });
+        }
+      );
+
+      if (settings.backgroundAlertsEnabled && perms.background) {
+        await syncDynamicGeofences(
+          coords.lat,
+          coords.lng,
+          stores,
+          settings.radiusMeters
+        );
+      }
+    } catch {
+      setGpsStatusLabel("GPS hiba — visszaváltva demo módra.");
+      setGpsMode("demo");
+    }
+  };
+
+  const handleUseLiveGps = async () => {
+    const perms = await requestGeofencePermissions();
+    await startLiveGpsTracking(perms);
+  };
+
+  const handleSimulateEnterStore = async (store: RetailStore) => {
+    locationSubRef.current?.remove();
+    setGpsMode("demo");
+    setGpsStatusLabel(`Belépve ide: ${store.name}`);
+    lastCheckedZoneRef.current = store.id;
+    setUserCoords({ lat: store.lat, lng: store.lng });
+
+    if (store.coupons.length > 0 || settings.notifyWhenNoCoupon) {
+      const gate = canAlertStore(alertCooldowns, store.id, settings.cooldownHours);
+      if (!gate.allowed) {
+        setActiveAlert(null);
+        setCooldownMutedMessage(
+          `Anti-spam aktív (${store.name}): nemrég már szólt az app (${gate.remainingMinutes} perc múlva jelez újra).`
+        );
+        return;
+      }
+
+      const nextCd = recordStoreAlert(alertCooldowns, store.id);
+      setAlertCooldowns(nextCd);
+      await saveAlertCooldowns(nextCd);
+      setCooldownMutedMessage(null);
+      setActiveAlert(buildGeofenceAlertForStore(store));
+
+      try {
+        await Haptics.notificationAsync(
+          store.coupons.length > 0
+            ? Haptics.NotificationFeedbackType.Success
+            : Haptics.NotificationFeedbackType.Warning
+        );
+      } catch {
+        // ignore on web
+      }
+    } else {
+      setActiveAlert(null);
+    }
+  };
+
+  const handleTeleportMall = (mall: MallZone) => {
+    locationSubRef.current?.remove();
+    setGpsMode("demo");
+    setGpsStatusLabel(`Pláza központ: ${mall.name}`);
+    setActiveAlert(null);
+    setCooldownMutedMessage(null);
+    lastCheckedZoneRef.current = null;
+    setUserCoords({ lat: mall.lat, lng: mall.lng });
+  };
+
+  const handleClearCooldowns = async () => {
+    const empty = await clearAlertCooldowns();
+    setAlertCooldowns(empty);
+    lastCheckedZoneRef.current = null;
+    setCooldownMutedMessage(null);
+  };
+
+  const handleSnoozeStore12h = async (store: RetailStore) => {
+    const nextCd = recordStoreAlert(alertCooldowns, store.id);
+    setAlertCooldowns(nextCd);
+    await saveAlertCooldowns(nextCd);
+    setActiveAlert(null);
+    setCooldownMutedMessage(`${store.name}: elnémítva 12 órára (anti-spam).`);
+  };
+
+  const handleUpdateSettings = async (next: RadarSettings) => {
+    setSettings(next);
+    await saveRadarSettings(next);
+    if (gpsMode === "live") {
+      if (next.backgroundAlertsEnabled) {
+        await syncDynamicGeofences(
+          userCoords.lat,
+          userCoords.lng,
+          stores,
+          next.radiusMeters
+        );
+      } else {
+        await stopStoreGeofences();
+      }
+    }
+  };
+
+  const handleCopyCode = async (code: string) => {
+    await Clipboard.setStringAsync(code);
+    setCopiedCode(code);
+    try {
+      await Haptics.selectionAsync();
+    } catch {
+      // ignore
+    }
+    setTimeout(() => setCopiedCode((cur) => (cur === code ? null : cur)), 2500);
+  };
+
+  const handleToggleSave = async (couponId: string) => {
+    const next = savedIds.includes(couponId)
+      ? savedIds.filter((id) => id !== couponId)
+      : [couponId, ...savedIds];
+    setSavedIds(next);
+    await saveSavedCouponIds(next);
+  };
+
+  const handleVote = async (couponId: string, worked: boolean) => {
+    setOnlineCoupons((prev) => voteOnCoupon(prev, couponId, worked));
+    const updatedStats = awardXpLocally(savingsStats, 15, "vote");
+    setSavingsStats(updatedStats);
+    await saveSavingsStats(updatedStats);
+
+    if (settings.apiBaseUrl) {
+      const apiUpdated = await postVoteToApi(
+        settings.apiBaseUrl,
+        couponId,
+        worked,
+        savingsStats.deviceId
+      );
+      if (apiUpdated) {
+        setOnlineCoupons((prev) =>
+          prev.map((c) => (c.id === couponId ? apiUpdated : c))
+        );
+      }
+    }
+  };
+
+  const handleRefreshOnline = async () => {
+    setIsSyncing(true);
+    try {
+      if (settings.apiBaseUrl) {
+        const apiOnline = await fetchOnlineCouponsFromApi(settings.apiBaseUrl);
+        if (apiOnline) {
+          setOnlineCoupons(apiOnline.coupons);
+          setLastSyncIso(apiOnline.syncedAtIso);
+          return;
+        }
+      }
+      const res = await refreshVerifiedOnlineCoupons(onlineCoupons);
+      setOnlineCoupons(res.coupons);
+      setLastSyncIso(res.syncedAtIso);
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleSubmitCoupon = async (input: {
+    storeName: string;
+    category: OnlineCategory;
+    discountLabel: string;
+    title: string;
+    code: string;
+    minSpendHuf: number;
+  }) => {
+    let created = createUserSubmittedCoupon(input);
+    if (settings.apiBaseUrl) {
+      const remoteCreated = await postCouponToApi(settings.apiBaseUrl, {
+        ...input,
+        deviceId: savingsStats.deviceId,
+      });
+      if (remoteCreated) created = remoteCreated;
+    }
+
+    const updatedList = [created, ...onlineCoupons];
+    setOnlineCoupons(updatedList);
+    const customOnly = updatedList.filter((c) => c.id.startsWith("custom-"));
+    await saveCustomCoupons(customOnly);
+
+    const updatedStats = awardXpLocally(savingsStats, 50, "submission");
+    setSavingsStats(updatedStats);
+    await saveSavingsStats(updatedStats);
+  };
+
+  const handleRedeem = async (params: {
+    couponId: string;
+    storeName: string;
+    couponCode: string;
+    savedHuf: number;
+  }) => {
+    const updatedStats = recordRedemptionLocally(savingsStats, params);
+    setSavingsStats(updatedStats);
+    await saveSavingsStats(updatedStats);
+
+    try {
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch {
+      // ignore
+    }
+
+    if (settings.apiBaseUrl) {
+      const remoteStats = await postRedemptionToApi(settings.apiBaseUrl, {
+        deviceId: savingsStats.deviceId,
+        ...params,
+      });
+      if (remoteStats) {
+        setSavingsStats(remoteStats);
+        await saveSavingsStats(remoteStats);
+      }
+    }
+  };
+
+  // Apple Watch / Wear OS értesítés gombok kezelése
+  useEffect(() => {
+    let sub: Notifications.EventSubscription | null = null;
+    try {
+      sub = Notifications.addNotificationResponseReceivedListener((response) => {
+        const actionId = response.actionIdentifier;
+        const data = (response.notification.request.content.data || {}) as {
+          storeId?: string;
+          storeName?: string;
+          couponId?: string;
+          couponCode?: string;
+          savedHuf?: number;
+        };
+
+        if (actionId === WATCH_ACTION_OPEN_ONLINE) {
+          setActiveTab("online");
+          return;
+        }
+        if (actionId === WATCH_ACTION_SNOOZE_12H && data.storeId) {
+          const target = stores.find((s) => s.id === data.storeId);
+          if (target) handleSnoozeStore12h(target);
+          return;
+        }
+        if (actionId === WATCH_ACTION_REDEEM_QUICK && data.couponId && data.storeName) {
+          handleRedeem({
+            couponId: data.couponId,
+            storeName: data.storeName,
+            couponCode: data.couponCode || "WATCH",
+            savedHuf: Number(data.savedHuf || 1500),
+          });
+          return;
+        }
+        if (
+          (actionId === WATCH_ACTION_OPEN_COUPON ||
+            actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) &&
+          data.storeId
+        ) {
+          setActiveTab("radar");
+          setSelectedStoreId(data.storeId);
+        }
+      });
+    } catch {
+      // Ignore on unsupported web targets
+    }
+    return () => {
+      sub?.remove();
+    };
+  });
+
+  const handleAddLoyaltyCard = async (input: {
+    brandName: string;
+    cardNumber: string;
+    accentHex?: string;
+    note?: string;
+  }) => {
+    const card = createLoyaltyCard(input);
+    const next = [card, ...loyaltyCards];
+    setLoyaltyCards(next);
+    await saveLoyaltyCards(next);
+  };
+
+  const handleDeleteLoyaltyCard = async (cardId: string) => {
+    const next = loyaltyCards.filter((c) => c.id !== cardId);
+    setLoyaltyCards(next);
+    await saveLoyaltyCards(next);
+  };
+
+  const selectedStoreObj = useMemo(() => {
+    if (!selectedStoreId) return null;
+    return proximities.find((p) => p.store.id === selectedStoreId) ?? null;
+  }, [selectedStoreId, proximities]);
+
+  const matchingLoyaltyCard = useMemo(
+    () =>
+      findMatchingLoyaltyCardForStore(
+        selectedStoreObj?.store ?? null,
+        loyaltyCards
+      ),
+    [selectedStoreObj, loyaltyCards]
+  );
+
+  const watchStoreObj = useMemo(() => {
+    if (!watchPreviewStoreId) return null;
+    return (
+      proximities.find((p) => p.store.id === watchPreviewStoreId)?.store ??
+      proximities[0]?.store ??
+      null
+    );
+  }, [watchPreviewStoreId, proximities]);
+
+  const watchMatchingLoyalty = useMemo(
+    () => findMatchingLoyaltyCardForStore(watchStoreObj, loyaltyCards),
+    [watchStoreObj, loyaltyCards]
+  );
+
+  const savedCoupons = useMemo(
+    () => onlineCoupons.filter((c) => savedIds.includes(c.id)),
+    [onlineCoupons, savedIds]
+  );
+
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
+        <StatusBar style="light" />
+
+        {/* Vice Coast Sunset Header */}
+        <LinearGradient
+          colors={GTA6_THEME.gradients.sunsetHeader}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.header}
+        >
+          <View>
+            <Text style={styles.brandTitle}>KUPONGO</Text>
+            <Text style={styles.brandSub}>VICE RADAR · MAGYAR KUPONGYŰJTŐ</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.headerBadge}
+            onPress={() => setActiveTab("wallet")}
+          >
+            <Text style={styles.headerBadgeText}>
+              {savingsStats.totalSavedHuf.toLocaleString("hu-HU")} Ft SPÓROLVA
+            </Text>
+          </TouchableOpacity>
+        </LinearGradient>
+
+        {/* Belépési Geofence Értesítő Sáv */}
+        <GeofenceBanner
+          alert={activeAlert}
+          onPress={() => {
+            if (activeAlert) setSelectedStoreId(activeAlert.storeId);
+          }}
+          onDismiss={() => setActiveAlert(null)}
+        />
+
+        {/* Aktív képernyő */}
+        <View style={styles.main}>
+          {activeTab === "radar" && (
+            <RadarScreen
+              userLat={userCoords.lat}
+              userLng={userCoords.lng}
+              gpsMode={gpsMode}
+              gpsStatusLabel={gpsStatusLabel}
+              radiusMeters={settings.radiusMeters}
+              proximities={proximities}
+              mallSummary={mallSummary}
+              onlyMallFilter={onlyMallFilter}
+              onToggleMallFilter={() => setOnlyMallFilter((p) => !p)}
+              cooldownHours={settings.cooldownHours}
+              cooldownMutedMessage={cooldownMutedMessage}
+              onClearCooldowns={handleClearCooldowns}
+              onTeleportMall={handleTeleportMall}
+              onUseLiveGps={handleUseLiveGps}
+              onOpenWatchPreview={() =>
+                setWatchPreviewStoreId(
+                  activeAlert?.storeId ?? proximities[0]?.store.id ?? "store-rossmann"
+                )
+              }
+              onOpenOnboarding={() => setShowOnboarding(true)}
+              onSimulateEnterStore={handleSimulateEnterStore}
+              onOpenStore={(id) => setSelectedStoreId(id)}
+            />
+          )}
+
+          {activeTab === "online" && (
+            <OnlineScreen
+              coupons={onlineCoupons}
+              savedIds={savedIds}
+              copiedCode={copiedCode}
+              lastSyncIso={lastSyncIso}
+              isSyncing={isSyncing}
+              onRefresh={handleRefreshOnline}
+              onCopyCode={(c) => handleCopyCode(c.code)}
+              onToggleSave={handleToggleSave}
+              onVote={handleVote}
+              onRedeem={(c) =>
+                handleRedeem({
+                  couponId: c.id,
+                  storeName: c.storeName,
+                  couponCode: c.code,
+                  savedHuf:
+                    c.estimatedSavingHuf ??
+                    estimateSavingFromBadge(c.discountLabel, c.minSpendHuf),
+                })
+              }
+            />
+          )}
+
+          {activeTab === "wallet" && (
+            <WalletScreen
+              stats={savingsStats}
+              loyaltyCards={loyaltyCards}
+              savedCoupons={savedCoupons}
+              savedIds={savedIds}
+              copiedCode={copiedCode}
+              settings={settings}
+              onUpdateSettings={handleUpdateSettings}
+              onClearCooldowns={handleClearCooldowns}
+              onOpenLoyaltyCard={(card) => setSelectedLoyaltyCard(card)}
+              onOpenScanner={() => setShowScanner(true)}
+              onOpenOnboarding={() => setShowOnboarding(true)}
+              onAddLoyaltyCard={handleAddLoyaltyCard}
+              onDeleteLoyaltyCard={handleDeleteLoyaltyCard}
+              onCopyCode={(c) => handleCopyCode(c.code)}
+              onToggleSave={handleToggleSave}
+              onVote={handleVote}
+              onRedeemOnlineCoupon={(c) =>
+                handleRedeem({
+                  couponId: c.id,
+                  storeName: c.storeName,
+                  couponCode: c.code,
+                  savedHuf:
+                    c.estimatedSavingHuf ??
+                    estimateSavingFromBadge(c.discountLabel, c.minSpendHuf),
+                })
+              }
+              onSubmitCoupon={handleSubmitCoupon}
+            />
+          )}
+        </View>
+
+        {/* Alsó 3-füles navigáció */}
+        <View style={styles.tabBar}>
+          <TouchableOpacity
+            style={[styles.tabBtn, activeTab === "radar" && styles.tabBtnActive]}
+            onPress={() => setActiveTab("radar")}
+          >
+            <Text style={[styles.tabLabel, activeTab === "radar" && styles.tabLabelActive]}>
+              Radar
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.tabBtn, activeTab === "online" && styles.tabBtnActive]}
+            onPress={() => setActiveTab("online")}
+          >
+            <Text style={[styles.tabLabel, activeTab === "online" && styles.tabLabelActive]}>
+              Online Kuponok
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.tabBtn, activeTab === "wallet" && styles.tabBtnActive]}
+            onPress={() => setActiveTab("wallet")}
+          >
+            <Text style={[styles.tabLabel, activeTab === "wallet" && styles.tabLabelActive]}>
+              Tárca ({savedIds.length + loyaltyCards.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Üzlet részletező modal */}
+        <StoreDetailModal
+          store={selectedStoreObj?.store ?? null}
+          distanceMeters={selectedStoreObj?.distanceMeters ?? null}
+          copiedCode={copiedCode}
+          matchingLoyaltyCard={matchingLoyaltyCard}
+          onOpenLoyaltyCard={(card) => {
+            setSelectedStoreId(null);
+            setSelectedLoyaltyCard(card);
+          }}
+          onOpenWatchPreview={(store) => {
+            setSelectedStoreId(null);
+            setWatchPreviewStoreId(store.id);
+          }}
+          onClose={() => setSelectedStoreId(null)}
+          onCopyStoreCoupon={(c: StoreCoupon) => handleCopyCode(c.code)}
+          onRedeemStoreCoupon={(store, c) =>
+            handleRedeem({
+              couponId: c.id,
+              storeName: store.name,
+              couponCode: c.code,
+              savedHuf:
+                c.estimatedSavingHuf ??
+                estimateSavingFromBadge(c.discountBadge, c.minSpendHuf),
+            })
+          }
+          onJumpToSubmit={() => setActiveTab("wallet")}
+        />
+
+        {/* Teljes képernyős Törzsvásárlói kártya vonalkód modal */}
+        <LoyaltyCardModal
+          card={selectedLoyaltyCard}
+          onClose={() => setSelectedLoyaltyCard(null)}
+        />
+
+        {/* Vonalkód szkenner modal */}
+        <CardScannerModal
+          visible={showScanner}
+          onClose={() => setShowScanner(false)}
+          onScannedCard={handleAddLoyaltyCard}
+        />
+
+        {/* Apple Watch / Wear OS & Wallet Pass előnézet */}
+        <WatchPreviewModal
+          visible={Boolean(watchPreviewStoreId)}
+          store={watchStoreObj}
+          matchingLoyaltyCard={watchMatchingLoyalty}
+          totalSavedHuf={savingsStats.totalSavedHuf}
+          onClose={() => setWatchPreviewStoreId(null)}
+          onRedeemFromWatch={(store, coupon) =>
+            handleRedeem({
+              couponId: coupon.id,
+              storeName: store.name,
+              couponCode: coupon.code,
+              savedHuf:
+                coupon.estimatedSavingHuf ??
+                estimateSavingFromBadge(coupon.discountBadge, coupon.minSpendHuf),
+            })
+          }
+          onSnoozeFromWatch={handleSnoozeStore12h}
+        />
+
+        {/* App Store & Google Play 3-lépéses engedély varázsló */}
+        <PermissionOnboardingModal
+          visible={showOnboarding}
+          onComplete={async (perms) => {
+            setShowOnboarding(false);
+            await saveOnboardingDone(true);
+            await startLiveGpsTracking(perms);
+          }}
+          onSkipDemo={async () => {
+            setShowOnboarding(false);
+            await saveOnboardingDone(true);
+          }}
+        />
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: GTA6_THEME.colors.bgMidnight,
+  },
+  header: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  brandTitle: {
+    color: GTA6_THEME.colors.textIvory,
+    fontSize: 22,
+    fontWeight: "900",
+    letterSpacing: 1.5,
+  },
+  brandSub: {
+    color: "rgba(255, 247, 250, 0.88)",
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.9,
+    marginTop: 1,
+  },
+  headerBadge: {
+    backgroundColor: "rgba(13, 11, 26, 0.72)",
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.turquoise,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  headerBadgeText: {
+    color: GTA6_THEME.colors.turquoise,
+    fontSize: 10,
+    fontWeight: "900",
+  },
+  main: {
+    flex: 1,
+  },
+  tabBar: {
+    flexDirection: "row",
+    backgroundColor: GTA6_THEME.colors.bgTwilight,
+    borderTopWidth: 1,
+    borderTopColor: GTA6_THEME.colors.borderPink,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: "center",
+  },
+  tabBtnActive: {
+    backgroundColor: GTA6_THEME.colors.hotPink,
+  },
+  tabLabel: {
+    color: GTA6_THEME.colors.textDusk,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  tabLabelActive: {
+    color: GTA6_THEME.colors.textIvory,
+    fontWeight: "900",
+  },
+});

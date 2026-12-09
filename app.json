@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "Kupongo",
+    "slug": "kupongo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#0D0B1A"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "hu.kupongo.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "A Kupongo a közeli üzletek kuponjainak és akcióinak jelzéséhez használja a tartózkodási helyedet.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "A Kupongo akkor is tud szólni telefonon és okosórán, ha belépsz egy bolt vagy pláza körzetébe, amikor a zsebedben van a telefon.",
+        "UIBackgroundModes": [
+          "location"
+        ]
+      }
+    },
+    "android": {
+      "package": "hu.kupongo.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0D0B1A"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "A Kupongo a háttérben is figyelmeztet, ha kuponos üzlet közelébe érsz.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#FF2E88"
+        }
+      ]
+    ]
+  }
+}

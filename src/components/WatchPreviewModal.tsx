@@ -1,0 +1,410 @@
+import React, { useMemo, useState } from "react";
+import {
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+
+import { sendWatchTestNotification } from "../services/geofenceService";
+import { estimateSavingFromBadge } from "../services/walletService";
+import {
+  buildAppleWalletPass,
+  buildGoogleWalletPass,
+} from "../services/watchWalletService";
+import { GTA6_THEME } from "../theme/gta6Theme";
+import { LoyaltyCard, RetailStore, StoreCoupon } from "../types/coupon";
+import { BarcodeView } from "./BarcodeView";
+
+interface WatchPreviewModalProps {
+  visible: boolean;
+  store: RetailStore | null;
+  matchingLoyaltyCard: LoyaltyCard | null;
+  totalSavedHuf: number;
+  onClose: () => void;
+  onRedeemFromWatch: (store: RetailStore, coupon: StoreCoupon) => void;
+  onSnoozeFromWatch: (store: RetailStore) => void;
+}
+
+export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
+  visible,
+  store,
+  matchingLoyaltyCard,
+  totalSavedHuf,
+  onClose,
+  onRedeemFromWatch,
+  onSnoozeFromWatch,
+}) => {
+  const [showLoyaltyBarcode, setShowLoyaltyBarcode] = useState(false);
+  const [showWalletPassJson, setShowWalletPassJson] = useState(false);
+  const [watchNotice, setWatchNotice] = useState("");
+
+  const topCoupon = store?.coupons[0] ?? null;
+
+  const passBundle = useMemo(() => {
+    if (!store) return null;
+    return {
+      apple: buildAppleWalletPass(store, topCoupon),
+      google: buildGoogleWalletPass(store, topCoupon),
+    };
+  }, [store, topCoupon]);
+
+  if (!store) return null;
+
+  const hasCoupons = store.coupons.length > 0;
+  const estSaving = topCoupon
+    ? topCoupon.estimatedSavingHuf ??
+      estimateSavingFromBadge(topCoupon.discountBadge, topCoupon.minSpendHuf)
+    : 0;
+
+  const activeBarcode =
+    showLoyaltyBarcode && matchingLoyaltyCard
+      ? matchingLoyaltyCard.cardNumber
+      : topCoupon?.barcodeDigits ?? "5990001204882";
+
+  const handleTestWatchPush = async () => {
+    const ok = await sendWatchTestNotification(store);
+    setWatchNotice(
+      ok
+        ? "Értesítés elküldve! Apple Watch / Wear OS órádon gombokkal jelenik meg."
+        : "Valódi push értesítés telefonon (iOS / Android buildben) fog megjelenni."
+    );
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.backdrop}>
+        <View style={styles.sheet}>
+          <View style={styles.topRow}>
+            <Text style={styles.topTitle}>⌚ Okosóra &amp; Wallet Pass</Text>
+            <TouchableOpacity onPress={onClose}>
+              <Text style={styles.closeBtn}>Bezár ✕</Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView contentContainerStyle={styles.body}>
+            {/* Apple Watch / Wear OS sötét óratok előnézet */}
+            <View style={styles.watchBezel}>
+              <View style={styles.watchHeader}>
+                <Text style={styles.watchBrand}>KUPONGO</Text>
+                <Text style={styles.watchComplication}>
+                  {totalSavedHuf.toLocaleString("hu-HU")} Ft
+                </Text>
+              </View>
+
+              <View
+                style={[
+                  styles.watchTag,
+                  {
+                    backgroundColor: hasCoupons
+                      ? GTA6_THEME.colors.turquoise
+                      : GTA6_THEME.colors.gold,
+                  },
+                ]}
+              >
+                <Text style={styles.watchTagText}>
+                  {hasCoupons ? "VAN KUPON · CSIPOGTASS!" : "NINCS AKTÍV KUPON"}
+                </Text>
+              </View>
+
+              <Text style={styles.watchStore}>{store.name}</Text>
+
+              {hasCoupons && topCoupon ? (
+                <>
+                  <Text style={styles.watchDeal}>
+                    {topCoupon.discountBadge} — {topCoupon.code}
+                  </Text>
+
+                  {matchingLoyaltyCard && (
+                    <TouchableOpacity
+                      style={styles.switchBarcodeBtn}
+                      onPress={() => setShowLoyaltyBarcode((p) => !p)}
+                    >
+                      <Text style={styles.switchBarcodeText}>
+                        {showLoyaltyBarcode
+                          ? `Kártya: ${matchingLoyaltyCard.brandName} (váltás kuponra)`
+                          : `Váltás ${matchingLoyaltyCard.brandName} kártyára`}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+
+                  <View style={styles.watchBarcodeWrap}>
+                    <BarcodeView digits={activeBarcode} height={38} />
+                  </View>
+
+                  <View style={styles.watchBtns}>
+                    <TouchableOpacity
+                      style={styles.watchRedeemBtn}
+                      onPress={() => {
+                        onRedeemFromWatch(store, topCoupon);
+                        setWatchNotice(
+                          `Csuklóról beváltva (+${estSaving.toLocaleString("hu-HU")} Ft, +40 XP)! ✓`
+                        );
+                      }}
+                    >
+                      <Text style={styles.watchBtnDarkText}>Beváltottam +40 XP</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.watchSnoozeBtn}
+                      onPress={() => {
+                        onSnoozeFromWatch(store);
+                        setWatchNotice(`${store.name} elnémítva 12 órára.`);
+                      }}
+                    >
+                      <Text style={styles.watchBtnLightText}>Némít 12ó</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.watchEmptyDesc}>
+                    Ne keress feleslegesen a pénztárnál!
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.watchSnoozeBtn}
+                    onPress={() => {
+                      onSnoozeFromWatch(store);
+                      setWatchNotice(`${store.name} elnémítva 12 órára.`);
+                    }}
+                  >
+                    <Text style={styles.watchBtnLightText}>Némítás 12 órára</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+
+            <TouchableOpacity style={styles.testPushBtn} onPress={handleTestWatchPush}>
+              <Text style={styles.testPushText}>
+                🔔 Teszt értesítés küldése órára (Action Buttons)
+              </Text>
+            </TouchableOpacity>
+
+            {Boolean(watchNotice) && (
+              <Text style={styles.noticeText}>{watchNotice}</Text>
+            )}
+
+            {/* Apple Wallet .pkpass / Google Wallet relevantLocations */}
+            <TouchableOpacity
+              style={styles.walletToggleBtn}
+              onPress={() => setShowWalletPassJson((p) => !p)}
+            >
+              <Text style={styles.walletToggleText}>
+                {showWalletPassJson
+                  ? "▼ Apple Wallet (.pkpass) & Google Wallet hely-kártya elrejtése"
+                  : "▶ Apple Wallet (.pkpass) & Google Wallet Pass előnézet"}
+              </Text>
+            </TouchableOpacity>
+
+            {showWalletPassJson && passBundle && (
+              <View style={styles.passBox}>
+                <Text style={styles.passTitle}>
+                  relevantLocations (automatikus zárképernyős óra-felugrás):
+                </Text>
+                <Text style={styles.passCode}>
+                  {JSON.stringify(
+                    {
+                      apple_pkpass: {
+                        passTypeIdentifier: passBundle.apple.passTypeIdentifier,
+                        relevantLocations: passBundle.apple.relevantLocations,
+                        barcodes: passBundle.apple.barcodes,
+                      },
+                      google_wallet: passBundle.google,
+                    },
+                    null,
+                    2
+                  )}
+                </Text>
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: "rgba(9, 7, 20, 0.88)",
+    justifyContent: "center",
+    padding: 16,
+  },
+  sheet: {
+    backgroundColor: GTA6_THEME.colors.bgMidnight,
+    borderRadius: 22,
+    borderWidth: 2,
+    borderColor: GTA6_THEME.colors.hotPink,
+    maxHeight: "90%",
+    overflow: "hidden",
+  },
+  topRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: GTA6_THEME.colors.borderSubtle,
+  },
+  topTitle: {
+    color: GTA6_THEME.colors.textIvory,
+    fontSize: 16,
+    fontWeight: "900",
+  },
+  closeBtn: {
+    color: GTA6_THEME.colors.textDusk,
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  body: {
+    padding: 16,
+    gap: 12,
+    alignItems: "center",
+  },
+  watchBezel: {
+    width: 248,
+    backgroundColor: "#06050D",
+    borderRadius: 38,
+    borderWidth: 4,
+    borderColor: "#332B59",
+    padding: 14,
+    gap: 8,
+  },
+  watchHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  watchBrand: {
+    color: GTA6_THEME.colors.hotPink,
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1,
+  },
+  watchComplication: {
+    color: GTA6_THEME.colors.turquoise,
+    fontSize: 10,
+    fontWeight: "900",
+  },
+  watchTag: {
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    alignSelf: "flex-start",
+  },
+  watchTagText: {
+    color: "#090714",
+    fontSize: 10,
+    fontWeight: "900",
+  },
+  watchStore: {
+    color: GTA6_THEME.colors.textIvory,
+    fontSize: 15,
+    fontWeight: "900",
+  },
+  watchDeal: {
+    color: GTA6_THEME.colors.gold,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  switchBarcodeBtn: {
+    backgroundColor: GTA6_THEME.colors.bgElevated,
+    borderRadius: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+  },
+  switchBarcodeText: {
+    color: GTA6_THEME.colors.turquoise,
+    fontSize: 10,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  watchBarcodeWrap: {
+    marginVertical: 2,
+  },
+  watchBtns: {
+    gap: 6,
+  },
+  watchRedeemBtn: {
+    backgroundColor: GTA6_THEME.colors.turquoise,
+    borderRadius: 10,
+    paddingVertical: 8,
+    alignItems: "center",
+  },
+  watchSnoozeBtn: {
+    backgroundColor: GTA6_THEME.colors.bgElevated,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderGold,
+    borderRadius: 10,
+    paddingVertical: 7,
+    alignItems: "center",
+  },
+  watchBtnDarkText: {
+    color: "#090714",
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  watchBtnLightText: {
+    color: GTA6_THEME.colors.gold,
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  watchEmptyDesc: {
+    color: GTA6_THEME.colors.textDusk,
+    fontSize: 12,
+    marginBottom: 6,
+  },
+  testPushBtn: {
+    width: "100%",
+    backgroundColor: GTA6_THEME.colors.hotPink,
+    borderRadius: 12,
+    paddingVertical: 11,
+    alignItems: "center",
+  },
+  testPushText: {
+    color: GTA6_THEME.colors.textIvory,
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  noticeText: {
+    color: GTA6_THEME.colors.turquoise,
+    fontSize: 12,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  walletToggleBtn: {
+    width: "100%",
+    backgroundColor: GTA6_THEME.colors.bgTwilight,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderSubtle,
+    borderRadius: 10,
+    padding: 10,
+  },
+  walletToggleText: {
+    color: GTA6_THEME.colors.textDusk,
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  passBox: {
+    width: "100%",
+    backgroundColor: "#090714",
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
+  },
+  passTitle: {
+    color: GTA6_THEME.colors.turquoise,
+    fontSize: 11,
+    fontWeight: "800",
+    marginBottom: 6,
+  },
+  passCode: {
+    color: GTA6_THEME.colors.textDusk,
+    fontSize: 10,
+    fontFamily: "monospace",
+  },
+});

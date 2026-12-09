@@ -1,0 +1,434 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Location from "expo-location";
+import * as Notifications from "expo-notifications";
+import * as TaskManager from "expo-task-manager";
+
+import { HUNGARIAN_STORES } from "../data/stores";
+import {
+  GeofenceAlertEvent,
+  MallSummary,
+  MallZone,
+  RadarSettings,
+  RetailStore,
+  StoreProximityResult,
+} from "../types/coupon";
+import { estimateSavingFromBadge } from "./walletService";
+
+export const KUPONGO_GEOFENCE_TASK = "KUPONGO_STORE_GEOFENCE_TASK";
+export const MAX_DYNAMIC_GEOFENCES = 18;
+
+export const WATCH_CATEGORY_HAS_COUPON = "KUPONGO_WATCH_HAS_COUPON";
+export const WATCH_CATEGORY_NO_COUPON = "KUPONGO_WATCH_NO_COUPON";
+
+export const WATCH_ACTION_OPEN_COUPON = "OPEN_COUPON";
+export const WATCH_ACTION_REDEEM_QUICK = "REDEEM_QUICK";
+export const WATCH_ACTION_SNOOZE_12H = "SNOOZE_12H";
+export const WATCH_ACTION_OPEN_ONLINE = "OPEN_ONLINE";
+
+const SETTINGS_STORAGE_KEY = "kupongo.radar.settings.v1";
+const ALERT_COOLDOWNS_KEY = "kupongo.alert.cooldowns.v1";
+const ONBOARDING_DONE_KEY = "kupongo.onboarding.done.v1";
+
+export const DEFAULT_RADAR_SETTINGS: RadarSettings = {
+  radiusMeters: 150,
+  notifyWhenNoCoupon: true,
+  backgroundAlertsEnabled: true,
+  minTrustPercent: 75,
+  cooldownHours: 12,
+  mallSummaryEnabled: true,
+  apiBaseUrl: "",
+};
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
+export async function setupWatchNotificationCategories(): Promise<void> {
+  try {
+    await Notifications.setNotificationCategoryAsync(WATCH_CATEGORY_HAS_COUPON, [
+      {
+        identifier: WATCH_ACTION_OPEN_COUPON,
+        buttonTitle: "Kód mutatása",
+        options: { opensAppToForeground: true },
+      },
+      {
+        identifier: WATCH_ACTION_REDEEM_QUICK,
+        buttonTitle: "Beváltottam +40 XP",
+        options: { opensAppToForeground: false },
+      },
+      {
+        identifier: WATCH_ACTION_SNOOZE_12H,
+        buttonTitle: "Némítás 12ó",
+        options: { opensAppToForeground: false },
+      },
+    ]);
+
+    await Notifications.setNotificationCategoryAsync(WATCH_CATEGORY_NO_COUPON, [
+      {
+        identifier: WATCH_ACTION_OPEN_ONLINE,
+        buttonTitle: "Online kuponok",
+        options: { opensAppToForeground: true },
+      },
+      {
+        identifier: WATCH_ACTION_SNOOZE_12H,
+        buttonTitle: "Némítás 12ó",
+        options: { opensAppToForeground: false },
+      },
+    ]);
+  } catch {
+    // Ignore on web or environments without native notification categories
+  }
+}
+
+export function distanceMeters(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  const R = 6371000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c);
+}
+
+export function evaluateStoreProximity(
+  userLat: number,
+  userLng: number,
+  stores: RetailStore[],
+  overrideRadiusMeters?: number
+): StoreProximityResult[] {
+  return stores
+    .map((store) => {
+      const dist = distanceMeters(userLat, userLng, store.lat, store.lng);
+      const effectiveRadius = overrideRadiusMeters ?? store.radiusMeters;
+      return {
+        store,
+        distanceMeters: dist,
+        insideZone: dist <= effectiveRadius,
+        hasCoupons: store.coupons.length > 0,
+      };
+    })
+    .sort((a, b) => a.distanceMeters - b.distanceMeters);
+}
+
+export function evaluateMallSummary(
+  userLat: number,
+  userLng: number,
+  malls: MallZone[],
+  stores: RetailStore[]
+): MallSummary | null {
+  let nearest: { mall: MallZone; dist: number } | null = null;
+  for (const mall of malls) {
+    const dist = distanceMeters(userLat, userLng, mall.lat, mall.lng);
+    if (dist <= mall.radiusMeters && (!nearest || dist < nearest.dist)) {
+      nearest = { mall, dist };
+    }
+  }
+  if (!nearest) return null;
+
+  const mallStores = stores.filter((s) => s.mallId === nearest!.mall.id);
+  const withCoupons = mallStores.filter((s) => s.coupons.length > 0);
+  const totalActiveCoupons = mallStores.reduce((sum, s) => sum + s.coupons.length, 0);
+
+  return {
+    mall: nearest.mall,
+    distanceMeters: nearest.dist,
+    totalStores: mallStores.length,
+    storesWithCoupons: withCoupons.length,
+    totalActiveCoupons,
+    headline: `${nearest.mall.name}: ${withCoupons.length} üzletben ${totalActiveCoupons} aktív kupon!`,
+    topStores: withCoupons.map((s) => ({
+      storeId: s.id,
+      storeName: s.name,
+      couponCount: s.coupons.length,
+      topBadge: s.coupons[0]?.discountBadge ?? "",
+    })),
+  };
+}
+
+export function buildGeofenceAlertForStore(store: RetailStore): GeofenceAlertEvent {
+  const hasCoupons = store.coupons.length > 0;
+  if (hasCoupons) {
+    const top = store.coupons[0];
+    return {
+      id: `${store.id}-${Date.now()}`,
+      storeId: store.id,
+      storeName: store.name,
+      hasCoupons: true,
+      couponCount: store.coupons.length,
+      headline: `${store.name}: ${store.coupons.length} aktív kupon!`,
+      subline: `${top.discountBadge} — ${top.title} (${top.code})`,
+      timestampIso: new Date().toISOString(),
+    };
+  }
+  return {
+    id: `${store.id}-${Date.now()}`,
+    storeId: store.id,
+    storeName: store.name,
+    hasCoupons: false,
+    couponCount: 0,
+    headline: `${store.name}: Jelenleg nincs aktív kupon`,
+    subline: "Ebben az üzletben most nincs beválttható kupon — nézd meg az Online fület!",
+    timestampIso: new Date().toISOString(),
+  };
+}
+
+export async function loadAlertCooldowns(): Promise<Record<string, number>> {
+  try {
+    const raw = await AsyncStorage.getItem(ALERT_COOLDOWNS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function saveAlertCooldowns(map: Record<string, number>): Promise<void> {
+  try {
+    await AsyncStorage.setItem(ALERT_COOLDOWNS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage failure
+  }
+}
+
+export function canAlertStore(
+  cooldowns: Record<string, number>,
+  storeId: string,
+  cooldownHours: number,
+  nowMs: number = Date.now()
+): { allowed: boolean; remainingMinutes: number } {
+  if (cooldownHours <= 0) {
+    return { allowed: true, remainingMinutes: 0 };
+  }
+  const lastMs = cooldowns[storeId];
+  if (!lastMs) {
+    return { allowed: true, remainingMinutes: 0 };
+  }
+  const windowMs = cooldownHours * 3_600_000;
+  const elapsed = nowMs - lastMs;
+  if (elapsed >= windowMs) {
+    return { allowed: true, remainingMinutes: 0 };
+  }
+  const remainingMinutes = Math.max(1, Math.ceil((windowMs - elapsed) / 60_000));
+  return { allowed: false, remainingMinutes };
+}
+
+export function recordStoreAlert(
+  cooldowns: Record<string, number>,
+  storeId: string,
+  nowMs: number = Date.now()
+): Record<string, number> {
+  return {
+    ...cooldowns,
+    [storeId]: nowMs,
+  };
+}
+
+export async function clearAlertCooldowns(): Promise<Record<string, number>> {
+  try {
+    await AsyncStorage.removeItem(ALERT_COOLDOWNS_KEY);
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+export async function loadOnboardingDone(): Promise<boolean> {
+  try {
+    const raw = await AsyncStorage.getItem(ONBOARDING_DONE_KEY);
+    return raw === "1";
+  } catch {
+    return false;
+  }
+}
+
+export async function saveOnboardingDone(done: boolean): Promise<void> {
+  try {
+    await AsyncStorage.setItem(ONBOARDING_DONE_KEY, done ? "1" : "0");
+  } catch {
+    // ignore
+  }
+}
+
+export async function sendWatchTestNotification(
+  store: RetailStore
+): Promise<boolean> {
+  try {
+    const hasCoupons = store.coupons.length > 0;
+    const top = store.coupons[0] ?? null;
+    const alert = buildGeofenceAlertForStore(store);
+    const savedHuf = top
+      ? top.estimatedSavingHuf ??
+        estimateSavingFromBadge(top.discountBadge, top.minSpendHuf)
+      : 0;
+
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: hasCoupons
+          ? `KUPONGO · ${store.name} (${store.coupons.length} kupon)`
+          : `KUPONGO · ${store.name}`,
+        body: hasCoupons
+          ? alert.subline
+          : "Jelenleg nincs aktív kupon ehhez az üzlethez.",
+        categoryIdentifier: hasCoupons
+          ? WATCH_CATEGORY_HAS_COUPON
+          : WATCH_CATEGORY_NO_COUPON,
+        data: {
+          storeId: store.id,
+          storeName: store.name,
+          couponId: top?.id ?? "",
+          couponCode: top?.code ?? "",
+          savedHuf,
+        },
+      },
+      trigger: null,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Háttérben futó geofence eseménykezelő anti-spam cooldownnal + Apple Watch / Wear OS kategória akciókkal
+if (!TaskManager.isTaskDefined(KUPONGO_GEOFENCE_TASK)) {
+  TaskManager.defineTask(
+    KUPONGO_GEOFENCE_TASK,
+    async ({
+      data,
+      error,
+    }: TaskManager.TaskManagerTaskBody<{
+      eventType: Location.GeofencingEventType;
+      region: Location.LocationRegion;
+    }>) => {
+      if (error || !data) {
+        return;
+      }
+      if (data.eventType !== Location.GeofencingEventType.Enter) {
+        return;
+      }
+
+      const store = HUNGARIAN_STORES.find((s) => s.id === data.region.identifier);
+      if (!store) {
+        return;
+      }
+
+      let notifyNoCoupon = true;
+      let cooldownHours = DEFAULT_RADAR_SETTINGS.cooldownHours;
+      try {
+        const raw = await AsyncStorage.getItem(SETTINGS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<RadarSettings>;
+          if (typeof parsed.notifyWhenNoCoupon === "boolean") {
+            notifyNoCoupon = parsed.notifyWhenNoCoupon;
+          }
+          if (typeof parsed.cooldownHours === "number") {
+            cooldownHours = parsed.cooldownHours;
+          }
+        }
+      } catch {
+        // Fallback default
+      }
+
+      const hasCoupons = store.coupons.length > 0;
+      if (!hasCoupons && !notifyNoCoupon) {
+        return;
+      }
+
+      const cooldowns = await loadAlertCooldowns();
+      const gate = canAlertStore(cooldowns, store.id, cooldownHours);
+      if (!gate.allowed) {
+        return;
+      }
+
+      const updatedCooldowns = recordStoreAlert(cooldowns, store.id);
+      await saveAlertCooldowns(updatedCooldowns);
+
+      await sendWatchTestNotification(store);
+    }
+  );
+}
+
+export async function requestGeofencePermissions(): Promise<{
+  foreground: boolean;
+  background: boolean;
+  notifications: boolean;
+}> {
+  const fg = await Location.requestForegroundPermissionsAsync();
+  let bgGranted = false;
+  if (fg.status === "granted") {
+    try {
+      const bg = await Location.requestBackgroundPermissionsAsync();
+      bgGranted = bg.status === "granted";
+    } catch {
+      bgGranted = false;
+    }
+  }
+  const notif = await Notifications.requestPermissionsAsync();
+  return {
+    foreground: fg.status === "granted",
+    background: bgGranted,
+    notifications: notif.status === "granted",
+  };
+}
+
+export async function registerStoreGeofences(
+  stores: RetailStore[],
+  radiusMeters: number
+): Promise<boolean> {
+  try {
+    const regions: Location.LocationRegion[] = stores
+      .slice(0, MAX_DYNAMIC_GEOFENCES)
+      .map((s) => ({
+        identifier: s.id,
+        latitude: s.lat,
+        longitude: s.lng,
+        radius: Math.max(50, Math.min(350, radiusMeters)),
+        notifyOnEnter: true,
+        notifyOnExit: false,
+      }));
+    await Location.startGeofencingAsync(KUPONGO_GEOFENCE_TASK, regions);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function syncDynamicGeofences(
+  userLat: number,
+  userLng: number,
+  stores: RetailStore[],
+  radiusMeters: number
+): Promise<{ registeredCount: number; ok: boolean }> {
+  const sortedStores = evaluateStoreProximity(userLat, userLng, stores, radiusMeters)
+    .slice(0, MAX_DYNAMIC_GEOFENCES)
+    .map((p) => p.store);
+
+  const ok = await registerStoreGeofences(sortedStores, radiusMeters);
+  return {
+    registeredCount: ok ? sortedStores.length : 0,
+    ok,
+  };
+}
+
+export async function stopStoreGeofences(): Promise<void> {
+  try {
+    const running = await Location.hasStartedGeofencingAsync(KUPONGO_GEOFENCE_TASK);
+    if (running) {
+      await Location.stopGeofencingAsync(KUPONGO_GEOFENCE_TASK);
+    }
+  } catch {
+    // Ignore on web/Expo Go without background location capability
+  }
+}

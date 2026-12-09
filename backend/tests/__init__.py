@@ -1,0 +1,1 @@
+# Kupongo backend tests package
