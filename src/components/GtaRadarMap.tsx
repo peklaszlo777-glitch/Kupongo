@@ -84,7 +84,7 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
       : proximities[proximities.length - 1]?.distanceMeters ?? minRange;
   const maxPlotMeters = Math.max(
     minRange,
-    Math.min(5000, Math.round(sampleDist * 1.15))
+    Math.min(8000, Math.round(sampleDist * 1.15))
   );
   const activeCount = proximities.filter((p) => p.hasCoupons).length;
 

@@ -108,6 +108,8 @@ export default function App() {
   const [apiMallSummary, setApiMallSummary] = useState<MallSummary | null>(null);
   const [onlyMallFilter, setOnlyMallFilter] = useState(false);
   const [isLoadingRealStores, setIsLoadingRealStores] = useState(false);
+  const [isLocatingGps, setIsLocatingGps] = useState(false);
+  const [gpsErrorMessage, setGpsErrorMessage] = useState<string | null>(null);
   const [liveGpsAccuracy, setLiveGpsAccuracy] = useState<number | null>(null);
 
   const [settings, setSettings] = useState<RadarSettings>(DEFAULT_RADAR_SETTINGS);
@@ -169,6 +171,26 @@ export default function App() {
 
       if (!onboardingDone) {
         setShowOnboarding(true);
+      } else if (Platform.OS === "web") {
+        if (typeof navigator !== "undefined" && "geolocation" in navigator) {
+          startLiveGpsTracking({ foreground: true, background: false });
+        }
+      } else {
+        try {
+          const fg = await Location.getForegroundPermissionsAsync();
+          if (fg.status === "granted") {
+            let bgGranted = false;
+            try {
+              const bg = await Location.getBackgroundPermissionsAsync();
+              bgGranted = bg.status === "granted";
+            } catch {
+              bgGranted = false;
+            }
+            startLiveGpsTracking({ foreground: true, background: bgGranted });
+          }
+        } catch {
+          // ignore
+        }
       }
 
       if (loadedCustom.length > 0) {
@@ -242,8 +264,9 @@ export default function App() {
     stores,
   ]);
 
-  // Automatikus belépési értesítés anti-spam cooldownnal
+  // Automatikus belépési értesítés anti-spam cooldownnal (csak élő GPS módban!)
   useEffect(() => {
+    if (gpsMode !== "live") return;
     const inside = proximities.find((p) => p.insideZone);
     if (!inside) return;
     if (lastCheckedZoneRef.current === inside.store.id) return;
@@ -263,7 +286,13 @@ export default function App() {
     saveAlertCooldowns(nextCd);
     setCooldownMutedMessage(null);
     setActiveAlert(buildGeofenceAlertForStore(inside.store));
-  }, [proximities, settings.notifyWhenNoCoupon, settings.cooldownHours, alertCooldowns]);
+  }, [
+    gpsMode,
+    proximities,
+    settings.notifyWhenNoCoupon,
+    settings.cooldownHours,
+    alertCooldowns,
+  ]);
 
   const refreshRealStoresAround = async (
     lat: number,
@@ -287,7 +316,7 @@ export default function App() {
     lastOsmFetchRef.current = { lat, lng };
     setIsLoadingRealStores(true);
     try {
-      const osmRes = await fetchRealNearbyStores(lat, lng, 2500);
+      const osmRes = await fetchRealNearbyStores(lat, lng, 500, force);
       const effAcc = accuracy ?? liveGpsAccuracy;
       const coordStr = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
       const accStr = effAcc ? ` (±${Math.round(effAcc)} m)` : "";
@@ -301,7 +330,7 @@ export default function App() {
         );
       } else {
         setGpsStatusLabel(
-          `${areaPrefix}Valódi GPS: ${coordStr}${accStr} • 5 km-en belül nem találtam OSM boltot`
+          `${areaPrefix}Valódi GPS: ${coordStr}${accStr} • 2,2 km-en belül nem találtam OSM boltot`
         );
       }
     } finally {
@@ -316,9 +345,9 @@ export default function App() {
     initialCoords?: WebPositionResult;
   }) => {
     if (!perms.foreground) {
-      setGpsStatusLabel(
-        perms.errorMessage || "Helymeghatározás engedély megtagadva."
-      );
+      const msg = perms.errorMessage || "Helymeghatározás engedély megtagadva.";
+      setGpsStatusLabel(msg);
+      setGpsErrorMessage(msg);
       return;
     }
 
@@ -326,6 +355,12 @@ export default function App() {
     locationSubRef.current = null;
     webWatchCleanupRef.current?.();
     webWatchCleanupRef.current = null;
+
+    setActiveAlert(null);
+    setCooldownMutedMessage(null);
+    setGpsErrorMessage(null);
+    lastCheckedZoneRef.current = null;
+    setIsLocatingGps(true);
 
     if (Platform.OS === "web") {
       setGpsMode("live");
@@ -358,8 +393,11 @@ export default function App() {
           err instanceof Error
             ? err.message
             : "Engedélyezd a helymeghatározást a böngészőben, majd nyomj újra az Élő GPS gombra!";
+        setGpsErrorMessage(msg);
         setGpsStatusLabel(msg);
         setGpsMode("demo");
+      } finally {
+        setIsLocatingGps(false);
       }
       return;
     }
@@ -417,8 +455,12 @@ export default function App() {
         );
       }
     } catch {
-      setGpsStatusLabel("GPS hiba — ellenőrizd a helymeghatározás engedélyét.");
+      const errMsg = "GPS hiba — ellenőrizd a helymeghatározás engedélyét.";
+      setGpsErrorMessage(errMsg);
+      setGpsStatusLabel(errMsg);
       setGpsMode("demo");
+    } finally {
+      setIsLocatingGps(false);
     }
   };
 
@@ -436,6 +478,7 @@ export default function App() {
     webWatchCleanupRef.current?.();
     webWatchCleanupRef.current = null;
     setGpsMode("demo");
+    setGpsErrorMessage(null);
     setGpsStatusLabel(`Belépve ide: ${store.name}`);
     lastCheckedZoneRef.current = store.id;
     setUserCoords({ lat: store.lat, lng: store.lng });
@@ -477,6 +520,7 @@ export default function App() {
     lastOsmFetchRef.current = null;
     setStores(HUNGARIAN_STORES);
     setGpsMode("demo");
+    setGpsErrorMessage(null);
     setGpsStatusLabel(`Pláza központ: ${mall.name}`);
     setActiveAlert(null);
     setCooldownMutedMessage(null);
@@ -811,6 +855,8 @@ export default function App() {
                 userLng={userCoords.lng}
                 gpsMode={gpsMode}
                 gpsStatusLabel={gpsStatusLabel}
+                gpsErrorMessage={gpsErrorMessage}
+                isLocatingGps={isLocatingGps}
                 isLoadingRealStores={isLoadingRealStores}
                 radiusMeters={settings.radiusMeters}
                 proximities={proximities}

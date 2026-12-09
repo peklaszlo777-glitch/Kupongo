@@ -395,6 +395,11 @@ export function getWebBrowserPosition(): Promise<WebPositionResult> {
       return;
     }
 
+    const permissionError = () =>
+      new Error(
+        "A böngészőben le van tiltva a helymeghatározás. iPhone-on: Beállítások → Adatvédelem és biztonság → Helymeghatározás → Safari webhelyek → Az app használatakor, majd nyomj újra az Élő GPS gombra!"
+      );
+
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         resolve({
@@ -405,23 +410,40 @@ export function getWebBrowserPosition(): Promise<WebPositionResult> {
       },
       (err) => {
         if (err && err.code === 1) {
-          reject(
-            new Error(
-              "A böngészőben megtagadtad a helymeghatározást. Engedélyezd a címsorban / Beállításokban, majd koppints az Élő GPS gombra!"
-            )
-          );
+          reject(permissionError());
           return;
         }
-        reject(
-          new Error(
-            "A GPS jel nem érhető el — próbáld szabad ég alatt vagy Wi-Fi-n."
-          )
+        // 2. lépcső: beltéri Wi-Fi / mobilcella alapú fallback
+        navigator.geolocation.getCurrentPosition(
+          (fallbackPos) => {
+            resolve({
+              lat: fallbackPos.coords.latitude,
+              lng: fallbackPos.coords.longitude,
+              accuracy: fallbackPos.coords.accuracy ?? 80,
+            });
+          },
+          (fallbackErr) => {
+            if (fallbackErr && fallbackErr.code === 1) {
+              reject(permissionError());
+              return;
+            }
+            reject(
+              new Error(
+                "A GPS jel nem érhető el — próbáld szabad ég alatt vagy kapcsold be a Wi-Fi-t."
+              )
+            );
+          },
+          {
+            enableHighAccuracy: false,
+            timeout: 12000,
+            maximumAge: 60000,
+          }
         );
       },
       {
         enableHighAccuracy: true,
-        timeout: 12000,
-        maximumAge: 5000,
+        timeout: 7000,
+        maximumAge: 15000,
       }
     );
   });
@@ -446,8 +468,8 @@ export function watchWebBrowserPosition(
     },
     {
       enableHighAccuracy: true,
-      timeout: 15000,
-      maximumAge: 5000,
+      timeout: 20000,
+      maximumAge: 10000,
     }
   );
   return () => {
@@ -464,11 +486,17 @@ export async function requestGeofencePermissions(): Promise<{
   background: boolean;
   notifications: boolean;
   errorMessage?: string;
+  initialCoords?: WebPositionResult;
 }> {
   if (Platform.OS === "web") {
     try {
-      await getWebBrowserPosition();
-      return { foreground: true, background: false, notifications: false };
+      const initialCoords = await getWebBrowserPosition();
+      return {
+        foreground: true,
+        background: false,
+        notifications: false,
+        initialCoords,
+      };
     } catch (err) {
       return {
         foreground: false,

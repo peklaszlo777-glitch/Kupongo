@@ -6,12 +6,21 @@ export interface OverpassElement {
   lat?: number;
   lon?: number;
   center?: { lat: number; lon: number };
+  nodes?: number[];
   tags?: Record<string, string>;
 }
 
+export type OsmElement = OverpassElement;
+
+const OSM_CORE_MAP_ENDPOINT = "https://api.openstreetmap.org/api/0.6/map.json";
+const NOMINATIM_REVERSE_ENDPOINT = "https://nominatim.openstreetmap.org/reverse";
+const NOMINATIM_SEARCH_ENDPOINT = "https://nominatim.openstreetmap.org/search";
+const BIGDATACLOUD_REVERSE_ENDPOINT =
+  "https://api.bigdatacloud.net/data/reverse-geocode-client";
 const OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
 ];
 
 function haversineMeters(
@@ -59,7 +68,7 @@ interface ChainCouponRule {
   coupon: Omit<StoreCoupon, "id">;
 }
 
-// Kifejezetten kupon nélküli láncok (pl. valós "NINCS AKTÍV KUPON" kontraszthoz)
+// Kifejezetten kupon nélküli láncok (valós "NINCS AKTÍV KUPON" kontraszthoz)
 const NO_ACTIVE_COUPON_TOKENS = ["muller", "pull&bear", "pull & bear", "cba", "coop", "real"];
 
 const CHAIN_COUPON_RULES: ChainCouponRule[] = [
@@ -176,6 +185,48 @@ const CHAIN_COUPON_RULES: ChainCouponRule[] = [
     },
   },
   {
+    tokens: ["subway"],
+    coupon: {
+      title: "30 cm-es Sub mellé ajándék süti vagy -20%",
+      discountBadge: "-20%",
+      code: "SUBVICE20",
+      minSpendHuf: 2000,
+      estimatedSavingHuf: 700,
+      expiresLabel: "2026.12.31.",
+      verifiedLabel: "Pultnál működik",
+      barcodeDigits: "5990009944012",
+      note: "Rendeléskor mutasd fel a kasszánál.",
+    },
+  },
+  {
+    tokens: ["pizza hut"],
+    coupon: {
+      title: "1+1 közepes serpenyős pizza vagy -25% helyben",
+      discountBadge: "-25%",
+      code: "PHUT25HU",
+      minSpendHuf: 3500,
+      estimatedSavingHuf: 1400,
+      expiresLabel: "2026.12.30.",
+      verifiedLabel: "Élő lánc-kupon",
+      barcodeDigits: "5990009955019",
+      note: "Éttermi fogyasztásnál és elvitelnél.",
+    },
+  },
+  {
+    tokens: ["pizza forte"],
+    coupon: {
+      title: "600 Ft kedvezmény családi pizzára és menükre",
+      discountBadge: "-600 Ft",
+      code: "FORTE600",
+      minSpendHuf: 3500,
+      estimatedSavingHuf: 600,
+      expiresLabel: "2026.12.31.",
+      verifiedLabel: "Élő lánc-kupon",
+      barcodeDigits: "5990009966016",
+      note: "Üzletben és telefonos átvételnél is érvényes.",
+    },
+  },
+  {
     tokens: ["lidl"],
     coupon: {
       title: "500 Ft kedvezmény friss pékáru és zöldség kosárra",
@@ -232,6 +283,20 @@ const CHAIN_COUPON_RULES: ChainCouponRule[] = [
     },
   },
   {
+    tokens: ["auchan"],
+    coupon: {
+      title: "1 500 Ft Bizalomkártya kupon 15 000 Ft feletti vásárlásra",
+      discountBadge: "-1 500 Ft",
+      code: "AUCHANBIZ15",
+      minSpendHuf: 15000,
+      estimatedSavingHuf: 1500,
+      expiresLabel: "2026.12.30.",
+      verifiedLabel: "Bizalomkártya kupon",
+      barcodeDigits: "5990006150027",
+      note: "Bizalomkártyával kombinálható a kasszánál.",
+    },
+  },
+  {
     tokens: ["penny"],
     coupon: {
       title: "600 Ft kedvezmény PENNY Kártyával 6 000 Ft felett",
@@ -260,6 +325,34 @@ const CHAIN_COUPON_RULES: ChainCouponRule[] = [
     },
   },
   {
+    tokens: ["hervis"],
+    coupon: {
+      title: "20% SportClub kedvezmény cipőre és téli ruházatra",
+      discountBadge: "-20%",
+      code: "HERVIS20VIP",
+      minSpendHuf: 12000,
+      estimatedSavingHuf: 2400,
+      expiresLabel: "2026.12.29.",
+      verifiedLabel: "Hervis Club",
+      barcodeDigits: "5990007128810",
+      note: "Teljes árú termékekre érvényes az üzletben.",
+    },
+  },
+  {
+    tokens: ["intersport"],
+    coupon: {
+      title: "15% kedvezmény túra- és fitneszfelszerelésekre",
+      discountBadge: "-15%",
+      code: "INTERFIT15",
+      minSpendHuf: 10000,
+      estimatedSavingHuf: 1800,
+      expiresLabel: "2026.12.30.",
+      verifiedLabel: "Élő lánc-kupon",
+      barcodeDigits: "5990007144926",
+      note: "Pénztárnál bemutatva érvényesíthető.",
+    },
+  },
+  {
     tokens: ["deichmann"],
     coupon: {
       title: "15% kedvezmény második pár cipőre vagy táskára",
@@ -271,6 +364,20 @@ const CHAIN_COUPON_RULES: ChainCouponRule[] = [
       verifiedLabel: "Élő lánc-kupon",
       barcodeDigits: "5990007206620",
       note: "Üzletben pénztári kód felmutatásával.",
+    },
+  },
+  {
+    tokens: ["ccc"],
+    coupon: {
+      title: "20% Klub kedvezmény csizmákra és táskákra",
+      discountBadge: "-20%",
+      code: "CCCKLUB20",
+      minSpendHuf: 12000,
+      estimatedSavingHuf: 2400,
+      expiresLabel: "2026.12.29.",
+      verifiedLabel: "CCC Klub kupon",
+      barcodeDigits: "5990007255116",
+      note: "Kasszánál olvasd be a vonalkódot.",
     },
   },
   {
@@ -302,6 +409,118 @@ const CHAIN_COUPON_RULES: ChainCouponRule[] = [
     },
   },
   {
+    tokens: ["kik"],
+    coupon: {
+      title: "15% kedvezmény myKiK kártyával szezonos textíliákra",
+      discountBadge: "-15%",
+      code: "MYKIK15HU",
+      minSpendHuf: 5000,
+      estimatedSavingHuf: 900,
+      expiresLabel: "2026.12.31.",
+      verifiedLabel: "myKiK kupon",
+      barcodeDigits: "5990007351123",
+      note: "Mutasd fel a pénztárnál fizetés előtt.",
+    },
+  },
+  {
+    tokens: ["tedi"],
+    coupon: {
+      title: "10% kreatív kellék és dekor kupon 4 000 Ft felett",
+      discountBadge: "-10%",
+      code: "TEDIDEK10",
+      minSpendHuf: 4000,
+      estimatedSavingHuf: 600,
+      expiresLabel: "2026.12.29.",
+      verifiedLabel: "Élő lánc-kupon",
+      barcodeDigits: "5990007388046",
+      note: "Minden hazai TEDi áruházban.",
+    },
+  },
+  {
+    tokens: ["obi"],
+    coupon: {
+      title: "10% heyOBI barkács és kertészeti kupon",
+      discountBadge: "-10%",
+      code: "HEYOBI10",
+      minSpendHuf: 15000,
+      estimatedSavingHuf: 2200,
+      expiresLabel: "2026.12.30.",
+      verifiedLabel: "heyOBI kompatibilis",
+      barcodeDigits: "5990007410025",
+      note: "Szerszámokra, festékekre és lakberendezésre.",
+    },
+  },
+  {
+    tokens: ["praktiker"],
+    coupon: {
+      title: "12% kedvezmény világításra és barkácsgépekre",
+      discountBadge: "-12%",
+      code: "PRAKTI12",
+      minSpendHuf: 15000,
+      estimatedSavingHuf: 2400,
+      expiresLabel: "2026.12.28.",
+      verifiedLabel: "Praktiker Plusz",
+      barcodeDigits: "5990007429911",
+      note: "Áruházi pénztárnál és átvételnél is.",
+    },
+  },
+  {
+    tokens: ["ikea"],
+    coupon: {
+      title: "2 000 Ft IKEA Family kupon lakberendezési kiegészítőkre",
+      discountBadge: "-2 000 Ft",
+      code: "IKEAFAM2K",
+      minSpendHuf: 20000,
+      estimatedSavingHuf: 2000,
+      expiresLabel: "2026.12.31.",
+      verifiedLabel: "IKEA Family",
+      barcodeDigits: "5990007450014",
+      note: "Önkiszolgáló pénztárnál és áruházban.",
+    },
+  },
+  {
+    tokens: ["jysk"],
+    coupon: {
+      title: "15% extra kupon matracokra, párnákra és skandináv bútorra",
+      discountBadge: "-15%",
+      code: "JYSKHOME15",
+      minSpendHuf: 10000,
+      estimatedSavingHuf: 2100,
+      expiresLabel: "2026.12.30.",
+      verifiedLabel: "Élő lánc-kupon",
+      barcodeDigits: "5990007481128",
+      note: "Kasszánál érvényesíthető kód.",
+    },
+  },
+  {
+    tokens: ["fressnapf"],
+    coupon: {
+      title: "15% Friends kedvezmény kisállateledelre és jutalomfalatra",
+      discountBadge: "-15%",
+      code: "FRESS15HU",
+      minSpendHuf: 6000,
+      estimatedSavingHuf: 1200,
+      expiresLabel: "2026.12.31.",
+      verifiedLabel: "Fressnapf Friends",
+      barcodeDigits: "5990007519015",
+      note: "Kutya- és macskaeledelre a pénztárnál.",
+    },
+  },
+  {
+    tokens: ["libri"],
+    coupon: {
+      title: "15% kedvezmény újdonságokra és társasjátékokra",
+      discountBadge: "-15%",
+      code: "LIBRIREAD15",
+      minSpendHuf: 5000,
+      estimatedSavingHuf: 1050,
+      expiresLabel: "2026.12.30.",
+      verifiedLabel: "Libri Törzsvásárlói",
+      barcodeDigits: "5990007601142",
+      note: "Könyvesbolti kasszánál érvényesíthető.",
+    },
+  },
+  {
     tokens: ["starbucks"],
     coupon: {
       title: "2=1 vagy -25% szezonális grande latte kupon",
@@ -313,6 +532,34 @@ const CHAIN_COUPON_RULES: ChainCouponRule[] = [
       verifiedLabel: "Baristánál működik",
       barcodeDigits: "5990009501290",
       note: "Rendeléskor mutasd a kódot a pultnál.",
+    },
+  },
+  {
+    tokens: ["cafe frei"],
+    coupon: {
+      title: "20% kedvezmény világkávékra és süteményre",
+      discountBadge: "-20%",
+      code: "FREIKAVE20",
+      minSpendHuf: 0,
+      estimatedSavingHuf: 480,
+      expiresLabel: "2026.12.31.",
+      verifiedLabel: "Baristánál működik",
+      barcodeDigits: "5990009520017",
+      note: "Kávézóban helyben fogyasztásra és elvitelre.",
+    },
+  },
+  {
+    tokens: ["costa coffee"],
+    coupon: {
+      title: "25% kedvezmény második kézműves kávéra",
+      discountBadge: "-25%",
+      code: "COSTA25HU",
+      minSpendHuf: 0,
+      estimatedSavingHuf: 550,
+      expiresLabel: "2026.12.31.",
+      verifiedLabel: "Costa Club",
+      barcodeDigits: "5990009531129",
+      note: "Kérdezd a baristát fizetéskor!",
     },
   },
   {
@@ -355,6 +602,34 @@ const CHAIN_COUPON_RULES: ChainCouponRule[] = [
       verifiedLabel: "BENU Hűségkupon",
       barcodeDigits: "5990008102247",
       note: "Vény nélküli termékekre érvényes a gyógyszertárban.",
+    },
+  },
+  {
+    tokens: ["alma"],
+    coupon: {
+      title: "10% kedvezmény immunerősítőkre és vény nélküli termékekre",
+      discountBadge: "-10%",
+      code: "ALMAPATIKA10",
+      minSpendHuf: 5000,
+      estimatedSavingHuf: 850,
+      expiresLabel: "2026.12.30.",
+      verifiedLabel: "Alma Patika kupon",
+      barcodeDigits: "5990008150019",
+      note: "Patikai pénztárnál vény nélküli kosárra.",
+    },
+  },
+  {
+    tokens: ["pingvin"],
+    coupon: {
+      title: "10% Pingvin Patika extra kedvezmény kozmetikumokra",
+      discountBadge: "-10%",
+      code: "PINGVIN10",
+      minSpendHuf: 5000,
+      estimatedSavingHuf: 800,
+      expiresLabel: "2026.12.30.",
+      verifiedLabel: "Pingvin Patika",
+      barcodeDigits: "5990008172219",
+      note: "Vitaminokra és bőrápolókra.",
     },
   },
   {
@@ -458,7 +733,12 @@ function mapOsmCategory(tags: Record<string, string>): StoreCategory {
   if (shop === "chemist" || shop === "cosmetics" || shop === "perfumery") {
     return "Drogéria & Szépség";
   }
-  if (shop === "supermarket" || shop === "convenience" || shop === "mall" || shop === "department_store") {
+  if (
+    shop === "supermarket" ||
+    shop === "convenience" ||
+    shop === "mall" ||
+    shop === "department_store"
+  ) {
     return "Szupermarket";
   }
   if (shop === "electronics" || shop === "mobile_phone" || shop === "computer") {
@@ -467,7 +747,12 @@ function mapOsmCategory(tags: Record<string, string>): StoreCategory {
   if (shop === "clothes" || shop === "shoes" || shop === "fashion" || shop === "boutique") {
     return "Divat";
   }
-  if (amenity === "fast_food" || amenity === "cafe" || amenity === "restaurant" || shop === "bakery") {
+  if (
+    amenity === "fast_food" ||
+    amenity === "cafe" ||
+    amenity === "restaurant" ||
+    shop === "bakery"
+  ) {
     return "Étterem & Kávé";
   }
   if (amenity === "pharmacy") {
@@ -476,7 +761,15 @@ function mapOsmCategory(tags: Record<string, string>): StoreCategory {
   if (amenity === "fuel") {
     return "Üzemanyag";
   }
-  if (shop === "sports" || shop === "outdoor" || shop === "furniture" || shop === "doityourself" || shop === "variety_store") {
+  if (
+    shop === "sports" ||
+    shop === "outdoor" ||
+    shop === "furniture" ||
+    shop === "doityourself" ||
+    shop === "variety_store" ||
+    shop === "books" ||
+    shop === "pet"
+  ) {
     return "Sport & Otthon";
   }
   return "Üzlet";
@@ -494,42 +787,171 @@ function makeBrandShort(name: string): string {
   return (cleaned.slice(0, 2) || "KP").toUpperCase();
 }
 
-export function parseOverpassElements(
+function isRelevantShopOrAmenity(tags: Record<string, string>): boolean {
+  const shop = (tags.shop || "").trim().toLowerCase();
+  const amenity = (tags.amenity || "").trim().toLowerCase();
+  if (shop && !["vacant", "empty", "no"].includes(shop)) {
+    return true;
+  }
+  return /^(fast_food|cafe|pharmacy|fuel|restaurant)$/.test(amenity);
+}
+
+async function fetchBigDataCloudAreaLabel(
+  lat: number,
+  lng: number
+): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    const url = `${BIGDATACLOUD_REVERSE_ENDPOINT}?latitude=${encodeURIComponent(
+      lat
+    )}&longitude=${encodeURIComponent(lng)}&localityLanguage=hu`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      city?: string;
+      locality?: string;
+      principalSubdivision?: string;
+    };
+    const city = (json.city || json.principalSubdivision || "").trim();
+    const district = (json.locality || "").trim();
+    if (city && district && normalizeText(city) !== normalizeText(district)) {
+      return `${city}, ${district}`;
+    }
+    return city || district || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchReverseAreaLabel(
+  lat: number,
+  lng: number
+): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    const url = `${NOMINATIM_REVERSE_ENDPOINT}?format=jsonv2&lat=${encodeURIComponent(
+      lat
+    )}&lon=${encodeURIComponent(lng)}&zoom=16&accept-language=hu`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (res.ok) {
+      const json = (await res.json()) as {
+        address?: Record<string, string>;
+      };
+      const addr = json.address;
+      if (addr) {
+        const city = (addr.city || addr.town || addr.village || "").trim();
+        const district = (
+          addr.suburb ||
+          addr.city_district ||
+          addr.neighbourhood ||
+          ""
+        ).trim();
+
+        if (city && district && normalizeText(city) !== normalizeText(district)) {
+          return `${city}, ${district}`;
+        }
+        const nomLabel = city || district || null;
+        if (nomLabel) return nomLabel;
+      }
+    }
+  } catch {
+    // Fallback below
+  } finally {
+    clearTimeout(timer);
+  }
+
+  return fetchBigDataCloudAreaLabel(lat, lng);
+}
+
+export function parseOsmMapElements(
   elements: OverpassElement[],
   userLat: number,
-  userLng: number
+  userLng: number,
+  fallbackAreaLabel?: string | null
 ): RetailStore[] {
+  const nodeMap = new Map<number, { lat: number; lon: number }>();
+  for (const el of elements) {
+    if (
+      el.type === "node" &&
+      typeof el.id === "number" &&
+      typeof el.lat === "number" &&
+      typeof el.lon === "number" &&
+      Number.isFinite(el.lat) &&
+      Number.isFinite(el.lon)
+    ) {
+      nodeMap.set(el.id, { lat: el.lat, lon: el.lon });
+    }
+  }
+
   const parsed: Array<{ store: RetailStore; dist: number }> = [];
 
   for (const el of elements) {
-    const lat = el.lat ?? el.center?.lat;
-    const lng = el.lon ?? el.center?.lon;
     const tags = el.tags ?? {};
+    if (!isRelevantShopOrAmenity(tags)) continue;
+
     const name = (tags.name || tags.brand || "").trim();
+    if (!name) continue;
+
+    let lat: number | undefined =
+      typeof el.lat === "number" && Number.isFinite(el.lat) ? el.lat : el.center?.lat;
+    let lng: number | undefined =
+      typeof el.lon === "number" && Number.isFinite(el.lon) ? el.lon : el.center?.lon;
+
+    if ((typeof lat !== "number" || typeof lng !== "number") && Array.isArray(el.nodes)) {
+      let sumLat = 0;
+      let sumLon = 0;
+      let count = 0;
+      for (const nodeId of el.nodes) {
+        const pt = nodeMap.get(nodeId);
+        if (pt) {
+          sumLat += pt.lat;
+          sumLon += pt.lon;
+          count += 1;
+        }
+      }
+      if (count > 0) {
+        lat = sumLat / count;
+        lng = sumLon / count;
+      }
+    }
 
     if (
       typeof lat !== "number" ||
       typeof lng !== "number" ||
       !Number.isFinite(lat) ||
-      !Number.isFinite(lng) ||
-      !name
+      !Number.isFinite(lng)
     ) {
       continue;
     }
 
     const dist = haversineMeters(userLat, userLng, lat, lng);
-    const city = (tags["addr:city"] || tags["addr:town"] || tags["addr:village"] || tags["addr:suburb"] || "").trim();
+    const city = (
+      tags["addr:city"] ||
+      tags["addr:town"] ||
+      tags["addr:village"] ||
+      tags["addr:suburb"] ||
+      ""
+    ).trim();
     const street = (tags["addr:street"] || "").trim();
     const house = (tags["addr:housenumber"] || "").trim();
-    const addrParts = [city, street && house ? `${street} ${house}` : street].filter(Boolean);
+    const addrParts = [
+      city || fallbackAreaLabel || "",
+      street && house ? `${street} ${house}` : street,
+    ].filter(Boolean);
     const address =
-      addrParts.length > 0 ? addrParts.join(", ") : "Közeli valós üzlet (Élő GPS)";
+      addrParts.length > 0
+        ? addrParts.join(", ")
+        : fallbackAreaLabel || "Valós üzlet (Élő GPS)";
 
     const normName = normalizeText(name);
     const isDup = parsed.some(
       (existing) =>
         normalizeText(existing.store.name) === normName &&
-        haversineMeters(existing.store.lat, existing.store.lng, lat, lng) <= 60
+        haversineMeters(existing.store.lat, existing.store.lng, lat!, lng!) <= 60
     );
     if (isDup) continue;
 
@@ -543,7 +965,7 @@ export function parseOverpassElements(
         name,
         brandShort: makeBrandShort(name),
         category: mapOsmCategory(tags),
-        mallName: city || "Közeli valós üzlet",
+        mallName: city || fallbackAreaLabel || "Valós közeli üzlet",
         address,
         lat,
         lng,
@@ -554,7 +976,197 @@ export function parseOverpassElements(
   }
 
   parsed.sort((a, b) => a.dist - b.dist);
-  return parsed.map((entry) => entry.store);
+  return parsed.slice(0, 35).map((entry) => entry.store);
+}
+
+export function parseOverpassElements(
+  elements: OverpassElement[],
+  userLat: number,
+  userLng: number,
+  fallbackAreaLabel?: string | null
+): RetailStore[] {
+  return parseOsmMapElements(elements, userLat, userLng, fallbackAreaLabel);
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function bboxForRadius(lat: number, lng: number, radiusMeters: number): string {
+  const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+  const dLat = radiusMeters / 111320;
+  const dLng = radiusMeters / (111320 * cosLat);
+  const minLng = (lng - dLng).toFixed(6);
+  const minLat = (lat - dLat).toFixed(6);
+  const maxLng = (lng + dLng).toFixed(6);
+  const maxLat = (lat + dLat).toFixed(6);
+  return `${minLng},${minLat},${maxLng},${maxLat}`;
+}
+
+async function fetchOsmCoreBbox(
+  lat: number,
+  lng: number,
+  radiusMeters: number
+): Promise<{ elements: OverpassElement[]; status: number }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 11000);
+  try {
+    const bbox = bboxForRadius(lat, lng, radiusMeters);
+    const res = await fetch(`${OSM_CORE_MAP_ENDPOINT}?bbox=${bbox}`, {
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { elements: [], status: res.status };
+    }
+    const json = (await res.json()) as { elements?: OverpassElement[] };
+    if (Array.isArray(json.elements)) {
+      return { elements: json.elements, status: res.status };
+    }
+    return { elements: [], status: res.status };
+  } catch {
+    return { elements: [], status: 0 };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchFromOsmCoreMap(
+  lat: number,
+  lng: number
+): Promise<{ elements: OverpassElement[]; ok: boolean }> {
+  let first = await fetchOsmCoreBbox(lat, lng, 500);
+
+  if (first.status === 429 || first.status >= 500 || first.status === 0) {
+    await sleepMs(1100);
+    first = await fetchOsmCoreBbox(lat, lng, 500);
+  }
+
+  if (first.status === 400) {
+    const denseFallback = await fetchOsmCoreBbox(lat, lng, 280);
+    return {
+      elements: denseFallback.elements,
+      ok: denseFallback.elements.length > 0,
+    };
+  }
+
+  let bestElements = first.elements;
+  let bestCount = parseOsmMapElements(bestElements, lat, lng).length;
+
+  if (first.status === 200 && bestCount < 6) {
+    const mid = await fetchOsmCoreBbox(lat, lng, 1200);
+    if (mid.status === 400) {
+      const midDense = await fetchOsmCoreBbox(lat, lng, 850);
+      if (midDense.elements.length > 0) {
+        const count850 = parseOsmMapElements(midDense.elements, lat, lng).length;
+        if (count850 > bestCount) {
+          bestElements = midDense.elements;
+          bestCount = count850;
+        }
+      }
+      return {
+        elements: bestElements,
+        ok: bestElements.length > 0,
+      };
+    }
+
+    if (mid.elements.length > 0) {
+      const midCount = parseOsmMapElements(mid.elements, lat, lng).length;
+      if (midCount > bestCount) {
+        bestElements = mid.elements;
+        bestCount = midCount;
+      }
+    }
+
+    if (bestCount < 3) {
+      const wide = await fetchOsmCoreBbox(lat, lng, 2200);
+      if (wide.elements.length > 0) {
+        const wideCount = parseOsmMapElements(wide.elements, lat, lng).length;
+        if (wideCount > bestCount) {
+          bestElements = wide.elements;
+          bestCount = wideCount;
+        }
+      }
+    }
+  }
+
+  return {
+    elements: bestElements,
+    ok: bestElements.length > 0,
+  };
+}
+
+interface NominatimSearchHit {
+  osm_type?: string;
+  osm_id?: number;
+  lat?: string;
+  lon?: string;
+  category?: string;
+  type?: string;
+  name?: string;
+  address?: Record<string, string>;
+}
+
+async function fetchFromNominatimPoiSearch(
+  lat: number,
+  lng: number,
+  radiusMeters = 2200
+): Promise<OverpassElement[]> {
+  const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+  const dLat = radiusMeters / 111320;
+  const dLng = radiusMeters / (111320 * cosLat);
+  const viewbox = `${(lng - dLng).toFixed(5)},${(lat + dLat).toFixed(5)},${(
+    lng + dLng
+  ).toFixed(5)},${(lat - dLat).toFixed(5)}`;
+
+  const terms = ["supermarket", "chemist", "pharmacy", "cafe", "fast_food"];
+  const allElements: OverpassElement[] = [];
+
+  await Promise.all(
+    terms.map(async (term) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const url = `${NOMINATIM_SEARCH_ENDPOINT}?format=jsonv2&bounded=1&viewbox=${viewbox}&limit=15&addressdetails=1&accept-language=hu&q=${encodeURIComponent(
+          term
+        )}`;
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) return;
+        const hits = (await res.json()) as NominatimSearchHit[];
+        if (!Array.isArray(hits)) return;
+        for (const hit of hits) {
+          const hitLat = Number(hit.lat);
+          const hitLon = Number(hit.lon);
+          const name = (hit.name || "").trim();
+          if (!name || !Number.isFinite(hitLat) || !Number.isFinite(hitLon)) {
+            continue;
+          }
+          const addr = hit.address ?? {};
+          const categoryKey = hit.category === "amenity" ? "amenity" : "shop";
+          const subType = hit.type || (categoryKey === "amenity" ? term : "supermarket");
+          allElements.push({
+            type: hit.osm_type || "node",
+            id: hit.osm_id,
+            lat: hitLat,
+            lon: hitLon,
+            tags: {
+              name,
+              [categoryKey]: subType,
+              "addr:city": addr.city || addr.town || addr.village || "",
+              "addr:suburb": addr.suburb || addr.city_district || "",
+              "addr:street": addr.road || "",
+              "addr:housenumber": addr.house_number || "",
+            },
+          });
+        }
+      } catch {
+        // ignore individual query error
+      } finally {
+        clearTimeout(timer);
+      }
+    })
+  );
+
+  return allElements;
 }
 
 function buildOverpassQuery(lat: number, lng: number, radiusMeters: number): string {
@@ -562,8 +1174,8 @@ function buildOverpassQuery(lat: number, lng: number, radiusMeters: number): str
 (
   node["shop"]["name"](around:${radiusMeters},${lat},${lng});
   way["shop"]["name"](around:${radiusMeters},${lat},${lng});
-  node["amenity"~"fast_food|cafe|pharmacy|fuel"]["name"](around:${radiusMeters},${lat},${lng});
-  way["amenity"~"fast_food|cafe|pharmacy|fuel"]["name"](around:${radiusMeters},${lat},${lng});
+  node["amenity"~"fast_food|cafe|pharmacy|fuel|restaurant"]["name"](around:${radiusMeters},${lat},${lng});
+  way["amenity"~"fast_food|cafe|pharmacy|fuel|restaurant"]["name"](around:${radiusMeters},${lat},${lng});
 );
 out center tags 40;`;
 }
@@ -571,7 +1183,7 @@ out center tags 40;`;
 async function querySingleOverpass(query: string): Promise<OverpassElement[]> {
   for (const endpoint of OVERPASS_ENDPOINTS) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
+    const timer = setTimeout(() => controller.abort(), 7000);
     try {
       const res = await fetch(endpoint, {
         method: "POST",
@@ -582,12 +1194,16 @@ async function querySingleOverpass(query: string): Promise<OverpassElement[]> {
         signal: controller.signal,
       });
       if (!res.ok) continue;
+      const contentType = (res.headers.get("content-type") || "").toLowerCase();
+      if (contentType.includes("text/html") || contentType.includes("xml")) {
+        continue;
+      }
       const json = (await res.json()) as { elements?: OverpassElement[] };
-      if (Array.isArray(json.elements)) {
+      if (Array.isArray(json.elements) && json.elements.length > 0) {
         return json.elements;
       }
     } catch {
-      // Try next mirror
+      // Try next mirror cleanly (also skips non-JSON responses)
     } finally {
       clearTimeout(timer);
     }
@@ -620,25 +1236,91 @@ function extractTopAreaLabel(elements: OverpassElement[]): string | null {
   return best;
 }
 
+let cachedNearbyResult: {
+  lat: number;
+  lng: number;
+  timestampMs: number;
+  result: {
+    stores: RetailStore[];
+    source: "osm-core" | "overpass" | "fallback";
+    areaLabel: string | null;
+  };
+} | null = null;
+
 export async function fetchRealNearbyStores(
   lat: number,
   lng: number,
-  radiusMeters = 2500
-): Promise<{ stores: RetailStore[]; source: "overpass" | "fallback"; areaLabel: string | null }> {
+  radiusMeters = 500,
+  forceRefresh = false
+): Promise<{
+  stores: RetailStore[];
+  source: "osm-core" | "overpass" | "fallback";
+  areaLabel: string | null;
+}> {
+  if (
+    !forceRefresh &&
+    cachedNearbyResult &&
+    Date.now() - cachedNearbyResult.timestampMs < 600_000 &&
+    haversineMeters(cachedNearbyResult.lat, cachedNearbyResult.lng, lat, lng) < 180
+  ) {
+    return cachedNearbyResult.result;
+  }
+
   try {
-    let elements = await querySingleOverpass(buildOverpassQuery(lat, lng, radiusMeters));
-    if (elements.length === 0 && radiusMeters < 5000) {
+    const [reverseLabel, coreRes] = await Promise.all([
+      fetchReverseAreaLabel(lat, lng),
+      fetchFromOsmCoreMap(lat, lng),
+    ]);
+
+    if (coreRes.elements.length > 0) {
+      const areaLabel = reverseLabel || extractTopAreaLabel(coreRes.elements);
+      const stores = parseOsmMapElements(coreRes.elements, lat, lng, areaLabel);
+      if (stores.length > 0) {
+        const result = {
+          stores,
+          source: "osm-core" as const,
+          areaLabel,
+        };
+        cachedNearbyResult = { lat, lng, timestampMs: Date.now(), result };
+        return result;
+      }
+    }
+
+    const firstRadius = Math.max(2500, radiusMeters);
+    let elements = await querySingleOverpass(buildOverpassQuery(lat, lng, firstRadius));
+    if (elements.length === 0) {
       elements = await querySingleOverpass(buildOverpassQuery(lat, lng, 5000));
     }
-    if (elements.length === 0) {
-      return { stores: [], source: "fallback", areaLabel: null };
+    if (elements.length > 0) {
+      const areaLabel = reverseLabel || extractTopAreaLabel(elements);
+      const stores = parseOsmMapElements(elements, lat, lng, areaLabel);
+      if (stores.length > 0) {
+        const result = {
+          stores,
+          source: "overpass" as const,
+          areaLabel,
+        };
+        cachedNearbyResult = { lat, lng, timestampMs: Date.now(), result };
+        return result;
+      }
     }
-    const stores = parseOverpassElements(elements, lat, lng);
-    return {
-      stores,
-      source: "overpass",
-      areaLabel: extractTopAreaLabel(elements),
-    };
+
+    const nomElements = await fetchFromNominatimPoiSearch(lat, lng, 2200);
+    if (nomElements.length > 0) {
+      const areaLabel = reverseLabel || extractTopAreaLabel(nomElements);
+      const stores = parseOsmMapElements(nomElements, lat, lng, areaLabel);
+      if (stores.length > 0) {
+        const result = {
+          stores,
+          source: "overpass" as const,
+          areaLabel,
+        };
+        cachedNearbyResult = { lat, lng, timestampMs: Date.now(), result };
+        return result;
+      }
+    }
+
+    return { stores: [], source: "fallback", areaLabel: reverseLabel };
   } catch {
     return { stores: [], source: "fallback", areaLabel: null };
   }

@@ -25,6 +25,8 @@ interface RadarScreenProps {
   userLng: number;
   gpsMode: "demo" | "live";
   gpsStatusLabel: string;
+  gpsErrorMessage?: string | null;
+  isLocatingGps?: boolean;
   isLoadingRealStores?: boolean;
   radiusMeters: number;
   proximities: StoreProximityResult[];
@@ -47,6 +49,8 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
   userLng,
   gpsMode,
   gpsStatusLabel,
+  gpsErrorMessage = null,
+  isLocatingGps = false,
   isLoadingRealStores = false,
   radiusMeters,
   proximities,
@@ -86,89 +90,8 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
       ? proximities.filter((p) => p.store.mallId === mallSummary.mall.id)
       : proximities;
 
-  return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Vice HUD GPS / Állapot kártya */}
-      <LinearGradient
-        colors={GTA6_THEME.gradients.radarGlass}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.statusBox}
-      >
-        <View style={styles.statusLeft}>
-          <View style={styles.statusTagRow}>
-            <View style={styles.liveDot} />
-            <Text style={styles.statusTag}>
-              {gpsMode === "live" ? "ÉLŐ GPS AKTÍV" : "ORSZÁGOS SZIMULÁTOR"} • COOLDOWN:{" "}
-              {cooldownHours === 0 ? "Ki" : `${cooldownHours}ó`}
-            </Text>
-          </View>
-          <Text style={styles.statusText}>{gpsStatusLabel}</Text>
-        </View>
-        <View style={styles.statusActions}>
-          <TouchableOpacity
-            style={styles.watchQuickBtn}
-            activeOpacity={0.85}
-            onPress={onOpenWatchPreview}
-          >
-            <Text style={styles.watchQuickText}>⌚ Óra</Text>
-          </TouchableOpacity>
-          <TouchableOpacity activeOpacity={0.85} onPress={onUseLiveGps}>
-            <LinearGradient
-              colors={GTA6_THEME.gradients.hotDeal}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={[styles.gpsBtn, GTA6_THEME.shadows.glowPink]}
-            >
-              <Text style={styles.gpsBtnText}>📍 Élő GPS</Text>
-            </LinearGradient>
-          </TouchableOpacity>
-        </View>
-      </LinearGradient>
-
-      {/* Élő OSM közeli üzlet keresés folyamatjelző */}
-      {isLoadingRealStores && (
-        <View style={styles.loadingBanner}>
-          <Text style={styles.loadingBannerText}>
-            🔍 Valós üzletek keresése a GPS pozíciód körül (OpenStreetMap)...
-          </Text>
-        </View>
-      )}
-
-      {/* Varázsló gyorsgomb */}
-      <TouchableOpacity style={styles.onboardPill} onPress={onOpenOnboarding}>
-        <Text style={styles.onboardText}>
-          📍 GPS &amp; Okosóra engedélyek (Valódi pozíció / varázsló) →
-        </Text>
-      </TouchableOpacity>
-
-      {/* Anti-spam cooldown értesítés */}
-      {Boolean(cooldownMutedMessage) && (
-        <View style={styles.cooldownBanner}>
-          <Text style={styles.cooldownText}>{cooldownMutedMessage}</Text>
-          <TouchableOpacity style={styles.resetCdBtn} onPress={onClearCooldowns}>
-            <Text style={styles.resetCdBtnText}>Törlés</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* Pláza összefoglaló kártya */}
-      <MallSummaryCard
-        summary={mallSummary}
-        onlyMallFilter={onlyMallFilter}
-        onToggleMallFilter={onToggleMallFilter}
-        onSelectStore={onOpenStore}
-      />
-
-      {/* GTA VI Vice Coast Minimap Radar */}
-      <GtaRadarMap
-        userLat={userLat}
-        userLng={userLng}
-        radiusMeters={radiusMeters}
-        proximities={proximities}
-        onSelectStore={onOpenStore}
-      />
-
+  const demoSimulatorSections = (
+    <>
       {/* Országos pláza teleportálás teszthez (8 pláza) */}
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Országos Pláza teleport (8 pláza)</Text>
@@ -249,12 +172,18 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
           );
         })}
       </ScrollView>
+    </>
+  );
 
+  const nearbyStoresSection = (
+    <>
       {/* Közeli boltok listája */}
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>
           {onlyMallFilter && mallSummary
             ? `${mallSummary.mall.name} boltjai (${visibleStores.length})`
+            : gpsMode === "live"
+            ? `Valós közeli üzletek (${visibleStores.length})`
             : `Közeli üzletek (${visibleStores.length})`}
         </Text>
         <Text style={styles.sectionSub}>Távolság és kupon-elérhetőség szerint rendezve</Text>
@@ -262,6 +191,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
 
       {visibleStores.map(({ store, distanceMeters: dist, insideZone, hasCoupons }) => {
         const topDiscount = store.coupons[0]?.discountBadge;
+        const isLiveOsm = store.id.startsWith("osm-");
         return (
           <TouchableOpacity
             key={store.id}
@@ -334,6 +264,12 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
                   </Text>
                 </View>
 
+                {isLiveOsm && (
+                  <View style={styles.liveOsmPill}>
+                    <Text style={styles.liveOsmPillText}>ÉLŐ BOLT</Text>
+                  </View>
+                )}
+
                 {Boolean(topDiscount) && (
                   <View style={styles.topDiscountPill}>
                     <Text style={styles.topDiscountText}>{topDiscount}</Text>
@@ -350,6 +286,151 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
           </TouchableOpacity>
         );
       })}
+    </>
+  );
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {/* Vice HUD GPS / Állapot kártya */}
+      <LinearGradient
+        colors={GTA6_THEME.gradients.radarGlass}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.statusBox}
+      >
+        <View style={styles.statusLeft}>
+          <View style={styles.statusTagRow}>
+            <View style={styles.liveDot} />
+            <Text style={styles.statusTag}>
+              {gpsMode === "live" ? "v2.2 · ÉLŐ GPS AKTÍV" : "v2.2 · DEMO MÓD"} • COOLDOWN:{" "}
+              {cooldownHours === 0 ? "Ki" : `${cooldownHours}ó`}
+            </Text>
+          </View>
+          <Text style={styles.statusText}>{gpsStatusLabel}</Text>
+        </View>
+        <View style={styles.statusActions}>
+          <TouchableOpacity
+            style={styles.watchQuickBtn}
+            activeOpacity={0.85}
+            onPress={onOpenWatchPreview}
+          >
+            <Text style={styles.watchQuickText}>⌚ Óra</Text>
+          </TouchableOpacity>
+          <TouchableOpacity activeOpacity={0.85} onPress={onUseLiveGps}>
+            <LinearGradient
+              colors={GTA6_THEME.gradients.hotDeal}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[styles.gpsBtn, GTA6_THEME.shadows.glowPink]}
+            >
+              <Text style={styles.gpsBtnText}>
+                {isLocatingGps
+                  ? "⏳ Keresés..."
+                  : gpsMode === "live"
+                  ? "🔄 GPS"
+                  : "📍 Élő GPS"}
+              </Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+      </LinearGradient>
+
+      {/* Valódi GPS aktiváló / hiba kártya */}
+      {(gpsMode !== "live" || Boolean(gpsErrorMessage)) && (
+        <View
+          style={[
+            styles.gpsActionBanner,
+            gpsErrorMessage ? styles.gpsActionBannerError : styles.gpsActionBannerPromo,
+          ]}
+        >
+          <Text
+            style={[
+              styles.gpsActionTitle,
+              gpsErrorMessage ? styles.gpsActionTitleError : styles.gpsActionTitlePromo,
+            ]}
+          >
+            {gpsErrorMessage
+              ? "⚠️ GPS helymeghatározási probléma"
+              : "📡 Demó mód (Westend környéke)"}
+          </Text>
+          <Text style={styles.gpsActionDesc}>
+            {gpsErrorMessage
+              ? gpsErrorMessage
+              : "Jelenleg Westend demó koordinátát látsz. Kapcsold be a valódi GPS-t a saját környéked igazi boltjaihoz!"}
+          </Text>
+          <TouchableOpacity activeOpacity={0.88} onPress={onUseLiveGps}>
+            <LinearGradient
+              colors={GTA6_THEME.gradients.hotDeal}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[styles.gpsActionBtn, GTA6_THEME.shadows.glowPink]}
+            >
+              <Text style={styles.gpsActionBtnText}>
+                {isLocatingGps
+                  ? "⏳ GPS pozíció lekérése..."
+                  : gpsErrorMessage
+                  ? "📍 Valódi GPS újrapróbálása"
+                  : "📍 VALÓDI GPS BEKAPCSOLÁSA"}
+              </Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Élő OSM közeli üzlet keresés folyamatjelző */}
+      {isLoadingRealStores && (
+        <View style={styles.loadingBanner}>
+          <Text style={styles.loadingBannerText}>
+            🔍 Valós üzletek keresése a GPS pozíciód körül (OpenStreetMap)...
+          </Text>
+        </View>
+      )}
+
+      {/* Varázsló gyorsgomb */}
+      <TouchableOpacity style={styles.onboardPill} onPress={onOpenOnboarding}>
+        <Text style={styles.onboardText}>
+          📍 GPS &amp; Okosóra engedélyek (Valódi pozíció / varázsló) →
+        </Text>
+      </TouchableOpacity>
+
+      {/* Anti-spam cooldown értesítés */}
+      {Boolean(cooldownMutedMessage) && (
+        <View style={styles.cooldownBanner}>
+          <Text style={styles.cooldownText}>{cooldownMutedMessage}</Text>
+          <TouchableOpacity style={styles.resetCdBtn} onPress={onClearCooldowns}>
+            <Text style={styles.resetCdBtnText}>Törlés</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Pláza összefoglaló kártya */}
+      <MallSummaryCard
+        summary={mallSummary}
+        onlyMallFilter={onlyMallFilter}
+        onToggleMallFilter={onToggleMallFilter}
+        onSelectStore={onOpenStore}
+      />
+
+      {/* GTA VI Vice Coast Minimap Radar */}
+      <GtaRadarMap
+        userLat={userLat}
+        userLng={userLng}
+        radiusMeters={radiusMeters}
+        proximities={proximities}
+        onSelectStore={onOpenStore}
+      />
+
+      {gpsMode === "live" ? (
+        <>
+          {nearbyStoresSection}
+          {demoSimulatorSections}
+        </>
+      ) : (
+        <>
+          {demoSimulatorSections}
+          {nearbyStoresSection}
+        </>
+      )}
     </ScrollView>
   );
 };
@@ -425,6 +506,49 @@ const styles = StyleSheet.create({
     color: GTA6_THEME.colors.textIvory,
     fontSize: 12,
     fontWeight: "900",
+  },
+  gpsActionBanner: {
+    marginTop: 10,
+    borderRadius: GTA6_THEME.radii.md,
+    borderWidth: 1.5,
+    padding: 12,
+    gap: 8,
+  },
+  gpsActionBannerPromo: {
+    backgroundColor: "rgba(20, 241, 217, 0.08)",
+    borderColor: GTA6_THEME.colors.turquoise,
+  },
+  gpsActionBannerError: {
+    backgroundColor: "rgba(255, 86, 102, 0.14)",
+    borderColor: GTA6_THEME.colors.coral,
+  },
+  gpsActionTitle: {
+    fontSize: 12,
+    fontWeight: "900",
+    letterSpacing: 0.4,
+  },
+  gpsActionTitlePromo: {
+    color: GTA6_THEME.colors.turquoise,
+  },
+  gpsActionTitleError: {
+    color: GTA6_THEME.colors.coral,
+  },
+  gpsActionDesc: {
+    color: GTA6_THEME.colors.textDusk,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  gpsActionBtn: {
+    borderRadius: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    alignItems: "center",
+  },
+  gpsActionBtnText: {
+    color: GTA6_THEME.colors.textIvory,
+    fontSize: 13,
+    fontWeight: "900",
+    letterSpacing: 0.5,
   },
   loadingBanner: {
     marginTop: 8,
@@ -591,6 +715,8 @@ const styles = StyleSheet.create({
     color: GTA6_THEME.colors.textIvory,
     fontSize: 15,
     fontWeight: "800",
+    flexShrink: 1,
+    paddingRight: 8,
   },
   distChevronRow: {
     flexDirection: "row",
@@ -629,6 +755,19 @@ const styles = StyleSheet.create({
   couponBadgeText: {
     fontSize: 11,
     fontWeight: "800",
+  },
+  liveOsmPill: {
+    backgroundColor: "rgba(20, 241, 217, 0.12)",
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+  },
+  liveOsmPillText: {
+    color: GTA6_THEME.colors.turquoise,
+    fontSize: 10,
+    fontWeight: "900",
   },
   topDiscountPill: {
     backgroundColor: GTA6_THEME.colors.hotPink,
