@@ -340,23 +340,6 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
 
         <View style={styles.switchRow}>
           <View style={styles.switchLabelWrap}>
-            <Text style={styles.switchTitle}>Jelezze akkor is, ha NINCS kupon</Text>
-            <Text style={styles.switchSub}>
-              Ha be van kapcsolva, a Müller / Zara jellegű üres boltoknál is figyelmeztet.
-            </Text>
-          </View>
-          <Switch
-            value={settings.notifyWhenNoCoupon}
-            onValueChange={(val) =>
-              onUpdateSettings({ ...settings, notifyWhenNoCoupon: val })
-            }
-            trackColor={{ false: "#2D274A", true: GTA6_THEME.colors.hotPink }}
-            thumbColor={GTA6_THEME.colors.textIvory}
-          />
-        </View>
-
-        <View style={styles.switchRow}>
-          <View style={styles.switchLabelWrap}>
             <Text style={styles.switchTitle}>Háttér &amp; Okosóra értesítések</Text>
             <Text style={styles.switchSub}>
               Zárt képernyőnél Apple Watch-ra / Wear OS-re is küldi a gyorsgombokat.
@@ -557,7 +540,7 @@ const styles = StyleSheet.create({
   loyaltyTile: {
     width: 175,
     backgroundColor: GTA6_THEME.colors.bgTwilight,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderRadius: 14,
     padding: 12,
   },

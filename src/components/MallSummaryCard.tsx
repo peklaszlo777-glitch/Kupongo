@@ -22,7 +22,7 @@ export const MallSummaryCard: React.FC<MallSummaryCardProps> = ({
 
   return (
     <LinearGradient
-      colors={["#2B184B", "#1A1434", "#122138"] as const}
+      colors={["#1B1B30", "#141626", "#101B28"] as const}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={[styles.card, GTA6_THEME.shadows.glowTurquoise]}
@@ -43,7 +43,7 @@ export const MallSummaryCard: React.FC<MallSummaryCardProps> = ({
 
       <Text style={styles.headline}>{summary.headline}</Text>
       <Text style={styles.subline}>
-        {summary.storesWithCoupons} / {summary.totalStores} üzletben találsz beváltható kupont ebben a plázában.
+        {summary.storesWithCoupons} kuponos üzletben összesen {summary.totalActiveCoupons} beváltási ajánlat vár rád itt.
       </Text>
 
       {summary.topStores.length > 0 && (
@@ -71,8 +71,8 @@ export const MallSummaryCard: React.FC<MallSummaryCardProps> = ({
 const styles = StyleSheet.create({
   card: {
     borderRadius: GTA6_THEME.radii.md,
-    borderWidth: 1.5,
-    borderColor: GTA6_THEME.colors.turquoise,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
     padding: 13,
     marginTop: 12,
   },
@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   chip: {
-    backgroundColor: "rgba(20, 241, 217, 0.16)",
+    backgroundColor: GTA6_THEME.colors.successBg,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
   filterBtn: {
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.borderPink,
-    backgroundColor: "rgba(255, 46, 136, 0.14)",
+    backgroundColor: GTA6_THEME.colors.dangerBg,
     borderRadius: 8,
     paddingHorizontal: 9,
     paddingVertical: 4,

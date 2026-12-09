@@ -82,7 +82,7 @@ export const OnlineScreen: React.FC<OnlineScreenProps> = ({
         style={[styles.syncCard, GTA6_THEME.shadows.glowTurquoise]}
       >
         <View style={styles.syncInfo}>
-          <Text style={styles.syncTitle}>⚡ Ellenőrzött Online Kuponok</Text>
+          <Text style={styles.syncTitle}>🌐 Napi Frissítésű Magyar Kuponok</Text>
           <Text style={styles.syncSub}>
             {formatRelativeMinutes(lastSyncIso)} • {coupons.length} aktív magyar kód
           </Text>

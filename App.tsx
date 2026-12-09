@@ -104,7 +104,9 @@ export default function App() {
     "Westend környéke (demo koordináta)"
   );
 
-  const [stores, setStores] = useState<RetailStore[]>(HUNGARIAN_STORES);
+  const [stores, setStores] = useState<RetailStore[]>(() =>
+    HUNGARIAN_STORES.filter((s) => s.coupons.length > 0)
+  );
   const [apiMallSummary, setApiMallSummary] = useState<MallSummary | null>(null);
   const [onlyMallFilter, setOnlyMallFilter] = useState(false);
   const [isLoadingRealStores, setIsLoadingRealStores] = useState(false);
@@ -193,8 +195,12 @@ export default function App() {
         }
       }
 
+      const initialOnline =
+        loadedCustom.length > 0
+          ? [...loadedCustom, ...VERIFIED_ONLINE_COUPONS]
+          : VERIFIED_ONLINE_COUPONS;
       if (loadedCustom.length > 0) {
-        setOnlineCoupons([...loadedCustom, ...VERIFIED_ONLINE_COUPONS]);
+        setOnlineCoupons(initialOnline);
       }
 
       if (loadedSettings.apiBaseUrl) {
@@ -203,6 +209,10 @@ export default function App() {
           setOnlineCoupons(apiOnline.coupons);
           setLastSyncIso(apiOnline.syncedAtIso);
         }
+      } else {
+        const feedRes = await refreshVerifiedOnlineCoupons(initialOnline);
+        setOnlineCoupons(feedRes.coupons);
+        setLastSyncIso(feedRes.syncedAtIso);
       }
     })();
 
@@ -227,7 +237,7 @@ export default function App() {
         settings.radiusMeters
       );
       if (!cancelled && res) {
-        setStores(res.stores);
+        setStores(res.stores.filter((s) => s.coupons.length > 0));
         setApiMallSummary(res.mallSummary);
       }
     })();
@@ -236,15 +246,20 @@ export default function App() {
     };
   }, [settings.apiBaseUrl, userCoords.lat, userCoords.lng, settings.radiusMeters]);
 
+  const couponOnlyStores = useMemo(
+    () => stores.filter((s) => s.coupons.length > 0),
+    [stores]
+  );
+
   const proximities = useMemo(
     () =>
       evaluateStoreProximity(
         userCoords.lat,
         userCoords.lng,
-        stores,
+        couponOnlyStores,
         settings.radiusMeters
       ),
-    [userCoords.lat, userCoords.lng, stores, settings.radiusMeters]
+    [userCoords.lat, userCoords.lng, couponOnlyStores, settings.radiusMeters]
   );
 
   const mallSummary = useMemo(() => {
@@ -254,23 +269,23 @@ export default function App() {
       userCoords.lat,
       userCoords.lng,
       HUNGARIAN_MALLS,
-      stores
+      couponOnlyStores
     );
   }, [
     settings.mallSummaryEnabled,
     apiMallSummary,
     userCoords.lat,
     userCoords.lng,
-    stores,
+    couponOnlyStores,
   ]);
 
-  // Automatikus belépési értesítés anti-spam cooldownnal (csak élő GPS módban!)
+  // Automatikus belépési értesítés anti-spam cooldownnal (csak élő GPS módban, kuponos boltokra!)
   useEffect(() => {
     if (gpsMode !== "live") return;
-    const inside = proximities.find((p) => p.insideZone);
+    const inside = proximities.find((p) => p.insideZone && p.hasCoupons);
     if (!inside) return;
     if (lastCheckedZoneRef.current === inside.store.id) return;
-    if (!inside.hasCoupons && !settings.notifyWhenNoCoupon) return;
+    if (!inside.hasCoupons) return;
 
     lastCheckedZoneRef.current = inside.store.id;
     const gate = canAlertStore(alertCooldowns, inside.store.id, settings.cooldownHours);
@@ -323,14 +338,16 @@ export default function App() {
       const areaPrefix = osmRes.areaLabel ? `${osmRes.areaLabel} • ` : "";
 
       if (osmRes.stores.length > 0) {
-        const merged = mergeLiveAndSeedStores(osmRes.stores, HUNGARIAN_STORES);
+        const merged = mergeLiveAndSeedStores(osmRes.stores, HUNGARIAN_STORES).filter(
+          (s) => s.coupons.length > 0
+        );
         setStores(merged);
         setGpsStatusLabel(
-          `${areaPrefix}${coordStr}${accStr} • ${osmRes.stores.length} valós közeli bolt`
+          `${areaPrefix}${coordStr}${accStr} • ${osmRes.stores.length} kuponos közeli bolt`
         );
       } else {
         setGpsStatusLabel(
-          `${areaPrefix}Valódi GPS: ${coordStr}${accStr} • 2,2 km-en belül nem találtam OSM boltot`
+          `${areaPrefix}Valódi GPS: ${coordStr}${accStr} • 3 km-en belül nem találtam kuponos láncot`
         );
       }
     } finally {
@@ -483,7 +500,7 @@ export default function App() {
     lastCheckedZoneRef.current = store.id;
     setUserCoords({ lat: store.lat, lng: store.lng });
 
-    if (store.coupons.length > 0 || settings.notifyWhenNoCoupon) {
+    if (store.coupons.length > 0) {
       const gate = canAlertStore(alertCooldowns, store.id, settings.cooldownHours);
       if (!gate.allowed) {
         setActiveAlert(null);
@@ -830,9 +847,13 @@ export default function App() {
             </TouchableOpacity>
           </LinearGradient>
 
-          {/* 2px Neon Horizont Csík */}
+          {/* 2px Finomított Horizont Csík */}
           <LinearGradient
-            colors={["#14F1D9", "#FF2E88", "#FFB84D"] as const}
+            colors={[
+              GTA6_THEME.colors.turquoise,
+              GTA6_THEME.colors.hotPink,
+              GTA6_THEME.colors.gold,
+            ] as const}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.horizonLine}
@@ -1131,15 +1152,15 @@ const styles = StyleSheet.create({
     backgroundColor: GTA6_THEME.colors.turquoise,
   },
   brandSub: {
-    color: "rgba(255, 247, 250, 0.9)",
+    color: "rgba(245, 243, 247, 0.86)",
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.9,
   },
   headerBadge: {
-    backgroundColor: "rgba(8, 6, 20, 0.78)",
+    backgroundColor: "rgba(10, 11, 18, 0.78)",
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.turquoise,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,

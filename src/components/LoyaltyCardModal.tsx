@@ -70,7 +70,7 @@ const styles = StyleSheet.create({
   sheet: {
     backgroundColor: GTA6_THEME.colors.bgMidnight,
     borderRadius: 22,
-    borderWidth: 2,
+    borderWidth: 1,
     overflow: "hidden",
   },
   header: {

@@ -43,10 +43,82 @@ export function voteOnCoupon(
   });
 }
 
-// Folyamatos online frissítés szimulátor / magyar affiliate API hook pont (Dognet / Awin / CJ)
+const DEFAULT_COUPONS_FEED_URL =
+  "https://peklaszlo777-glitch.github.io/Kupongo/coupons-feed.json";
+
+function getFeedCandidateUrls(): string[] {
+  const urls: string[] = [];
+  if (typeof window !== "undefined" && window.location?.origin) {
+    const path = window.location.pathname || "/";
+    const base = path.startsWith("/Kupongo") ? "/Kupongo" : "";
+    urls.push(`${window.location.origin}${base}/coupons-feed.json`);
+  }
+  if (!urls.includes(DEFAULT_COUPONS_FEED_URL)) {
+    urls.push(DEFAULT_COUPONS_FEED_URL);
+  }
+  return urls;
+}
+
+function isValidFeedCoupon(raw: unknown): raw is OnlineCoupon {
+  if (!raw || typeof raw !== "object") return false;
+  const item = raw as Record<string, unknown>;
+  return (
+    typeof item.id === "string" &&
+    typeof item.storeName === "string" &&
+    typeof item.code === "string" &&
+    item.code.trim().length > 0 &&
+    typeof item.discountLabel === "string"
+  );
+}
+
+// Napi automatikusan frissülő magyar kupon feed szinkron (GitHub Pages JSON + offline tartalék)
 export async function refreshVerifiedOnlineCoupons(
   current: OnlineCoupon[]
 ): Promise<{ coupons: OnlineCoupon[]; syncedAtIso: string }> {
+  const customCoupons = current.filter((c) => c.id.startsWith("custom-"));
+  const currentMap = new Map(current.map((c) => [c.id, c]));
+
+  for (const baseUrl of getFeedCandidateUrls()) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5500);
+    try {
+      const sep = baseUrl.includes("?") ? "&" : "?";
+      const res = await fetch(`${baseUrl}${sep}t=${Date.now()}`, {
+        signal: controller.signal,
+      });
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        syncedAtIso?: string;
+        coupons?: unknown[];
+      };
+      if (!Array.isArray(json.coupons) || json.coupons.length === 0) continue;
+
+      const remoteList = json.coupons
+        .filter(isValidFeedCoupon)
+        .map((remote) => {
+          const prev = currentMap.get(remote.id);
+          const merged: OnlineCoupon = {
+            ...remote,
+            worksCount: Math.max(remote.worksCount ?? 1, prev?.worksCount ?? 0),
+            failedCount: Math.max(remote.failedCount ?? 0, prev?.failedCount ?? 0),
+          };
+          return evaluateCouponStatus(merged);
+        })
+        .filter((c) => c.status !== "expired");
+
+      if (remoteList.length > 0) {
+        return {
+          coupons: [...customCoupons.map(evaluateCouponStatus), ...remoteList],
+          syncedAtIso: json.syncedAtIso || new Date().toISOString(),
+        };
+      }
+    } catch {
+      // következő végpont vagy offline tartalék
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   const nowIso = new Date().toISOString();
   const refreshed = current.map((item) => evaluateCouponStatus({ ...item, verifiedAtIso: nowIso }));
   return {

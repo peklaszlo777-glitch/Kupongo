@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
   },
   banner: {
     borderRadius: GTA6_THEME.radii.md,
-    borderWidth: 1.5,
+    borderWidth: 1,
     padding: 12,
   },
   topRow: {

@@ -67,16 +67,16 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
   onSimulateEnterStore,
   onOpenStore,
 }) => {
-  const demoWalkTargets = proximities
+  const couponProximities = proximities.filter((p) => p.hasCoupons);
+
+  const demoWalkTargets = couponProximities
     .map((p) => p.store)
     .filter((s) =>
       [
         "store-rossmann",
-        "store-muller",
         "store-mediamarkt",
-        "store-zara",
         "store-mcdonalds",
-        "store-pullbear-allee",
+        "store-libri",
         "store-mediamarkt-allee",
         "store-rossmann-etele",
         "store-mediamarkt-debrecen",
@@ -87,8 +87,8 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
 
   const visibleStores =
     onlyMallFilter && mallSummary
-      ? proximities.filter((p) => p.store.mallId === mallSummary.mall.id)
-      : proximities;
+      ? couponProximities.filter((p) => p.store.mallId === mallSummary.mall.id)
+      : couponProximities;
 
   const demoSimulatorSections = (
     <>
@@ -183,13 +183,15 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
           {onlyMallFilter && mallSummary
             ? `${mallSummary.mall.name} boltjai (${visibleStores.length})`
             : gpsMode === "live"
-            ? `Valós közeli üzletek (${visibleStores.length})`
-            : `Közeli üzletek (${visibleStores.length})`}
+            ? `Kuponos üzletek közeledben (${visibleStores.length})`
+            : `Kuponos üzletek (${visibleStores.length})`}
         </Text>
-        <Text style={styles.sectionSub}>Távolság és kupon-elérhetőség szerint rendezve</Text>
+        <Text style={styles.sectionSub}>
+          Csak aktív kuponnal rendelkező boltok · távolság szerint rendezve
+        </Text>
       </View>
 
-      {visibleStores.map(({ store, distanceMeters: dist, insideZone, hasCoupons }) => {
+      {visibleStores.map(({ store, distanceMeters: dist, insideZone }) => {
         const topDiscount = store.coupons[0]?.discountBadge;
         const isLiveOsm = store.id.startsWith("osm-");
         return (
@@ -199,23 +201,17 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
             onPress={() => onOpenStore(store.id)}
             style={[
               styles.storeCard,
-              insideZone && (hasCoupons ? styles.storeCardInsideHot : styles.storeCardInsideEmpty),
+              insideZone && styles.storeCardInsideHot,
             ]}
           >
             <LinearGradient
-              colors={
-                hasCoupons
-                  ? GTA6_THEME.gradients.storeAvatarHot
-                  : GTA6_THEME.gradients.storeAvatarEmpty
-              }
+              colors={GTA6_THEME.gradients.storeAvatarHot}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={[
                 styles.brandAvatar,
                 {
-                  borderColor: hasCoupons
-                    ? GTA6_THEME.colors.turquoise
-                    : GTA6_THEME.colors.borderGold,
+                  borderColor: GTA6_THEME.colors.borderTurquoise,
                 },
               ]}
             >
@@ -239,12 +235,8 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
                   style={[
                     styles.couponBadge,
                     {
-                      backgroundColor: hasCoupons
-                        ? GTA6_THEME.colors.successBg
-                        : GTA6_THEME.colors.warningBg,
-                      borderColor: hasCoupons
-                        ? GTA6_THEME.colors.turquoise
-                        : GTA6_THEME.colors.gold,
+                      backgroundColor: GTA6_THEME.colors.successBg,
+                      borderColor: GTA6_THEME.colors.borderTurquoise,
                     },
                   ]}
                 >
@@ -252,15 +244,11 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
                     style={[
                       styles.couponBadgeText,
                       {
-                        color: hasCoupons
-                          ? GTA6_THEME.colors.turquoise
-                          : GTA6_THEME.colors.gold,
+                        color: GTA6_THEME.colors.turquoise,
                       },
                     ]}
                   >
-                    {hasCoupons
-                      ? `VAN KUPON (${store.coupons.length} db)`
-                      : "NINCS AKTÍV KUPON"}
+                    {`VAN KUPON (${store.coupons.length} db)`}
                   </Text>
                 </View>
 
@@ -302,7 +290,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
           <View style={styles.statusTagRow}>
             <View style={styles.liveDot} />
             <Text style={styles.statusTag}>
-              {gpsMode === "live" ? "v2.2 · ÉLŐ GPS AKTÍV" : "v2.2 · DEMO MÓD"} • COOLDOWN:{" "}
+              {gpsMode === "live" ? "v2.3 · ÉLŐ GPS AKTÍV" : "v2.3 · DEMO MÓD"} • COOLDOWN:{" "}
               {cooldownHours === 0 ? "Ki" : `${cooldownHours}ó`}
             </Text>
           </View>
@@ -510,13 +498,13 @@ const styles = StyleSheet.create({
   gpsActionBanner: {
     marginTop: 10,
     borderRadius: GTA6_THEME.radii.md,
-    borderWidth: 1.5,
+    borderWidth: 1,
     padding: 12,
     gap: 8,
   },
   gpsActionBannerPromo: {
-    backgroundColor: "rgba(20, 241, 217, 0.08)",
-    borderColor: GTA6_THEME.colors.turquoise,
+    backgroundColor: GTA6_THEME.colors.successBg,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
   },
   gpsActionBannerError: {
     backgroundColor: "rgba(255, 86, 102, 0.14)",
@@ -655,8 +643,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   simPillHot: {
-    backgroundColor: "rgba(255, 46, 136, 0.16)",
-    borderColor: GTA6_THEME.colors.hotPink,
+    backgroundColor: GTA6_THEME.colors.dangerBg,
+    borderColor: GTA6_THEME.colors.borderPink,
   },
   simPillEmpty: {
     backgroundColor: GTA6_THEME.colors.bgTwilight,
@@ -684,17 +672,17 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   storeCardInsideHot: {
-    borderColor: GTA6_THEME.colors.turquoise,
-    backgroundColor: "#1B1536",
+    borderColor: GTA6_THEME.colors.borderTurquoise,
+    backgroundColor: GTA6_THEME.colors.bgElevated,
   },
   storeCardInsideEmpty: {
-    borderColor: GTA6_THEME.colors.gold,
+    borderColor: GTA6_THEME.colors.borderGold,
   },
   brandAvatar: {
     width: 46,
     height: 46,
     borderRadius: 13,
-    borderWidth: 1.5,
+    borderWidth: 1,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -757,7 +745,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   liveOsmPill: {
-    backgroundColor: "rgba(20, 241, 217, 0.12)",
+    backgroundColor: GTA6_THEME.colors.successBg,
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.borderTurquoise,
     borderRadius: 6,

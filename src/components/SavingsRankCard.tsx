@@ -44,7 +44,11 @@ export const SavingsRankCard: React.FC<SavingsRankCardProps> = ({ stats }) => {
         </View>
         <View style={styles.progressTrack}>
           <LinearGradient
-            colors={["#FF2E88", "#FF6B5B", "#14F1D9"] as const}
+            colors={[
+              GTA6_THEME.colors.hotPink,
+              GTA6_THEME.colors.coral,
+              GTA6_THEME.colors.turquoise,
+            ] as const}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={[styles.progressFill, { width: `${rank.progressPct}%` }]}
@@ -73,7 +77,7 @@ export const SavingsRankCard: React.FC<SavingsRankCardProps> = ({ stats }) => {
 const styles = StyleSheet.create({
   card: {
     borderRadius: GTA6_THEME.radii.md,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: GTA6_THEME.colors.borderPink,
     padding: 14,
     marginBottom: 16,
@@ -97,7 +101,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   rankBadge: {
-    backgroundColor: "rgba(255, 184, 77, 0.16)",
+    backgroundColor: GTA6_THEME.colors.warningBg,
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.gold,
     borderRadius: 10,

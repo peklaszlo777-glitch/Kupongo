@@ -61,9 +61,9 @@ export function buildAppleWalletPass(
     serialNumber: `kupongo-${store.id}`,
     organizationName: "Kupongo",
     description: `Kupongo — ${store.name}`,
-    backgroundColor: "rgb(13, 11, 26)",
-    foregroundColor: "rgb(255, 247, 250)",
-    labelColor: "rgb(20, 241, 217)",
+    backgroundColor: "rgb(14, 16, 28)",
+    foregroundColor: "rgb(245, 243, 247)",
+    labelColor: "rgb(70, 191, 168)",
     relevantLocations: [
       {
         latitude: store.lat,

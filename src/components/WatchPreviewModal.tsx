@@ -236,8 +236,8 @@ const styles = StyleSheet.create({
   sheet: {
     backgroundColor: GTA6_THEME.colors.bgMidnight,
     borderRadius: 22,
-    borderWidth: 2,
-    borderColor: GTA6_THEME.colors.hotPink,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderPink,
     maxHeight: "90%",
     overflow: "hidden",
   },

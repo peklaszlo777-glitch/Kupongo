@@ -77,18 +77,18 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
     outputRange: [0.15, 0.7, 0],
   });
 
+  const couponProximities = proximities.filter((p) => p.hasCoupons);
   const minRange = Math.max(radiusMeters * 3, 600);
   const sampleDist =
-    proximities.length >= 4
-      ? proximities[3].distanceMeters
-      : proximities[proximities.length - 1]?.distanceMeters ?? minRange;
+    couponProximities.length >= 4
+      ? couponProximities[3].distanceMeters
+      : couponProximities[couponProximities.length - 1]?.distanceMeters ?? minRange;
   const maxPlotMeters = Math.max(
     minRange,
     Math.min(8000, Math.round(sampleDist * 1.15))
   );
-  const activeCount = proximities.filter((p) => p.hasCoupons).length;
 
-  const blips = proximities.slice(0, 10).map((item) => {
+  const blips = couponProximities.slice(0, 10).map((item) => {
     const dyMeters = (item.store.lat - userLat) * 111_320;
     const dxMeters =
       (item.store.lng - userLng) * 111_320 * Math.cos((userLat * Math.PI) / 180);
@@ -122,16 +122,16 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
       <View style={styles.telemetryBar}>
         <View style={styles.liveRow}>
           <View style={styles.liveDot} />
-          <Text style={styles.telemetryLive}>VICE RADAR LIVE</Text>
+          <Text style={styles.telemetryLive}>KUPON RADAR</Text>
         </View>
         <View style={styles.countChip}>
           <Text style={styles.countChipText}>
-            {activeCount}/{proximities.length} boltban kupon
+            {couponProximities.length} kuponos bolt közelben
           </Text>
         </View>
       </View>
 
-      {/* Neon Vice Radar Minimap */}
+      {/* Finomított Vice Radar Minimap */}
       <View style={styles.radarCircle}>
         <View style={[styles.ring, styles.ringOuter]} />
         <View style={[styles.ring, styles.ringMid]} />
@@ -149,9 +149,9 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
         >
           <LinearGradient
             colors={[
-              "rgba(20, 241, 217, 0.0)",
-              "rgba(20, 241, 217, 0.06)",
-              "rgba(20, 241, 217, 0.28)",
+              "rgba(70, 191, 168, 0.0)",
+              "rgba(70, 191, 168, 0.05)",
+              "rgba(70, 191, 168, 0.20)",
             ]}
             start={{ x: 0, y: 0.7 }}
             end={{ x: 1, y: 0.2 }}
@@ -183,33 +183,26 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
           <Text style={styles.userArrowText}>▲</Text>
         </View>
 
-        {/* Közeli boltok neon jelölői */}
-        {blips.map(({ item, cx, cy }) => {
-          const isCoupon = item.hasCoupons;
-          return (
-            <TouchableOpacity
-              key={item.store.id}
-              onPress={() => onSelectStore(item.store.id)}
-              style={[
-                styles.blip,
-                isCoupon ? GTA6_THEME.shadows.glowPink : GTA6_THEME.shadows.glowGold,
-                {
-                  left: cx - 15,
-                  top: cy - 15,
-                  backgroundColor: isCoupon
-                    ? GTA6_THEME.colors.hotPink
-                    : GTA6_THEME.colors.bgElevated,
-                  borderColor: isCoupon
-                    ? GTA6_THEME.colors.turquoise
-                    : GTA6_THEME.colors.gold,
-                },
-              ]}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.blipText}>{item.store.brandShort}</Text>
-            </TouchableOpacity>
-          );
-        })}
+        {/* Közeli kuponos boltok jelölői */}
+        {blips.map(({ item, cx, cy }) => (
+          <TouchableOpacity
+            key={item.store.id}
+            onPress={() => onSelectStore(item.store.id)}
+            style={[
+              styles.blip,
+              GTA6_THEME.shadows.glowPink,
+              {
+                left: cx - 15,
+                top: cy - 15,
+                backgroundColor: GTA6_THEME.colors.hotPink,
+                borderColor: GTA6_THEME.colors.turquoise,
+              },
+            ]}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.blipText}>{item.store.brandShort}</Text>
+          </TouchableOpacity>
+        ))}
       </View>
 
       {/* Jelmagyarázat */}
@@ -224,19 +217,7 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
               },
             ]}
           />
-          <Text style={styles.legendLabel}>Aktív kupon</Text>
-        </View>
-        <View style={styles.legendItem}>
-          <View
-            style={[
-              styles.legendDot,
-              {
-                backgroundColor: GTA6_THEME.colors.bgElevated,
-                borderColor: GTA6_THEME.colors.gold,
-              },
-            ]}
-          />
-          <Text style={styles.legendLabel}>Nincs kupon</Text>
+          <Text style={styles.legendLabel}>Aktív kuponos bolt</Text>
         </View>
         <Text style={styles.radiusText}>
           Radar: {formatDistanceHu(maxPlotMeters)} · Zóna: {formatDistanceHu(radiusMeters)}
@@ -249,7 +230,7 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
 const styles = StyleSheet.create({
   glassCard: {
     borderRadius: GTA6_THEME.radii.lg,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: GTA6_THEME.colors.borderTurquoise,
     padding: 14,
     marginTop: 12,
@@ -281,7 +262,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   countChip: {
-    backgroundColor: "rgba(255, 46, 136, 0.18)",
+    backgroundColor: GTA6_THEME.colors.dangerBg,
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.borderPink,
     borderRadius: 999,
@@ -297,9 +278,9 @@ const styles = StyleSheet.create({
     width: RADAR_SIZE,
     height: RADAR_SIZE,
     borderRadius: HALF,
-    backgroundColor: "#060410",
-    borderWidth: 3,
-    borderColor: GTA6_THEME.colors.turquoise,
+    backgroundColor: "#080A14",
+    borderWidth: 1.5,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
     position: "relative",
     overflow: "hidden",
     justifyContent: "center",
@@ -308,7 +289,7 @@ const styles = StyleSheet.create({
   ring: {
     position: "absolute",
     borderWidth: 1,
-    borderColor: "rgba(20, 241, 217, 0.24)",
+    borderColor: "rgba(70, 191, 168, 0.20)",
   },
   ringOuter: {
     width: 214,
@@ -324,19 +305,19 @@ const styles = StyleSheet.create({
     width: 74,
     height: 74,
     borderRadius: 37,
-    borderColor: "rgba(255, 46, 136, 0.45)",
+    borderColor: "rgba(201, 74, 120, 0.32)",
   },
   crossHairH: {
     position: "absolute",
     width: RADAR_SIZE,
     height: 1,
-    backgroundColor: "rgba(255, 247, 250, 0.08)",
+    backgroundColor: "rgba(245, 243, 247, 0.07)",
   },
   crossHairV: {
     position: "absolute",
     width: 1,
     height: RADAR_SIZE,
-    backgroundColor: "rgba(255, 247, 250, 0.08)",
+    backgroundColor: "rgba(245, 243, 247, 0.07)",
   },
   sweepOverlay: {
     position: "absolute",
@@ -354,8 +335,8 @@ const styles = StyleSheet.create({
   sweepSpoke: {
     position: "absolute",
     top: 0,
-    left: HALF - 1.5,
-    width: 3,
+    left: HALF - 1,
+    width: 2,
     height: HALF,
     backgroundColor: GTA6_THEME.colors.turquoise,
   },
@@ -364,14 +345,14 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: GTA6_THEME.colors.turquoise,
-    backgroundColor: "rgba(20, 241, 217, 0.16)",
+    backgroundColor: "rgba(70, 191, 168, 0.12)",
     zIndex: 3,
   },
   cardinal: {
     position: "absolute",
-    color: "rgba(255, 247, 250, 0.45)",
+    color: "rgba(245, 243, 247, 0.42)",
     fontSize: 9,
     fontWeight: "900",
     zIndex: 3,
@@ -400,7 +381,7 @@ const styles = StyleSheet.create({
     zIndex: 5,
   },
   userArrowText: {
-    color: "#090714",
+    color: "#0A0B12",
     fontSize: 12,
     fontWeight: "900",
   },
@@ -409,7 +390,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    borderWidth: 2,
+    borderWidth: 1.2,
     justifyContent: "center",
     alignItems: "center",
     zIndex: 4,
@@ -437,7 +418,7 @@ const styles = StyleSheet.create({
     width: 11,
     height: 11,
     borderRadius: 6,
-    borderWidth: 1.5,
+    borderWidth: 1,
   },
   legendLabel: {
     color: GTA6_THEME.colors.textDusk,

@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+  schedule:
+    - cron: "0 6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -35,6 +37,9 @@ jobs:
           EXPO_BASE_URL: /Kupongo
           EXPO_PUBLIC_API_BASE_URL: ${{ vars.EXPO_PUBLIC_API_BASE_URL }}
         run: npx expo export --platform web
+
+      - name: Update daily verified Hungarian coupons feed
+        run: python3 scripts/update_coupons_feed.py --out dist/coupons-feed.json
 
       - name: Prepare GitHub Pages output
         run: |

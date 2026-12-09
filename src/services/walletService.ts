@@ -184,7 +184,7 @@ export function createLoyaltyCard(input: {
     brandName: brand,
     brandShort: derivedShort,
     cardNumber: input.cardNumber.trim(),
-    accentHex: input.accentHex || preset?.accentHex || "#14F1D9",
+    accentHex: input.accentHex || preset?.accentHex || "#46BFA8",
     matchKeywords: preset?.matchKeywords ?? [brand.toLowerCase()],
     note: input.note?.trim() || preset?.defaultNote || "Mutasd fel a pénztárnál!",
     createdAtIso: new Date().toISOString(),

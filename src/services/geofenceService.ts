@@ -37,7 +37,7 @@ const ENV_API_BASE_URL =
 
 export const DEFAULT_RADAR_SETTINGS: RadarSettings = {
   radiusMeters: 150,
-  notifyWhenNoCoupon: true,
+  notifyWhenNoCoupon: false,
   backgroundAlertsEnabled: true,
   minTrustPercent: 75,
   cooldownHours: 12,
