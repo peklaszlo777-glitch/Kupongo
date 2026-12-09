@@ -10,7 +10,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "cover",
-      "backgroundColor": "#080614"
+      "backgroundColor": "#0A0B12"
     },
     "ios": {
       "supportsTablet": false,
@@ -27,7 +27,7 @@
       "package": "hu.kupongo.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#080614"
+        "backgroundColor": "#0A0B12"
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",
@@ -40,10 +40,10 @@
       "bundler": "metro",
       "output": "single",
       "favicon": "./assets/icon.png",
-      "name": "Kupongo — Vice Radar",
+      "name": "Kupongo — Magyar Kupon Radar",
       "shortName": "Kupongo",
-      "themeColor": "#080614",
-      "backgroundColor": "#080614",
+      "themeColor": "#0A0B12",
+      "backgroundColor": "#0A0B12",
       "display": "standalone",
       "lang": "hu"
     },
@@ -59,7 +59,7 @@
       [
         "expo-notifications",
         {
-          "color": "#FF2E88"
+          "color": "#C94A78"
         }
       ]
     ],

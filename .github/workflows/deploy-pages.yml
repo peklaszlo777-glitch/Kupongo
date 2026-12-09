@@ -41,10 +41,12 @@ jobs:
       - name: Update daily verified Hungarian coupons feed
         run: python3 scripts/update_coupons_feed.py --out dist/coupons-feed.json
 
-      - name: Prepare GitHub Pages output
+      - name: Prepare GitHub Pages output & installable Android PWA
         run: |
           touch dist/.nojekyll
           cp dist/index.html dist/404.html
+          python3 -m pip install --quiet pillow || true
+          python3 scripts/prepare_pwa.py --dist dist --base-url /Kupongo
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
