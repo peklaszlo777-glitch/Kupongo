@@ -61,6 +61,12 @@
           "color": "#FF2E88"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "3c7ffdaf-a8ff-408a-9a50-9a15e6e10099"
+      }
+    },
+    "owner": "peklac"
   }
 }
