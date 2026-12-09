@@ -63,6 +63,15 @@
         }
       ]
     ],
+    "androidStatusBar": {
+      "backgroundColor": "#0A0B12",
+      "barStyle": "light-content",
+      "translucent": false
+    },
+    "androidNavigationBar": {
+      "backgroundColor": "#0A0B12",
+      "barStyle": "light-content"
+    },
     "extra": {
       "eas": {
         "projectId": "3c7ffdaf-a8ff-408a-9a50-9a15e6e10099"

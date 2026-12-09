@@ -101,7 +101,9 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
       </View>
       <ScrollView
         horizontal
+        nestedScrollEnabled
         showsHorizontalScrollIndicator={false}
+        style={styles.horizontalScroll}
         contentContainerStyle={styles.simRow}
       >
         {HUNGARIAN_MALLS.map((mall) => {
@@ -144,33 +146,27 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Gyors séta teszt (Belépés üzletbe)</Text>
         <Text style={styles.sectionSub}>
-          Próbáld ki a „Van kupon”, „Nincs kupon” és anti-spam cooldown jelzéseket
+          Próbáld ki a belépési kuponértesítést és az anti-spam cooldown védelmet
         </Text>
       </View>
 
       <ScrollView
         horizontal
+        nestedScrollEnabled
         showsHorizontalScrollIndicator={false}
+        style={styles.horizontalScroll}
         contentContainerStyle={styles.simRow}
       >
-        {demoWalkTargets.map((store) => {
-          const has = store.coupons.length > 0;
-          return (
-            <TouchableOpacity
-              key={store.id}
-              style={[
-                styles.simPill,
-                has ? styles.simPillHot : styles.simPillEmpty,
-              ]}
-              onPress={() => onSimulateEnterStore(store)}
-            >
-              <Text style={styles.simPillTitle}>{store.name}</Text>
-              <Text style={styles.simPillSub}>
-                {has ? `${store.coupons.length} kupon` : "Nincs kupon"}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+        {demoWalkTargets.map((store) => (
+          <TouchableOpacity
+            key={store.id}
+            style={[styles.simPill, styles.simPillHot]}
+            onPress={() => onSimulateEnterStore(store)}
+          >
+            <Text style={styles.simPillTitle}>{store.name}</Text>
+            <Text style={styles.simPillSub}>{store.coupons.length} kupon</Text>
+          </TouchableOpacity>
+        ))}
       </ScrollView>
     </>
   );
@@ -426,11 +422,18 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    width: "100%",
+    minWidth: 0,
     backgroundColor: GTA6_THEME.colors.bgMidnight,
   },
   content: {
     padding: 14,
     paddingBottom: 30,
+    width: "100%",
+  },
+  horizontalScroll: {
+    width: "100%",
+    maxWidth: "100%",
   },
   statusBox: {
     flexDirection: "row",
@@ -443,6 +446,7 @@ const styles = StyleSheet.create({
   },
   statusLeft: {
     flex: 1,
+    minWidth: 0,
     paddingRight: 8,
   },
   statusTagRow: {

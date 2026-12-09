@@ -49,7 +49,9 @@ export const MallSummaryCard: React.FC<MallSummaryCardProps> = ({
       {summary.topStores.length > 0 && (
         <ScrollView
           horizontal
+          nestedScrollEnabled
           showsHorizontalScrollIndicator={false}
+          style={{ width: "100%", maxWidth: "100%" }}
           contentContainerStyle={styles.pillsRow}
         >
           {summary.topStores.map((st) => (

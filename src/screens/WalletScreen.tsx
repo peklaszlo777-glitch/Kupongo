@@ -166,7 +166,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
 
       {/* Törzsvásárlói Kártya Tárca */}
       <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionTitle}>
+        <Text style={[styles.sectionTitle, styles.sectionHeaderTitle]}>
           Törzsvásárlói Kártyáim ({loyaltyCards.length})
         </Text>
         <View style={styles.cardActionsRow}>
@@ -189,7 +189,9 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
           <Text style={styles.label}>Gyors márka választás</Text>
           <ScrollView
             horizontal
+            nestedScrollEnabled
             showsHorizontalScrollIndicator={false}
+            style={styles.horizontalScroll}
             contentContainerStyle={styles.catPickRow}
           >
             {LOYALTY_BRAND_PRESETS.map((p) => (
@@ -239,7 +241,9 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
 
       <ScrollView
         horizontal
+        nestedScrollEnabled
         showsHorizontalScrollIndicator={false}
+        style={styles.horizontalScroll}
         contentContainerStyle={styles.cardsCarousel}
       >
         {loyaltyCards.map((card) => (
@@ -260,9 +264,15 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
                 <Text style={styles.tileDelete}>✕</Text>
               </TouchableOpacity>
             </View>
-            <Text style={styles.tileBrand}>{card.brandName}</Text>
-            <Text style={styles.tileCode}>{card.cardNumber}</Text>
-            <Text style={styles.tileHint}>Koppints a vonalkódhoz →</Text>
+            <Text style={styles.tileBrand} numberOfLines={1}>
+              {card.brandName}
+            </Text>
+            <Text style={styles.tileCode} numberOfLines={1}>
+              {card.cardNumber}
+            </Text>
+            <Text style={styles.tileHint} numberOfLines={1}>
+              Vonalkód megnyitása →
+            </Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
@@ -364,7 +374,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
             autoCorrect={false}
             placeholder="http://192.168.0.10:8000"
             placeholderTextColor={GTA6_THEME.colors.textMuted}
-            style={[styles.input, { flex: 1 }]}
+            style={[styles.input, { flex: 1, minWidth: 0 }]}
           />
           <TouchableOpacity
             style={styles.apiTestBtn}
@@ -424,7 +434,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
             onChangeText={setDiscountLabel}
             placeholder="Kedvezmény (-20%)"
             placeholderTextColor={GTA6_THEME.colors.textMuted}
-            style={[styles.input, { flex: 1 }]}
+            style={[styles.input, { flex: 1, minWidth: 0 }]}
           />
           <TextInput
             value={code}
@@ -432,7 +442,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
             autoCapitalize="characters"
             placeholder="Kuponkód"
             placeholderTextColor={GTA6_THEME.colors.textMuted}
-            style={[styles.input, { flex: 1 }]}
+            style={[styles.input, { flex: 1, minWidth: 0 }]}
           />
         </View>
         <TextInput
@@ -444,7 +454,9 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
         />
         <ScrollView
           horizontal
+          nestedScrollEnabled
           showsHorizontalScrollIndicator={false}
+          style={styles.horizontalScroll}
           contentContainerStyle={styles.catPickRow}
         >
           {SUBMIT_CATS.map((cat) => (
@@ -472,21 +484,35 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    width: "100%",
+    minWidth: 0,
     backgroundColor: GTA6_THEME.colors.bgMidnight,
   },
   content: {
     padding: 14,
     paddingBottom: 34,
+    width: "100%",
+  },
+  horizontalScroll: {
+    width: "100%",
+    maxWidth: "100%",
   },
   sectionHeaderRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 10,
+    rowGap: 8,
     gap: 8,
+  },
+  sectionHeaderTitle: {
+    marginBottom: 0,
+    flexShrink: 1,
   },
   cardActionsRow: {
     flexDirection: "row",
+    flexShrink: 0,
     gap: 6,
   },
   sectionTitle: {
@@ -538,7 +564,7 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   loyaltyTile: {
-    width: 175,
+    width: 168,
     backgroundColor: GTA6_THEME.colors.bgTwilight,
     borderWidth: 1,
     borderRadius: 14,
@@ -577,7 +603,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     marginTop: 2,
-    letterSpacing: 1,
+    letterSpacing: 0.6,
   },
   tileHint: {
     color: GTA6_THEME.colors.turquoise,
@@ -645,6 +671,7 @@ const styles = StyleSheet.create({
   },
   switchLabelWrap: {
     flex: 1,
+    minWidth: 0,
   },
   switchTitle: {
     color: GTA6_THEME.colors.textIvory,
@@ -664,8 +691,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 8,
     alignItems: "center",
+    width: "100%",
+    minWidth: 0,
   },
   input: {
+    minWidth: 0,
     backgroundColor: GTA6_THEME.colors.bgInset,
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.borderSubtle,

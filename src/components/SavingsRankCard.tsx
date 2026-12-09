@@ -15,15 +15,15 @@ export const SavingsRankCard: React.FC<SavingsRankCardProps> = ({ stats }) => {
 
   return (
     <LinearGradient
-      colors={["#2D1645", "#191330", "#121E36"] as const}
+      colors={["#1B182E", "#141626", "#101B28"] as const}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={[styles.card, GTA6_THEME.shadows.glowPink]}
     >
       <View style={styles.topRow}>
-        <View>
+        <View style={styles.amountCol}>
           <Text style={styles.label}>MEGTAKARÍTOTT ÖSSZEG</Text>
-          <Text style={styles.savedAmount}>
+          <Text style={styles.savedAmount} numberOfLines={1} adjustsFontSizeToFit>
             {stats.totalSavedHuf.toLocaleString("hu-HU")} Ft
           </Text>
         </View>
@@ -35,10 +35,10 @@ export const SavingsRankCard: React.FC<SavingsRankCardProps> = ({ stats }) => {
 
       <View style={styles.progressSection}>
         <View style={styles.progressLabels}>
-          <Text style={styles.xpText}>{stats.xp} Vice XP</Text>
-          <Text style={styles.xpNext}>
+          <Text style={styles.xpText}>{stats.xp} Kupon XP</Text>
+          <Text style={styles.xpNext} numberOfLines={1}>
             {rank.level >= 5
-              ? "Maximális Vice Rang!"
+              ? "Maximális Rang!"
               : `Következő szint: ${rank.nextLevelXp} XP (${rank.progressPct}%)`}
           </Text>
         </View>
@@ -81,12 +81,17 @@ const styles = StyleSheet.create({
     borderColor: GTA6_THEME.colors.borderPink,
     padding: 14,
     marginBottom: 16,
+    width: "100%",
   },
   topRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
     gap: 10,
+  },
+  amountCol: {
+    flex: 1,
+    minWidth: 0,
   },
   label: {
     color: GTA6_THEME.colors.textDusk,
@@ -96,11 +101,12 @@ const styles = StyleSheet.create({
   },
   savedAmount: {
     color: GTA6_THEME.colors.turquoise,
-    fontSize: 26,
+    fontSize: 25,
     fontWeight: "900",
     marginTop: 2,
   },
   rankBadge: {
+    flexShrink: 0,
     backgroundColor: GTA6_THEME.colors.warningBg,
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.gold,
@@ -126,16 +132,20 @@ const styles = StyleSheet.create({
   progressLabels: {
     flexDirection: "row",
     justifyContent: "space-between",
+    gap: 8,
     marginBottom: 5,
   },
   xpText: {
     color: GTA6_THEME.colors.textIvory,
     fontSize: 12,
     fontWeight: "800",
+    flexShrink: 0,
   },
   xpNext: {
     color: GTA6_THEME.colors.textDusk,
     fontSize: 11,
+    flexShrink: 1,
+    textAlign: "right",
   },
   progressTrack: {
     height: 8,
@@ -157,10 +167,11 @@ const styles = StyleSheet.create({
   },
   metricBox: {
     flex: 1,
+    minWidth: 0,
     backgroundColor: "rgba(13, 11, 26, 0.65)",
     borderRadius: 10,
     paddingVertical: 8,
-    paddingHorizontal: 6,
+    paddingHorizontal: 4,
     alignItems: "center",
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.borderSubtle,

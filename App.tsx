@@ -5,7 +5,14 @@ import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { CardScannerModal } from "./src/components/CardScannerModal";
@@ -97,6 +104,8 @@ import {
 type TabKey = "radar" | "online" | "wallet";
 
 export default function App() {
+  const { width: winWidth } = useWindowDimensions();
+  const isDesktopWeb = Platform.OS === "web" && winWidth > 520;
   const [activeTab, setActiveTab] = useState<TabKey>("radar");
   const [userCoords, setUserCoords] = useState(DEFAULT_USER_COORDS);
   const [gpsMode, setGpsMode] = useState<"demo" | "live">("demo");
@@ -812,25 +821,44 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <View style={styles.webBackdrop}>
+      <View
+        style={[
+          styles.webBackdrop,
+          isDesktopWeb && styles.webBackdropDesktop,
+        ]}
+      >
         <SafeAreaView
-          style={[styles.safeArea, Platform.OS === "web" && styles.webAppShell]}
+          style={[styles.safeArea, isDesktopWeb && styles.webAppShell]}
           edges={["top", "bottom"]}
         >
-          <StatusBar style="light" />
+          <StatusBar
+            style="light"
+            backgroundColor={GTA6_THEME.colors.bgMidnight}
+            translucent={false}
+          />
 
-          {/* Vice Coast Sunset Header */}
+          {/* Finomított Sunset Header */}
           <LinearGradient
             colors={GTA6_THEME.gradients.sunsetHeader}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.header}
           >
-            <View>
-              <Text style={styles.brandTitle}>KUPONGO</Text>
+            <View style={styles.headerBrand}>
+              <Text
+                style={[
+                  styles.brandTitle,
+                  winWidth < 380 && styles.brandTitleCompact,
+                ]}
+                numberOfLines={1}
+              >
+                KUPONGO
+              </Text>
               <View style={styles.brandSubRow}>
                 <View style={styles.headerLiveDot} />
-                <Text style={styles.brandSub}>VICE RADAR · MAGYAR KUPONGYŰJTŐ</Text>
+                <Text style={styles.brandSub} numberOfLines={1}>
+                  MAGYAR KUPON RADAR
+                </Text>
               </View>
             </View>
             <TouchableOpacity
@@ -1111,33 +1139,49 @@ export default function App() {
 const styles = StyleSheet.create({
   webBackdrop: {
     flex: 1,
+    width: "100%",
+    backgroundColor: GTA6_THEME.colors.bgMidnight,
+    alignItems: "stretch",
+    overflow: "hidden",
+  },
+  webBackdropDesktop: {
     backgroundColor: "#04030A",
-    alignItems: Platform.OS === "web" ? "center" : "stretch",
+    alignItems: "center",
   },
   safeArea: {
     flex: 1,
+    width: "100%",
+    minWidth: 0,
+    overflow: "hidden",
     backgroundColor: GTA6_THEME.colors.bgMidnight,
   },
   webAppShell: {
-    width: "100%",
     maxWidth: 460,
-    flex: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
     borderColor: GTA6_THEME.colors.borderPink,
   },
   header: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 8,
+  },
+  headerBrand: {
+    flex: 1,
+    minWidth: 0,
   },
   brandTitle: {
     color: GTA6_THEME.colors.textIvory,
-    fontSize: 24,
+    fontSize: 23,
     fontWeight: "900",
-    letterSpacing: 1.8,
+    letterSpacing: 1.4,
+  },
+  brandTitleCompact: {
+    fontSize: 20,
+    letterSpacing: 1,
   },
   brandSubRow: {
     flexDirection: "row",
@@ -1149,15 +1193,18 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
+    flexShrink: 0,
     backgroundColor: GTA6_THEME.colors.turquoise,
   },
   brandSub: {
     color: "rgba(245, 243, 247, 0.86)",
     fontSize: 10,
     fontWeight: "800",
-    letterSpacing: 0.9,
+    letterSpacing: 0.8,
+    flexShrink: 1,
   },
   headerBadge: {
+    flexShrink: 0,
     backgroundColor: "rgba(10, 11, 18, 0.78)",
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.borderTurquoise,
@@ -1183,6 +1230,9 @@ const styles = StyleSheet.create({
   },
   main: {
     flex: 1,
+    width: "100%",
+    minWidth: 0,
+    overflow: "hidden",
   },
   tabBar: {
     flexDirection: "row",

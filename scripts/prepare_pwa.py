@@ -109,7 +109,12 @@ def patch_html(html_path: Path, base_url: str) -> None:
     prefix = base_url.rstrip("/")
     html = html_path.read_text(encoding="utf-8")
 
-    # Replace stale theme-color if present
+    # Replace stale theme-color & viewport if present
+    html = re.sub(
+        r'<meta\s+name="viewport"\s+content="[^"]*"\s*/?>',
+        '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />',
+        html,
+    )
     html = re.sub(
         r'<meta\s+name="theme-color"\s+content="[^"]*"\s*/?>',
         '<meta name="theme-color" content="#0A0B12" />',
@@ -121,7 +126,20 @@ def patch_html(html_path: Path, base_url: str) -> None:
         f'<link rel="apple-touch-icon" href="{prefix}/pwa-192.png" />\n'
         f'<meta name="mobile-web-app-capable" content="yes" />\n'
         f'<meta name="apple-mobile-web-app-capable" content="yes" />\n'
-        f'<meta name="apple-mobile-web-app-title" content="Kupongo" />'
+        f'<meta name="apple-mobile-web-app-title" content="Kupongo" />\n'
+        '<style id="kupongo-android-fix">\n'
+        '  *, *::before, *::after { box-sizing: border-box; }\n'
+        '  html, body, #root {\n'
+        '    width: 100% !important;\n'
+        '    max-width: 100% !important;\n'
+        '    height: 100%;\n'
+        '    margin: 0;\n'
+        '    padding: 0;\n'
+        '    background-color: #0A0B12 !important;\n'
+        '    overflow-x: hidden !important;\n'
+        '    overscroll-behavior-x: none;\n'
+        '  }\n'
+        '</style>'
     )
     if f'{prefix}/manifest.json' not in html and "</head>" in html:
         html = html.replace("</head>", f"  {head_inject}\n  </head>", 1)

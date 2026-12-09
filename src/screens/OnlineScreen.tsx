@@ -125,7 +125,9 @@ export const OnlineScreen: React.FC<OnlineScreenProps> = ({
       {/* Kategória választó */}
       <ScrollView
         horizontal
+        nestedScrollEnabled
         showsHorizontalScrollIndicator={false}
+        style={styles.horizontalScroll}
         contentContainerStyle={styles.catRow}
       >
         {CATEGORIES.map((cat) => {
@@ -170,11 +172,18 @@ export const OnlineScreen: React.FC<OnlineScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    width: "100%",
+    minWidth: 0,
     backgroundColor: GTA6_THEME.colors.bgMidnight,
   },
   content: {
     padding: 14,
     paddingBottom: 30,
+    width: "100%",
+  },
+  horizontalScroll: {
+    width: "100%",
+    maxWidth: "100%",
   },
   syncCard: {
     flexDirection: "row",
@@ -189,6 +198,7 @@ const styles = StyleSheet.create({
   },
   syncInfo: {
     flex: 1,
+    minWidth: 0,
     paddingRight: 8,
   },
   syncTitle: {
@@ -202,6 +212,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   syncBtn: {
+    flexShrink: 0,
     backgroundColor: GTA6_THEME.colors.turquoise,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -216,9 +227,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 8,
     marginBottom: 10,
+    width: "100%",
+    minWidth: 0,
   },
   searchInput: {
     flex: 1,
+    minWidth: 0,
     backgroundColor: GTA6_THEME.colors.bgTwilight,
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.borderSubtle,
