@@ -11,6 +11,7 @@ import {
 } from "react-native";
 
 import { GTA6_THEME } from "../theme/gta6Theme";
+import { formatDistanceHu } from "../services/nearbyOsmService";
 import { StoreProximityResult } from "../types/coupon";
 
 interface GtaRadarMapProps {
@@ -76,7 +77,15 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
     outputRange: [0.15, 0.7, 0],
   });
 
-  const maxPlotMeters = Math.max(radiusMeters * 3, 600);
+  const minRange = Math.max(radiusMeters * 3, 600);
+  const sampleDist =
+    proximities.length >= 4
+      ? proximities[3].distanceMeters
+      : proximities[proximities.length - 1]?.distanceMeters ?? minRange;
+  const maxPlotMeters = Math.max(
+    minRange,
+    Math.min(5000, Math.round(sampleDist * 1.15))
+  );
   const activeCount = proximities.filter((p) => p.hasCoupons).length;
 
   const blips = proximities.slice(0, 10).map((item) => {
@@ -229,7 +238,9 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
           />
           <Text style={styles.legendLabel}>Nincs kupon</Text>
         </View>
-        <Text style={styles.radiusText}>Zóna: {radiusMeters} m</Text>
+        <Text style={styles.radiusText}>
+          Radar: {formatDistanceHu(maxPlotMeters)} · Zóna: {formatDistanceHu(radiusMeters)}
+        </Text>
       </View>
     </LinearGradient>
   );
@@ -410,9 +421,11 @@ const styles = StyleSheet.create({
   },
   legendRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "center",
-    gap: 14,
+    rowGap: 6,
+    gap: 12,
     marginTop: 12,
   },
   legendItem: {

@@ -43,8 +43,10 @@ import {
   canAlertStore,
   clearAlertCooldowns,
   DEFAULT_RADAR_SETTINGS,
+  distanceMeters,
   evaluateMallSummary,
   evaluateStoreProximity,
+  getWebBrowserPosition,
   loadAlertCooldowns,
   loadOnboardingDone,
   recordStoreAlert,
@@ -58,7 +60,13 @@ import {
   WATCH_ACTION_OPEN_ONLINE,
   WATCH_ACTION_REDEEM_QUICK,
   WATCH_ACTION_SNOOZE_12H,
+  watchWebBrowserPosition,
+  WebPositionResult,
 } from "./src/services/geofenceService";
+import {
+  fetchRealNearbyStores,
+  mergeLiveAndSeedStores,
+} from "./src/services/nearbyOsmService";
 import {
   awardXpLocally,
   computeViceRank,
@@ -99,6 +107,8 @@ export default function App() {
   const [stores, setStores] = useState<RetailStore[]>(HUNGARIAN_STORES);
   const [apiMallSummary, setApiMallSummary] = useState<MallSummary | null>(null);
   const [onlyMallFilter, setOnlyMallFilter] = useState(false);
+  const [isLoadingRealStores, setIsLoadingRealStores] = useState(false);
+  const [liveGpsAccuracy, setLiveGpsAccuracy] = useState<number | null>(null);
 
   const [settings, setSettings] = useState<RadarSettings>(DEFAULT_RADAR_SETTINGS);
   const [alertCooldowns, setAlertCooldowns] = useState<Record<string, number>>({});
@@ -126,6 +136,8 @@ export default function App() {
 
   const lastCheckedZoneRef = useRef<string | null>(null);
   const locationSubRef = useRef<Location.LocationSubscription | null>(null);
+  const webWatchCleanupRef = useRef<(() => void) | null>(null);
+  const lastOsmFetchRef = useRef<{ lat: number; lng: number } | null>(null);
 
   useEffect(() => {
     setupWatchNotificationCategories();
@@ -174,6 +186,7 @@ export default function App() {
 
     return () => {
       locationSubRef.current?.remove();
+      webWatchCleanupRef.current?.();
     };
   }, []);
 
@@ -252,18 +265,107 @@ export default function App() {
     setActiveAlert(buildGeofenceAlertForStore(inside.store));
   }, [proximities, settings.notifyWhenNoCoupon, settings.cooldownHours, alertCooldowns]);
 
+  const refreshRealStoresAround = async (
+    lat: number,
+    lng: number,
+    force = false,
+    accuracy?: number
+  ) => {
+    if (
+      !force &&
+      lastOsmFetchRef.current &&
+      distanceMeters(
+        lastOsmFetchRef.current.lat,
+        lastOsmFetchRef.current.lng,
+        lat,
+        lng
+      ) < 250
+    ) {
+      return;
+    }
+
+    lastOsmFetchRef.current = { lat, lng };
+    setIsLoadingRealStores(true);
+    try {
+      const osmRes = await fetchRealNearbyStores(lat, lng, 2500);
+      const effAcc = accuracy ?? liveGpsAccuracy;
+      const coordStr = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      const accStr = effAcc ? ` (±${Math.round(effAcc)} m)` : "";
+      const areaPrefix = osmRes.areaLabel ? `${osmRes.areaLabel} • ` : "";
+
+      if (osmRes.stores.length > 0) {
+        const merged = mergeLiveAndSeedStores(osmRes.stores, HUNGARIAN_STORES);
+        setStores(merged);
+        setGpsStatusLabel(
+          `${areaPrefix}${coordStr}${accStr} • ${osmRes.stores.length} valós közeli bolt`
+        );
+      } else {
+        setGpsStatusLabel(
+          `${areaPrefix}Valódi GPS: ${coordStr}${accStr} • 5 km-en belül nem találtam OSM boltot`
+        );
+      }
+    } finally {
+      setIsLoadingRealStores(false);
+    }
+  };
+
   const startLiveGpsTracking = async (perms: {
     foreground: boolean;
     background: boolean;
+    errorMessage?: string;
+    initialCoords?: WebPositionResult;
   }) => {
     if (!perms.foreground) {
-      setGpsStatusLabel("Helymeghatározás engedély megtagadva.");
+      setGpsStatusLabel(
+        perms.errorMessage || "Helymeghatározás engedély megtagadva."
+      );
+      return;
+    }
+
+    locationSubRef.current?.remove();
+    locationSubRef.current = null;
+    webWatchCleanupRef.current?.();
+    webWatchCleanupRef.current = null;
+
+    if (Platform.OS === "web") {
+      setGpsMode("live");
+      setGpsStatusLabel("Valódi GPS koordináta lekérése...");
+      try {
+        const current = perms.initialCoords ?? (await getWebBrowserPosition());
+        setLiveGpsAccuracy(current.accuracy);
+        setUserCoords({ lat: current.lat, lng: current.lng });
+        setOnlyMallFilter(false);
+        setGpsStatusLabel(
+          `Valódi GPS: ${current.lat.toFixed(4)}, ${current.lng.toFixed(4)} (±${Math.round(
+            current.accuracy
+          )} m) — közeli boltok keresése...`
+        );
+
+        await refreshRealStoresAround(
+          current.lat,
+          current.lng,
+          true,
+          current.accuracy
+        );
+
+        webWatchCleanupRef.current = watchWebBrowserPosition((loc) => {
+          setLiveGpsAccuracy(loc.accuracy);
+          setUserCoords({ lat: loc.lat, lng: loc.lng });
+          refreshRealStoresAround(loc.lat, loc.lng, false, loc.accuracy);
+        });
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Engedélyezd a helymeghatározást a böngészőben, majd nyomj újra az Élő GPS gombra!";
+        setGpsStatusLabel(msg);
+        setGpsMode("demo");
+      }
       return;
     }
 
     setGpsMode("live");
     setGpsStatusLabel("Élő GPS követés aktív...");
-    locationSubRef.current?.remove();
 
     try {
       const current = await Location.getCurrentPositionAsync({
@@ -273,17 +375,36 @@ export default function App() {
         lat: current.coords.latitude,
         lng: current.coords.longitude,
       };
+      const acc = current.coords.accuracy ?? undefined;
+      if (acc) setLiveGpsAccuracy(acc);
       setUserCoords(coords);
+      setOnlyMallFilter(false);
+      setGpsStatusLabel(
+        `Valódi GPS: ${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}${
+          acc ? ` (±${Math.round(acc)} m)` : ""
+        } — közeli boltok keresése...`
+      );
+
+      refreshRealStoresAround(coords.lat, coords.lng, true, acc);
+
       locationSubRef.current = await Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.Balanced,
           distanceInterval: 15,
         },
         (loc) => {
+          const nextAcc = loc.coords.accuracy ?? undefined;
+          if (nextAcc) setLiveGpsAccuracy(nextAcc);
           setUserCoords({
             lat: loc.coords.latitude,
             lng: loc.coords.longitude,
           });
+          refreshRealStoresAround(
+            loc.coords.latitude,
+            loc.coords.longitude,
+            false,
+            nextAcc
+          );
         }
       );
 
@@ -296,18 +417,24 @@ export default function App() {
         );
       }
     } catch {
-      setGpsStatusLabel("GPS hiba — visszaváltva demo módra.");
+      setGpsStatusLabel("GPS hiba — ellenőrizd a helymeghatározás engedélyét.");
       setGpsMode("demo");
     }
   };
 
   const handleUseLiveGps = async () => {
+    if (Platform.OS === "web") {
+      await startLiveGpsTracking({ foreground: true, background: false });
+      return;
+    }
     const perms = await requestGeofencePermissions();
     await startLiveGpsTracking(perms);
   };
 
   const handleSimulateEnterStore = async (store: RetailStore) => {
     locationSubRef.current?.remove();
+    webWatchCleanupRef.current?.();
+    webWatchCleanupRef.current = null;
     setGpsMode("demo");
     setGpsStatusLabel(`Belépve ide: ${store.name}`);
     lastCheckedZoneRef.current = store.id;
@@ -345,6 +472,10 @@ export default function App() {
 
   const handleTeleportMall = (mall: MallZone) => {
     locationSubRef.current?.remove();
+    webWatchCleanupRef.current?.();
+    webWatchCleanupRef.current = null;
+    lastOsmFetchRef.current = null;
+    setStores(HUNGARIAN_STORES);
     setGpsMode("demo");
     setGpsStatusLabel(`Pláza központ: ${mall.name}`);
     setActiveAlert(null);
@@ -680,6 +811,7 @@ export default function App() {
                 userLng={userCoords.lng}
                 gpsMode={gpsMode}
                 gpsStatusLabel={gpsStatusLabel}
+                isLoadingRealStores={isLoadingRealStores}
                 radiusMeters={settings.radiusMeters}
                 proximities={proximities}
                 mallSummary={mallSummary}

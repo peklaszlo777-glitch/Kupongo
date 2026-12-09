@@ -4,7 +4,13 @@ export type StoreCategory =
   | "Divat"
   | "Étel & Kávé"
   | "Sport"
-  | "Könyv & Ajándék";
+  | "Könyv & Ajándék"
+  | "Szupermarket"
+  | "Étterem & Kávé"
+  | "Gyógyszertár"
+  | "Üzemanyag"
+  | "Sport & Otthon"
+  | "Üzlet";
 
 export type OnlineCategory =
   | "Elektronika"

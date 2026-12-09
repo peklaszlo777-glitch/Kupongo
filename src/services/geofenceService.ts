@@ -382,14 +382,109 @@ if (Platform.OS !== "web") {
   }
 }
 
+export interface WebPositionResult {
+  lat: number;
+  lng: number;
+  accuracy: number;
+}
+
+export function getWebBrowserPosition(): Promise<WebPositionResult> {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      reject(new Error("Ez a böngésző nem támogatja a helymeghatározást."));
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        resolve({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: pos.coords.accuracy ?? 25,
+        });
+      },
+      (err) => {
+        if (err && err.code === 1) {
+          reject(
+            new Error(
+              "A böngészőben megtagadtad a helymeghatározást. Engedélyezd a címsorban / Beállításokban, majd koppints az Élő GPS gombra!"
+            )
+          );
+          return;
+        }
+        reject(
+          new Error(
+            "A GPS jel nem érhető el — próbáld szabad ég alatt vagy Wi-Fi-n."
+          )
+        );
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 12000,
+        maximumAge: 5000,
+      }
+    );
+  });
+}
+
+export function watchWebBrowserPosition(
+  onCoords: (coords: WebPositionResult) => void
+): () => void {
+  if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+    return () => {};
+  }
+  const watchId = navigator.geolocation.watchPosition(
+    (pos) => {
+      onCoords({
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracy: pos.coords.accuracy ?? 25,
+      });
+    },
+    () => {
+      // Ignore transient watch updates; explicit error shown on initial request
+    },
+    {
+      enableHighAccuracy: true,
+      timeout: 15000,
+      maximumAge: 5000,
+    }
+  );
+  return () => {
+    try {
+      navigator.geolocation.clearWatch(watchId);
+    } catch {
+      // ignore
+    }
+  };
+}
+
 export async function requestGeofencePermissions(): Promise<{
   foreground: boolean;
   background: boolean;
   notifications: boolean;
+  errorMessage?: string;
 }> {
+  if (Platform.OS === "web") {
+    try {
+      await getWebBrowserPosition();
+      return { foreground: true, background: false, notifications: false };
+    } catch (err) {
+      return {
+        foreground: false,
+        background: false,
+        notifications: false,
+        errorMessage:
+          err instanceof Error
+            ? err.message
+            : "A böngészőben megtagadtad a helymeghatározást.",
+      };
+    }
+  }
+
   const fg = await Location.requestForegroundPermissionsAsync();
   let bgGranted = false;
-  if (fg.status === "granted" && Platform.OS !== "web") {
+  if (fg.status === "granted") {
     try {
       const bg = await Location.requestBackgroundPermissionsAsync();
       bgGranted = bg.status === "granted";
@@ -398,13 +493,11 @@ export async function requestGeofencePermissions(): Promise<{
     }
   }
   let notifGranted = false;
-  if (Platform.OS !== "web") {
-    try {
-      const notif = await Notifications.requestPermissionsAsync();
-      notifGranted = notif.status === "granted";
-    } catch {
-      notifGranted = false;
-    }
+  try {
+    const notif = await Notifications.requestPermissionsAsync();
+    notifGranted = notif.status === "granted";
+  } catch {
+    notifGranted = false;
   }
   return {
     foreground: fg.status === "granted",

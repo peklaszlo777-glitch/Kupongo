@@ -3,6 +3,7 @@
     "name": "Kupongo",
     "slug": "kupongo",
     "version": "1.0.0",
+    "owner": "peklac",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -66,7 +67,6 @@
       "eas": {
         "projectId": "3c7ffdaf-a8ff-408a-9a50-9a15e6e10099"
       }
-    },
-    "owner": "peklac"
+    }
   }
 }

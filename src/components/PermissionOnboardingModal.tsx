@@ -4,6 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import React, { useState } from "react";
 import {
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,7 +12,11 @@ import {
   View,
 } from "react-native";
 
-import { setupWatchNotificationCategories } from "../services/geofenceService";
+import {
+  getWebBrowserPosition,
+  setupWatchNotificationCategories,
+  WebPositionResult,
+} from "../services/geofenceService";
 import { GTA6_THEME } from "../theme/gta6Theme";
 
 interface PermissionOnboardingModalProps {
@@ -20,6 +25,7 @@ interface PermissionOnboardingModalProps {
     foreground: boolean;
     background: boolean;
     notifications: boolean;
+    initialCoords?: WebPositionResult;
   }) => void;
   onSkipDemo: () => void;
 }
@@ -33,7 +39,39 @@ export const PermissionOnboardingModal: React.FC<
   const [statusMsg, setStatusMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const isWeb = Platform.OS === "web";
+
+  const handleWebStartLiveGps = async () => {
+    setBusy(true);
+    setStatusMsg("Valódi GPS koordináta lekérése...");
+    try {
+      const coords = await getWebBrowserPosition();
+      setFgOk(true);
+      setStatusMsg(
+        `GPS megvan ✓ (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)})`
+      );
+      onComplete({
+        foreground: true,
+        background: false,
+        notifications: false,
+        initialCoords: coords,
+      });
+    } catch (err) {
+      setStatusMsg(
+        err instanceof Error
+          ? err.message
+          : "Engedélyezd a helymeghatározást a böngészőben, majd próbáld újra!"
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleStep1Foreground = async () => {
+    if (isWeb) {
+      await handleWebStartLiveGps();
+      return;
+    }
     setBusy(true);
     try {
       const fg = await Location.requestForegroundPermissionsAsync();
@@ -45,7 +83,7 @@ export const PermissionOnboardingModal: React.FC<
           : "A helymeghatározás engedélye szükséges a közeli boltokhoz."
       );
     } catch {
-      setStatusMsg("Webes/demo módban a szimulátorral tesztelhetsz.");
+      setStatusMsg("Demo módban a szimulátorral is tesztelhetsz.");
     } finally {
       setBusy(false);
     }
@@ -112,82 +150,116 @@ export const PermissionOnboardingModal: React.FC<
             end={{ x: 1, y: 1 }}
             style={styles.header}
           >
-            <Text style={styles.chip}>APP STORE &amp; PLAY KÉSZ VARÁZSLÓ</Text>
-            <Text style={styles.title}>Pláza-radar &amp; Okosóra Aktiválás</Text>
+            <Text style={styles.chip}>
+              {isWeb ? "VALÓDI BÖNGÉSZŐS GPS" : "APP STORE & PLAY KÉSZ VARÁZSLÓ"}
+            </Text>
+            <Text style={styles.title}>
+              {isWeb ? "Valódi GPS & Közeli Boltok" : "Pláza-radar & Okosóra Aktiválás"}
+            </Text>
             <Text style={styles.subtitle}>
-              Az Apple és a Google szabályai szerint 3 gyors lépésben kapcsoljuk be a helyalapú kuponértesítéseket.
+              {isWeb
+                ? "Kapcsold be a telefonod valós GPS-ét, és a Kupongo megkeresi a közeledben lévő igazi boltokat!"
+                : "Az Apple és a Google szabályai szerint 3 gyors lépésben kapcsoljuk be a helyalapú kuponértesítéseket."}
             </Text>
           </LinearGradient>
 
           <ScrollView contentContainerStyle={styles.body}>
-            {/* 1. Lépés */}
-            <View style={[styles.stepCard, fgOk && styles.stepCardDone]}>
-              <View style={styles.stepTop}>
-                <Text style={styles.stepNum}>1. LÉPÉS</Text>
-                <Text style={styles.stepStatus}>
-                  {fgOk ? "ENGEDÉLYEZVE ✓" : "Előtér hely"}
+            {isWeb ? (
+              <View style={[styles.stepCard, fgOk && styles.stepCardDone]}>
+                <View style={styles.stepTop}>
+                  <Text style={styles.stepNum}>VALÓDI POZÍCIÓ</Text>
+                  <Text style={styles.stepStatus}>
+                    {fgOk ? "AKTÍV ✓" : "Safari / Chrome GPS"}
+                  </Text>
+                </View>
+                <Text style={styles.stepTitle}>
+                  Környező igazi boltok betöltése bárhol
                 </Text>
+                <Text style={styles.stepDesc}>
+                  1 koppintással engedélyezd a helyadatokat, és máris látod a körülötted lévő valódi üzleteket és kuponjaikat.
+                </Text>
+                <TouchableOpacity
+                  disabled={busy}
+                  style={styles.finalBtn}
+                  onPress={handleWebStartLiveGps}
+                >
+                  <Text style={styles.finalBtnText}>
+                    {busy ? "GPS lekérése..." : "📍 Valódi GPS indítása most"}
+                  </Text>
+                </TouchableOpacity>
               </View>
-              <Text style={styles.stepTitle}>Közeli magyar üzletek felderítése</Text>
-              <Text style={styles.stepDesc}>
-                Csak ahhoz kell, hogy a radarod megmutassa a hozzád legközelebbi plázát és boltokat.
-              </Text>
-              <TouchableOpacity
-                disabled={busy}
-                style={[styles.stepBtn, fgOk && styles.stepBtnDone]}
-                onPress={handleStep1Foreground}
-              >
-                <Text style={styles.stepBtnText}>
-                  {fgOk ? "1/3 Rendben ✓" : "Használat közben engedélyezem"}
-                </Text>
-              </TouchableOpacity>
-            </View>
+            ) : (
+              <>
+                {/* 1. Lépés */}
+                <View style={[styles.stepCard, fgOk && styles.stepCardDone]}>
+                  <View style={styles.stepTop}>
+                    <Text style={styles.stepNum}>1. LÉPÉS</Text>
+                    <Text style={styles.stepStatus}>
+                      {fgOk ? "ENGEDÉLYEZVE ✓" : "Előtér hely"}
+                    </Text>
+                  </View>
+                  <Text style={styles.stepTitle}>Közeli magyar üzletek felderítése</Text>
+                  <Text style={styles.stepDesc}>
+                    Csak ahhoz kell, hogy a radarod megmutassa a hozzád legközelebbi plázát és valós boltokat.
+                  </Text>
+                  <TouchableOpacity
+                    disabled={busy}
+                    style={[styles.stepBtn, fgOk && styles.stepBtnDone]}
+                    onPress={handleStep1Foreground}
+                  >
+                    <Text style={styles.stepBtnText}>
+                      {fgOk ? "1/3 Rendben ✓" : "Használat közben engedélyezem"}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
 
-            {/* 2. Lépés */}
-            <View style={[styles.stepCard, bgOk && styles.stepCardDone]}>
-              <View style={styles.stepTop}>
-                <Text style={styles.stepNum}>2. LÉPÉS</Text>
-                <Text style={styles.stepStatus}>
-                  {bgOk ? "ENGEDÉLYEZVE ✓" : "Mindig (Pláza-radar)"}
-                </Text>
-              </View>
-              <Text style={styles.stepTitle}>Automatikus jelzés zsebre tett telefonnal</Text>
-              <Text style={styles.stepDesc}>
-                A Kupongo mindig csak a 18 legközelebbi boltzónát figyeli energiatakarékosan, hogy ne merítse az akkut.
-              </Text>
-              <TouchableOpacity
-                disabled={busy}
-                style={[styles.stepBtn, bgOk && styles.stepBtnDone]}
-                onPress={handleStep2Background}
-              >
-                <Text style={styles.stepBtnText}>
-                  {bgOk ? "2/3 Háttér aktív ✓" : "Háttér-radar bekapcsolása"}
-                </Text>
-              </TouchableOpacity>
-            </View>
+                {/* 2. Lépés */}
+                <View style={[styles.stepCard, bgOk && styles.stepCardDone]}>
+                  <View style={styles.stepTop}>
+                    <Text style={styles.stepNum}>2. LÉPÉS</Text>
+                    <Text style={styles.stepStatus}>
+                      {bgOk ? "ENGEDÉLYEZVE ✓" : "Mindig (Pláza-radar)"}
+                    </Text>
+                  </View>
+                  <Text style={styles.stepTitle}>Automatikus jelzés zsebre tett telefonnal</Text>
+                  <Text style={styles.stepDesc}>
+                    A Kupongo mindig csak a 18 legközelebbi boltzónát figyeli energiatakarékosan, hogy ne merítse az akkut.
+                  </Text>
+                  <TouchableOpacity
+                    disabled={busy}
+                    style={[styles.stepBtn, bgOk && styles.stepBtnDone]}
+                    onPress={handleStep2Background}
+                  >
+                    <Text style={styles.stepBtnText}>
+                      {bgOk ? "2/3 Háttér aktív ✓" : "Háttér-radar bekapcsolása"}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
 
-            {/* 3. Lépés */}
-            <View style={[styles.stepCard, notifOk && styles.stepCardDone]}>
-              <View style={styles.stepTop}>
-                <Text style={styles.stepNum}>3. LÉPÉS</Text>
-                <Text style={styles.stepStatus}>
-                  {notifOk ? "AKTÍV ✓" : "Telefon & Óra"}
-                </Text>
-              </View>
-              <Text style={styles.stepTitle}>Push értesítések &amp; Apple Watch / Wear OS</Text>
-              <Text style={styles.stepDesc}>
-                Belépéskor azonnal megkapod a csuklódra, hogy VAN kuponod vagy NINCS aktív kedvezmény.
-              </Text>
-              <TouchableOpacity
-                disabled={busy}
-                style={styles.finalBtn}
-                onPress={handleStep3Notifications}
-              >
-                <Text style={styles.finalBtnText}>
-                  Értesítések bekapcsolása &amp; Indítás
-                </Text>
-              </TouchableOpacity>
-            </View>
+                {/* 3. Lépés */}
+                <View style={[styles.stepCard, notifOk && styles.stepCardDone]}>
+                  <View style={styles.stepTop}>
+                    <Text style={styles.stepNum}>3. LÉPÉS</Text>
+                    <Text style={styles.stepStatus}>
+                      {notifOk ? "AKTÍV ✓" : "Telefon & Óra"}
+                    </Text>
+                  </View>
+                  <Text style={styles.stepTitle}>Push értesítések &amp; Apple Watch / Wear OS</Text>
+                  <Text style={styles.stepDesc}>
+                    Belépéskor azonnal megkapod a csuklódra, hogy VAN kuponod vagy NINCS aktív kedvezmény.
+                  </Text>
+                  <TouchableOpacity
+                    disabled={busy}
+                    style={styles.finalBtn}
+                    onPress={handleStep3Notifications}
+                  >
+                    <Text style={styles.finalBtnText}>
+                      Értesítések bekapcsolása &amp; Indítás
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
 
             {Boolean(statusMsg) && (
               <Text style={styles.statusFeedback}>{statusMsg}</Text>

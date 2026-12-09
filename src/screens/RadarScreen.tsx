@@ -11,6 +11,7 @@ import {
 import { GtaRadarMap } from "../components/GtaRadarMap";
 import { MallSummaryCard } from "../components/MallSummaryCard";
 import { HUNGARIAN_MALLS } from "../data/malls";
+import { formatDistanceHu } from "../services/nearbyOsmService";
 import { GTA6_THEME } from "../theme/gta6Theme";
 import {
   MallSummary,
@@ -24,6 +25,7 @@ interface RadarScreenProps {
   userLng: number;
   gpsMode: "demo" | "live";
   gpsStatusLabel: string;
+  isLoadingRealStores?: boolean;
   radiusMeters: number;
   proximities: StoreProximityResult[];
   mallSummary: MallSummary | null;
@@ -45,6 +47,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
   userLng,
   gpsMode,
   gpsStatusLabel,
+  isLoadingRealStores = false,
   radiusMeters,
   proximities,
   mallSummary,
@@ -123,10 +126,19 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
         </View>
       </LinearGradient>
 
+      {/* Élő OSM közeli üzlet keresés folyamatjelző */}
+      {isLoadingRealStores && (
+        <View style={styles.loadingBanner}>
+          <Text style={styles.loadingBannerText}>
+            🔍 Valós üzletek keresése a GPS pozíciód körül (OpenStreetMap)...
+          </Text>
+        </View>
+      )}
+
       {/* Varázsló gyorsgomb */}
       <TouchableOpacity style={styles.onboardPill} onPress={onOpenOnboarding}>
         <Text style={styles.onboardText}>
-          📍 GPS &amp; Okosóra engedélyek (App Store 3-lépéses varázsló) →
+          📍 GPS &amp; Okosóra engedélyek (Valódi pozíció / varázsló) →
         </Text>
       </TouchableOpacity>
 
@@ -284,7 +296,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
               <View style={styles.storeTopLine}>
                 <Text style={styles.storeName}>{store.name}</Text>
                 <View style={styles.distChevronRow}>
-                  <Text style={styles.distText}>{dist} m</Text>
+                  <Text style={styles.distText}>{formatDistanceHu(dist)}</Text>
                   <Text style={styles.chevronText}>›</Text>
                 </View>
               </View>
@@ -413,6 +425,21 @@ const styles = StyleSheet.create({
     color: GTA6_THEME.colors.textIvory,
     fontSize: 12,
     fontWeight: "900",
+  },
+  loadingBanner: {
+    marginTop: 8,
+    backgroundColor: GTA6_THEME.colors.successBg,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.turquoise,
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    alignItems: "center",
+  },
+  loadingBannerText: {
+    color: GTA6_THEME.colors.turquoise,
+    fontSize: 11,
+    fontWeight: "800",
   },
   onboardPill: {
     marginTop: 8,
