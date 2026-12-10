@@ -15,7 +15,6 @@ import {
   openExternalTarget,
   resolveRedirectDestination,
 } from "../services/appRedirectService";
-import { estimateSavingFromBadge } from "../services/walletService";
 import { GTA6_THEME } from "../theme/gta6Theme";
 import { LoyaltyCard, RetailStore, StoreCoupon } from "../types/coupon";
 
@@ -154,9 +153,6 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
 
             {hasCoupons ? (
               store.coupons.map((c) => {
-                const saving =
-                  c.estimatedSavingHuf ??
-                  estimateSavingFromBadge(c.discountBadge, c.minSpendHuf);
                 const redirectTarget = resolveRedirectDestination(c, store.name);
                 const isAppRedirect = c.redemptionType === "app_redirect";
 
@@ -240,7 +236,7 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
                       onPress={() => onRedeemStoreCoupon(store, c)}
                     >
                       <Text style={styles.redeemBtnText}>
-                        Beváltottam (+{saving.toLocaleString("hu-HU")} Ft)
+                        Beváltottként jelölöm ✓
                       </Text>
                     </TouchableOpacity>
 

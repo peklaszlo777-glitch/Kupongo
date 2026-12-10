@@ -14,9 +14,9 @@ const SAVINGS_STATS_KEY = "kupongo.savings.stats.v1";
 
 export const DEFAULT_SAVINGS_STATS: SavingsStats = {
   deviceId: "kupongo-device-local",
-  totalSavedHuf: 4500,
-  xp: 160,
-  redemptionsCount: 2,
+  totalSavedHuf: 0,
+  xp: 0,
+  redemptionsCount: 0,
   votesCount: 0,
   submissionsCount: 0,
   recentRedemptions: [],
@@ -213,7 +213,18 @@ export async function loadSavingsStats(): Promise<SavingsStats> {
   try {
     const raw = await AsyncStorage.getItem(SAVINGS_STATS_KEY);
     if (!raw) return DEFAULT_SAVINGS_STATS;
-    return { ...DEFAULT_SAVINGS_STATS, ...(JSON.parse(raw) as Partial<SavingsStats>) };
+    const parsed = JSON.parse(raw) as Partial<SavingsStats>;
+    const merged: SavingsStats = { ...DEFAULT_SAVINGS_STATS, ...parsed };
+    const isLegacyFakeSeed =
+      merged.totalSavedHuf === 4500 &&
+      merged.redemptionsCount === 2 &&
+      (!Array.isArray(merged.recentRedemptions) ||
+        merged.recentRedemptions.length === 0);
+    if (isLegacyFakeSeed) {
+      await saveSavingsStats(DEFAULT_SAVINGS_STATS);
+      return DEFAULT_SAVINGS_STATS;
+    }
+    return merged;
   } catch {
     return DEFAULT_SAVINGS_STATS;
   }

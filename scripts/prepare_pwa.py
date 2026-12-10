@@ -66,7 +66,7 @@ def write_manifest(dist_dir: Path, base_url: str) -> None:
 def write_service_worker(dist_dir: Path, base_url: str) -> None:
     prefix = base_url.rstrip("/")
     scope = f"{prefix}/" if prefix else "/"
-    sw_js = f"""const CACHE_NAME = "kupongo-shell-v27";
+    sw_js = f"""const CACHE_NAME = "kupongo-shell-v28";
 
 self.addEventListener("install", (event) => {{
   self.skipWaiting();

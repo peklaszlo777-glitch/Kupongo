@@ -283,7 +283,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
           <View style={styles.statusTagRow}>
             <View style={styles.liveDot} />
             <Text style={styles.statusTag}>
-              {gpsMode === "live" ? "v2.7 · GPS AKTÍV" : "v2.7 · KÉZI HELYSZÍN"} • COOLDOWN:{" "}
+              {gpsMode === "live" ? "v2.8 · GPS AKTÍV" : "v2.8 · KÉZI HELYSZÍN"} • COOLDOWN:{" "}
               {cooldownHours === 0 ? "Ki" : `${cooldownHours}ó`}
             </Text>
           </View>
@@ -434,8 +434,10 @@ const styles = StyleSheet.create({
   },
   statusBox: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
+    rowGap: 8,
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.borderTurquoise,
     borderRadius: GTA6_THEME.radii.md,
@@ -443,7 +445,7 @@ const styles = StyleSheet.create({
   },
   statusLeft: {
     flex: 1,
-    minWidth: 0,
+    minWidth: 160,
     paddingRight: 8,
   },
   statusTagRow: {

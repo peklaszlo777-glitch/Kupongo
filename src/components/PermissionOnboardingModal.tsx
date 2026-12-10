@@ -127,6 +127,16 @@ export const PermissionOnboardingModal: React.FC<
   const handleStep3Notifications = async () => {
     setBusy(true);
     try {
+      let hasFg = fgOk;
+      if (!hasFg) {
+        try {
+          const fg = await Location.requestForegroundPermissionsAsync();
+          hasFg = fg.status === "granted";
+          setFgOk(hasFg);
+        } catch {
+          hasFg = false;
+        }
+      }
       const n = await Notifications.requestPermissionsAsync();
       const granted = n.status === "granted";
       setNotifOk(granted);
@@ -137,7 +147,7 @@ export const PermissionOnboardingModal: React.FC<
           : "Értesítések nélkül csak az app megnyitásával látod a kuponokat."
       );
       onComplete({
-        foreground: fgOk,
+        foreground: hasFg,
         background: bgOk,
         notifications: granted,
       });
@@ -293,9 +303,24 @@ export const PermissionOnboardingModal: React.FC<
               <Text style={styles.statusFeedback}>{statusMsg}</Text>
             )}
 
-            <TouchableOpacity style={styles.skipBtn} onPress={onSkipDemo}>
+            <TouchableOpacity
+              style={styles.skipBtn}
+              onPress={() => {
+                if (fgOk) {
+                  onComplete({
+                    foreground: true,
+                    background: bgOk,
+                    notifications: notifOk,
+                  });
+                } else {
+                  onSkipDemo();
+                }
+              }}
+            >
               <Text style={styles.skipText}>
-                Kihagyás — böngészés GPS nélkül
+                {fgOk
+                  ? "Tovább az élő Radarhoz →"
+                  : "Kihagyás — böngészés GPS nélkül"}
               </Text>
             </TouchableOpacity>
           </ScrollView>

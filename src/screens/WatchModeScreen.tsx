@@ -15,7 +15,7 @@ import {
   resolveRedirectDestination,
 } from "../services/appRedirectService";
 import { formatDistanceHu } from "../services/nearbyOsmService";
-import { estimateSavingFromBadge, findMatchingLoyaltyCardForStore } from "../services/walletService";
+import { findMatchingLoyaltyCardForStore } from "../services/walletService";
 import { GTA6_THEME } from "../theme/gta6Theme";
 import {
   LoyaltyCard,
@@ -92,10 +92,6 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
     const redirectTarget = topCoupon
       ? resolveRedirectDestination(topCoupon, store.name)
       : null;
-    const saving = topCoupon
-      ? topCoupon.estimatedSavingHuf ??
-        estimateSavingFromBadge(topCoupon.discountBadge, topCoupon.minSpendHuf)
-      : 0;
 
     return (
       <ScrollView
@@ -155,9 +151,7 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
             activeOpacity={0.85}
             onPress={() => {
               onRedeemCoupon(store, topCoupon);
-              setStatusNote(
-                `Beváltva (+${saving.toLocaleString("hu-HU")} Ft) ✓`
-              );
+              setStatusNote("Beváltottként jelölve ✓");
             }}
           >
             <Text style={styles.redeemBtnText}>✓ Beváltottam</Text>
@@ -264,7 +258,7 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
               watchTab === "savings" && styles.tabChipTextActive,
             ]}
           >
-            Spórolás
+            Állapot
           </Text>
         </TouchableOpacity>
       </View>
@@ -340,12 +334,12 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
 
       {watchTab === "savings" && (
         <View style={styles.savingsCard}>
-          <Text style={styles.savingsLabel}>MEGTAKARÍTÁS</Text>
+          <Text style={styles.savingsLabel}>KUPONGO ÁLLAPOT</Text>
           <Text style={styles.savingsAmount} numberOfLines={1} adjustsFontSizeToFit>
-            {stats.totalSavedHuf.toLocaleString("hu-HU")} Ft
+            {stats.redemptionsCount} beváltás
           </Text>
           <Text style={styles.savingsSub}>
-            {stats.redemptionsCount} beváltott kupon
+            {loyaltyCards.length} mentett hűségkártya
           </Text>
         </View>
       )}

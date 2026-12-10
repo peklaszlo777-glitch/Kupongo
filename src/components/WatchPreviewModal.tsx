@@ -14,7 +14,6 @@ import {
   resolveRedirectDestination,
 } from "../services/appRedirectService";
 import { sendWatchTestNotification } from "../services/geofenceService";
-import { estimateSavingFromBadge } from "../services/walletService";
 import {
   buildAppleWalletPass,
   buildGoogleWalletPass,
@@ -61,10 +60,6 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
   if (!store) return null;
 
   const hasCoupons = store.coupons.length > 0;
-  const estSaving = topCoupon
-    ? topCoupon.estimatedSavingHuf ??
-      estimateSavingFromBadge(topCoupon.discountBadge, topCoupon.minSpendHuf)
-    : 0;
 
   const hasRealLoyaltyCard = Boolean(
     matchingLoyaltyCard && !isDemoLoyaltyCard(matchingLoyaltyCard)
@@ -108,9 +103,7 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
             <View style={styles.watchBezel}>
               <View style={styles.watchHeader}>
                 <Text style={styles.watchBrand}>KUPONGO</Text>
-                <Text style={styles.watchComplication}>
-                  {totalSavedHuf.toLocaleString("hu-HU")} Ft
-                </Text>
+                <Text style={styles.watchComplication}>AKTÍV RADAR</Text>
               </View>
 
               <View
@@ -189,9 +182,7 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
                       style={styles.watchRedeemBtn}
                       onPress={() => {
                         onRedeemFromWatch(store, topCoupon);
-                        setWatchNotice(
-                          `Csuklóról beváltva (+${estSaving.toLocaleString("hu-HU")} Ft)! ✓`
-                        );
+                        setWatchNotice("Csuklóról beváltottként jelölve! ✓");
                       }}
                     >
                       <Text style={styles.watchBtnDarkText}>Beváltottam ✓</Text>

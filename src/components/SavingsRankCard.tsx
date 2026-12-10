@@ -7,9 +7,15 @@ import { SavingsStats } from "../types/coupon";
 
 interface SavingsRankCardProps {
   stats: SavingsStats;
+  cardsCount?: number;
+  savedCouponsCount?: number;
 }
 
-export const SavingsRankCard: React.FC<SavingsRankCardProps> = ({ stats }) => {
+export const SavingsRankCard: React.FC<SavingsRankCardProps> = ({
+  stats,
+  cardsCount = 0,
+  savedCouponsCount = 0,
+}) => {
   return (
     <LinearGradient
       colors={["#1B182E", "#141626", "#101B28"] as const}
@@ -19,13 +25,13 @@ export const SavingsRankCard: React.FC<SavingsRankCardProps> = ({ stats }) => {
     >
       <View style={styles.topRow}>
         <View style={styles.amountCol}>
-          <Text style={styles.label}>EDDIGI MEGTAKARÍTÁS</Text>
+          <Text style={styles.label}>SAJÁT KÁRTYATÁRCA</Text>
           <Text style={styles.savedAmount} numberOfLines={1} adjustsFontSizeToFit>
-            {stats.totalSavedHuf.toLocaleString("hu-HU")} Ft
+            {cardsCount} kártya · {savedCouponsCount} kupon
           </Text>
         </View>
         <View style={styles.summaryBadge}>
-          <Text style={styles.summaryBadgeLabel}>ÖSSZESÍTÉS</Text>
+          <Text style={styles.summaryBadgeLabel}>AKTIVITÁS</Text>
           <Text style={styles.summaryBadgeValue}>
             {stats.redemptionsCount} beváltás
           </Text>
@@ -34,16 +40,16 @@ export const SavingsRankCard: React.FC<SavingsRankCardProps> = ({ stats }) => {
 
       <View style={styles.metricsRow}>
         <View style={styles.metricBox}>
+          <Text style={styles.metricValue}>{cardsCount}</Text>
+          <Text style={styles.metricLabel}>Klubkártya</Text>
+        </View>
+        <View style={styles.metricBox}>
           <Text style={styles.metricValue}>{stats.redemptionsCount}</Text>
-          <Text style={styles.metricLabel}>Beváltott kupon</Text>
+          <Text style={styles.metricLabel}>Beváltás</Text>
         </View>
         <View style={styles.metricBox}>
-          <Text style={styles.metricValue}>{stats.votesCount}</Text>
+          <Text style={styles.metricValue}>{stats.votesCount + stats.submissionsCount}</Text>
           <Text style={styles.metricLabel}>Visszajelzés</Text>
-        </View>
-        <View style={styles.metricBox}>
-          <Text style={styles.metricValue}>{stats.submissionsCount}</Text>
-          <Text style={styles.metricLabel}>Beküldött kód</Text>
         </View>
       </View>
     </LinearGradient>
@@ -77,9 +83,9 @@ const styles = StyleSheet.create({
   },
   savedAmount: {
     color: GTA6_THEME.colors.turquoise,
-    fontSize: 25,
+    fontSize: 19,
     fontWeight: "900",
-    marginTop: 2,
+    marginTop: 3,
   },
   summaryBadge: {
     flexShrink: 0,

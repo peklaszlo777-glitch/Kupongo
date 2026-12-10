@@ -112,7 +112,11 @@ export default function App() {
   const { width: winWidth, height: winHeight } = useWindowDimensions();
   const isDesktopWeb = Platform.OS === "web" && winWidth > 520;
   const androidWatchInfo = useMemo(() => getAndroidWatchInfo(), []);
-  const isSmallWatchScreen = Math.min(winWidth, winHeight) <= 320;
+  const isSmallWatchScreen =
+    winWidth > 0 &&
+    winHeight > 0 &&
+    Math.max(winWidth, winHeight) <= 360 &&
+    Math.min(winWidth, winHeight) <= 320;
   const isHardwareWatch = androidWatchInfo.isWatch || isSmallWatchScreen;
   const [manualWatchMode, setManualWatchMode] = useState(false);
   const showWatchInterface = isHardwareWatch || manualWatchMode;
@@ -443,9 +447,24 @@ export default function App() {
     }
 
     setGpsMode("live");
-    setGpsStatusLabel("Élő GPS követés aktív...");
+    setGpsStatusLabel("Élő GPS pozíció lekérése...");
 
     try {
+      const lastKnown = await Location.getLastKnownPositionAsync({
+        maxAge: 300_000,
+      }).catch(() => null);
+      if (lastKnown) {
+        const fastCoords = {
+          lat: lastKnown.coords.latitude,
+          lng: lastKnown.coords.longitude,
+        };
+        const fastAcc = lastKnown.coords.accuracy ?? undefined;
+        if (fastAcc) setLiveGpsAccuracy(fastAcc);
+        setUserCoords(fastCoords);
+        setOnlyMallFilter(false);
+        refreshRealStoresAround(fastCoords.lat, fastCoords.lng, false, fastAcc);
+      }
+
       const current = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
@@ -939,11 +958,11 @@ export default function App() {
               style={[styles.headerBadge, GTA6_THEME.shadows.glowTurquoise]}
               onPress={() => setActiveTab("wallet")}
             >
-              <Text style={styles.headerBadgeText}>
-                {savingsStats.totalSavedHuf.toLocaleString("hu-HU")} Ft SPÓROLVA
+              <Text style={styles.headerBadgeText} numberOfLines={1}>
+                💳 KÁRTYATÁRCA
               </Text>
-              <Text style={styles.headerRankText}>
-                {savingsStats.redemptionsCount} beváltás · Tárca →
+              <Text style={styles.headerRankText} numberOfLines={1}>
+                {loyaltyCards.length} kártya · {savedIds.length} kupon →
               </Text>
             </TouchableOpacity>
           </LinearGradient>
@@ -1074,11 +1093,27 @@ export default function App() {
                   end={{ x: 1, y: 1 }}
                   style={styles.tabBtnInner}
                 >
-                  <Text style={[styles.tabLabel, styles.tabLabelActive]}>📡 Radar</Text>
+                  <Text
+                    style={[
+                      styles.tabLabel,
+                      winWidth < 360 && styles.tabLabelCompact,
+                      styles.tabLabelActive,
+                    ]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    📡 Radar
+                  </Text>
                 </LinearGradient>
               ) : (
                 <View style={styles.tabBtnInner}>
-                  <Text style={styles.tabLabel}>📡 Radar</Text>
+                  <Text
+                    style={[styles.tabLabel, winWidth < 360 && styles.tabLabelCompact]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    📡 Radar
+                  </Text>
                 </View>
               )}
             </TouchableOpacity>
@@ -1095,11 +1130,27 @@ export default function App() {
                   end={{ x: 1, y: 1 }}
                   style={styles.tabBtnInner}
                 >
-                  <Text style={[styles.tabLabel, styles.tabLabelActive]}>⚡ Online</Text>
+                  <Text
+                    style={[
+                      styles.tabLabel,
+                      winWidth < 360 && styles.tabLabelCompact,
+                      styles.tabLabelActive,
+                    ]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    ⚡ Online
+                  </Text>
                 </LinearGradient>
               ) : (
                 <View style={styles.tabBtnInner}>
-                  <Text style={styles.tabLabel}>⚡ Online</Text>
+                  <Text
+                    style={[styles.tabLabel, winWidth < 360 && styles.tabLabelCompact]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    ⚡ Online
+                  </Text>
                 </View>
               )}
             </TouchableOpacity>
@@ -1116,13 +1167,25 @@ export default function App() {
                   end={{ x: 1, y: 1 }}
                   style={styles.tabBtnInner}
                 >
-                  <Text style={[styles.tabLabel, styles.tabLabelActive]}>
+                  <Text
+                    style={[
+                      styles.tabLabel,
+                      winWidth < 360 && styles.tabLabelCompact,
+                      styles.tabLabelActive,
+                    ]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
                     💳 Tárca ({savedIds.length + loyaltyCards.length})
                   </Text>
                 </LinearGradient>
               ) : (
                 <View style={styles.tabBtnInner}>
-                  <Text style={styles.tabLabel}>
+                  <Text
+                    style={[styles.tabLabel, winWidth < 360 && styles.tabLabelCompact]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
                     💳 Tárca ({savedIds.length + loyaltyCards.length})
                   </Text>
                 </View>
@@ -1339,6 +1402,7 @@ const styles = StyleSheet.create({
   },
   tabBtnInner: {
     paddingVertical: 10,
+    paddingHorizontal: 4,
     borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
@@ -1347,6 +1411,9 @@ const styles = StyleSheet.create({
     color: GTA6_THEME.colors.textDusk,
     fontSize: 12,
     fontWeight: "800",
+  },
+  tabLabelCompact: {
+    fontSize: 11,
   },
   tabLabelActive: {
     color: GTA6_THEME.colors.textIvory,

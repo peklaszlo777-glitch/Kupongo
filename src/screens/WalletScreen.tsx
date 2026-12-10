@@ -179,8 +179,12 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Vice Street Cred & Megtakarítás HUD */}
-      <SavingsRankCard stats={stats} />
+      {/* Törzsvásárlói Tárca Összesítő */}
+      <SavingsRankCard
+        stats={stats}
+        cardsCount={loyaltyCards.length}
+        savedCouponsCount={savedCoupons.length}
+      />
 
       {/* Törzsvásárlói Kártya Tárca */}
       <View style={styles.sectionHeaderRow}>

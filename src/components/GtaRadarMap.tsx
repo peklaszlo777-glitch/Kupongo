@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 
@@ -22,8 +23,7 @@ interface GtaRadarMapProps {
   onSelectStore: (storeId: string) => void;
 }
 
-const RADAR_SIZE = 256;
-const HALF = RADAR_SIZE / 2;
+const DEFAULT_RADAR_SIZE = 256;
 
 export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
   userLat,
@@ -32,6 +32,16 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
   proximities,
   onSelectStore,
 }) => {
+  const { width: winWidth } = useWindowDimensions();
+  const radarSize = Math.min(
+    DEFAULT_RADAR_SIZE,
+    Math.max(200, Math.round(winWidth - 88))
+  );
+  const half = radarSize / 2;
+  const ringOuterSize = Math.round(radarSize * 0.836);
+  const ringMidSize = Math.round(radarSize * 0.555);
+  const ringInnerSize = Math.round(radarSize * 0.289);
+
   const sweepAnim = useRef(new Animated.Value(0)).current;
   const pulseAnim = useRef(new Animated.Value(0)).current;
 
@@ -93,16 +103,16 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
     const dxMeters =
       (item.store.lng - userLng) * 111_320 * Math.cos((userLat * Math.PI) / 180);
 
-    const scale = (HALF - 24) / maxPlotMeters;
-    const rawX = HALF + dxMeters * scale;
-    const rawY = HALF - dyMeters * scale;
+    const scale = (half - 24) / maxPlotMeters;
+    const rawX = half + dxMeters * scale;
+    const rawY = half - dyMeters * scale;
 
-    const vx = rawX - HALF;
-    const vy = rawY - HALF;
+    const vx = rawX - half;
+    const vy = rawY - half;
     const mag = Math.sqrt(vx * vx + vy * vy);
-    const maxR = HALF - 20;
-    const cx = mag > maxR ? HALF + (vx / mag) * maxR : rawX;
-    const cy = mag > maxR ? HALF + (vy / mag) * maxR : rawY;
+    const maxR = half - 20;
+    const cx = mag > maxR ? half + (vx / mag) * maxR : rawX;
+    const cy = mag > maxR ? half + (vy / mag) * maxR : rawY;
 
     return {
       item,
@@ -125,26 +135,67 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
           <Text style={styles.telemetryLive}>KUPON RADAR</Text>
         </View>
         <View style={styles.countChip}>
-          <Text style={styles.countChipText}>
+          <Text style={styles.countChipText} numberOfLines={1}>
             {couponProximities.length} kuponos bolt közelben
           </Text>
         </View>
       </View>
 
-      {/* Finomított Vice Radar Minimap */}
-      <View style={styles.radarCircle}>
-        <View style={[styles.ring, styles.ringOuter]} />
-        <View style={[styles.ring, styles.ringMid]} />
-        <View style={[styles.ring, styles.ringInner]} />
-        <View style={styles.crossHairH} />
-        <View style={styles.crossHairV} />
+      {/* Finomított Radar Minimap */}
+      <View
+        style={[
+          styles.radarCircle,
+          {
+            width: radarSize,
+            height: radarSize,
+            borderRadius: half,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.ring,
+            {
+              width: ringOuterSize,
+              height: ringOuterSize,
+              borderRadius: ringOuterSize / 2,
+            },
+          ]}
+        />
+        <View
+          style={[
+            styles.ring,
+            {
+              width: ringMidSize,
+              height: ringMidSize,
+              borderRadius: ringMidSize / 2,
+            },
+          ]}
+        />
+        <View
+          style={[
+            styles.ring,
+            styles.ringInner,
+            {
+              width: ringInnerSize,
+              height: ringInnerSize,
+              borderRadius: ringInnerSize / 2,
+            },
+          ]}
+        />
+        <View style={[styles.crossHairH, { width: radarSize }]} />
+        <View style={[styles.crossHairV, { height: radarSize }]} />
 
         {/* 360°-os forgó radar-sugár + pásztázó kúp */}
         <Animated.View
           pointerEvents="none"
           style={[
             styles.sweepOverlay,
-            { transform: [{ rotate: sweepRotate }] },
+            {
+              width: radarSize,
+              height: radarSize,
+              transform: [{ rotate: sweepRotate }],
+            },
           ]}
         >
           <LinearGradient
@@ -155,9 +206,15 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
             ]}
             start={{ x: 0, y: 0.7 }}
             end={{ x: 1, y: 0.2 }}
-            style={styles.sweepWedge}
+            style={[styles.sweepWedge, { width: half, height: half }]}
           />
-          <View style={[styles.sweepSpoke, GTA6_THEME.shadows.glowTurquoise]} />
+          <View
+            style={[
+              styles.sweepSpoke,
+              GTA6_THEME.shadows.glowTurquoise,
+              { left: half - 1, height: half },
+            ]}
+          />
         </Animated.View>
 
         {/* Pulzáló szonár gyűrű középen */}
@@ -240,8 +297,10 @@ const styles = StyleSheet.create({
   telemetryBar: {
     width: "100%",
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 6,
     marginBottom: 12,
   },
   liveRow: {
@@ -262,6 +321,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   countChip: {
+    flexShrink: 1,
     backgroundColor: GTA6_THEME.colors.dangerBg,
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.borderPink,
@@ -275,9 +335,9 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   radarCircle: {
-    width: RADAR_SIZE,
-    height: RADAR_SIZE,
-    borderRadius: HALF,
+    width: DEFAULT_RADAR_SIZE,
+    height: DEFAULT_RADAR_SIZE,
+    borderRadius: DEFAULT_RADAR_SIZE / 2,
     backgroundColor: "#080A14",
     borderWidth: 1.5,
     borderColor: GTA6_THEME.colors.borderTurquoise,
@@ -291,53 +351,40 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(70, 191, 168, 0.20)",
   },
-  ringOuter: {
-    width: 214,
-    height: 214,
-    borderRadius: 107,
-  },
-  ringMid: {
-    width: 142,
-    height: 142,
-    borderRadius: 71,
-  },
   ringInner: {
-    width: 74,
-    height: 74,
-    borderRadius: 37,
     borderColor: "rgba(201, 74, 120, 0.32)",
   },
   crossHairH: {
     position: "absolute",
-    width: RADAR_SIZE,
+    width: DEFAULT_RADAR_SIZE,
     height: 1,
     backgroundColor: "rgba(245, 243, 247, 0.07)",
   },
   crossHairV: {
     position: "absolute",
     width: 1,
-    height: RADAR_SIZE,
+    height: DEFAULT_RADAR_SIZE,
     backgroundColor: "rgba(245, 243, 247, 0.07)",
   },
   sweepOverlay: {
     position: "absolute",
-    width: RADAR_SIZE,
-    height: RADAR_SIZE,
+    width: DEFAULT_RADAR_SIZE,
+    height: DEFAULT_RADAR_SIZE,
     zIndex: 2,
   },
   sweepWedge: {
     position: "absolute",
     top: 0,
     left: 0,
-    width: HALF,
-    height: HALF,
+    width: DEFAULT_RADAR_SIZE / 2,
+    height: DEFAULT_RADAR_SIZE / 2,
   },
   sweepSpoke: {
     position: "absolute",
     top: 0,
-    left: HALF - 1,
+    left: DEFAULT_RADAR_SIZE / 2 - 1,
     width: 2,
-    height: HALF,
+    height: DEFAULT_RADAR_SIZE / 2,
     backgroundColor: GTA6_THEME.colors.turquoise,
   },
   sonarWave: {

@@ -8,7 +8,6 @@ import {
   formatRelativeMinutes,
 } from "../services/couponService";
 import { openExternalTarget } from "../services/appRedirectService";
-import { estimateSavingFromBadge } from "../services/walletService";
 import { GTA6_THEME } from "../theme/gta6Theme";
 import { OnlineCoupon } from "../types/coupon";
 
@@ -34,9 +33,6 @@ export const OnlineCouponCard: React.FC<OnlineCouponCardProps> = ({
   const trust = computeTrustScore(coupon);
   const isWarning = coupon.status === "warning";
   const isExpired = coupon.status === "expired";
-  const estSaving =
-    coupon.estimatedSavingHuf ??
-    estimateSavingFromBadge(coupon.discountLabel, coupon.minSpendHuf);
 
   const accentColor = isExpired
     ? GTA6_THEME.colors.hotPink
@@ -168,9 +164,7 @@ export const OnlineCouponCard: React.FC<OnlineCouponCardProps> = ({
                 end={{ x: 1, y: 1 }}
                 style={styles.redeemPill}
               >
-                <Text style={styles.redeemText}>
-                  Beváltottam ✓ (+{estSaving.toLocaleString("hu-HU")} Ft)
-                </Text>
+                <Text style={styles.redeemText}>Beváltottam ✓</Text>
               </LinearGradient>
             </TouchableOpacity>
           )}

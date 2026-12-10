@@ -80,12 +80,15 @@ const styles = StyleSheet.create({
   },
   topRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "center",
+    rowGap: 6,
     gap: 8,
     marginBottom: 8,
   },
   chip: {
+    flexShrink: 1,
     backgroundColor: GTA6_THEME.colors.successBg,
     borderRadius: 6,
     paddingHorizontal: 8,
@@ -98,6 +101,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   filterBtn: {
+    flexShrink: 0,
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.borderPink,
     backgroundColor: GTA6_THEME.colors.dangerBg,
