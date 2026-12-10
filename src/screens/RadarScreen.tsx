@@ -92,9 +92,9 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
 
   const demoSimulatorSections = (
     <>
-      {/* Országos pláza teleportálás teszthez (8 pláza) */}
+      {/* Magyar plázák és üzletközpontok */}
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Országos Pláza teleport (8 pláza)</Text>
+        <Text style={styles.sectionTitle}>Magyar Plázák (kézi helyszínválasztó)</Text>
         <Text style={styles.sectionSub}>
           Budapest (Westend, Allee, Aréna, Mammut, Etele) + Debrecen, Győr, Szeged
         </Text>
@@ -142,11 +142,11 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
         })}
       </ScrollView>
 
-      {/* Demo besétálás gombok */}
+      {/* Üzletközeli kupon-előnézet */}
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Gyors séta teszt (Belépés üzletbe)</Text>
+        <Text style={styles.sectionTitle}>Üzletközeli kupon-előnézet</Text>
         <Text style={styles.sectionSub}>
-          Próbáld ki a belépési kuponértesítést és az anti-spam cooldown védelmet
+          Nézd meg előre, milyen belépési kuponértesítést ad az alkalmazás az egyes üzleteknél
         </Text>
       </View>
 
@@ -283,7 +283,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
           <View style={styles.statusTagRow}>
             <View style={styles.liveDot} />
             <Text style={styles.statusTag}>
-              {gpsMode === "live" ? "v2.6 · GPS AKTÍV" : "v2.6 · DEMO MÓD"} • COOLDOWN:{" "}
+              {gpsMode === "live" ? "v2.7 · GPS AKTÍV" : "v2.7 · KÉZI HELYSZÍN"} • COOLDOWN:{" "}
               {cooldownHours === 0 ? "Ki" : `${cooldownHours}ó`}
             </Text>
           </View>
@@ -332,12 +332,12 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
           >
             {gpsErrorMessage
               ? "⚠️ GPS helymeghatározási probléma"
-              : "📡 Demó mód (Westend környéke)"}
+              : "📍 Alapértelmezett helyszín (Westend)"}
           </Text>
           <Text style={styles.gpsActionDesc}>
             {gpsErrorMessage
               ? gpsErrorMessage
-              : "Jelenleg Westend demó koordinátát látsz. Kapcsold be a valódi GPS-t a saját környéked igazi boltjaihoz!"}
+              : "Jelenleg alapértelmezett budapesti pozíciót látsz. Kapcsold be a helymeghatározást a saját környéked közeli boltjaihoz!"}
           </Text>
           <TouchableOpacity activeOpacity={0.88} onPress={onUseLiveGps}>
             <LinearGradient
@@ -350,7 +350,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
                 {isLocatingGps
                   ? "⏳ GPS pozíció lekérése..."
                   : gpsErrorMessage
-                  ? "📍 Valódi GPS újrapróbálása"
+                  ? "📍 Helymeghatározás újrapróbálása"
                   : "📍 VALÓDI GPS BEKAPCSOLÁSA"}
               </Text>
             </LinearGradient>
@@ -367,10 +367,10 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
         </View>
       )}
 
-      {/* Varázsló gyorsgomb */}
+      {/* Helyadat & okosóra engedélyek */}
       <TouchableOpacity style={styles.onboardPill} onPress={onOpenOnboarding}>
         <Text style={styles.onboardText}>
-          📍 GPS &amp; Okosóra engedélyek (Valódi pozíció / varázsló) →
+          📍 Helyadatok &amp; Okosóra beállítás →
         </Text>
       </TouchableOpacity>
 

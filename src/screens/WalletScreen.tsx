@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  Linking,
   ScrollView,
   StyleSheet,
   Switch,
@@ -12,7 +13,6 @@ import {
 import { OnlineCouponCard } from "../components/OnlineCouponCard";
 import { SavingsRankCard } from "../components/SavingsRankCard";
 import { LOYALTY_BRAND_PRESETS } from "../data/malls";
-import { testApiHealth } from "../services/apiClient";
 import { isDemoLoyaltyCard } from "../services/appRedirectService";
 import { GTA6_THEME } from "../theme/gta6Theme";
 import {
@@ -22,6 +22,9 @@ import {
   RadarSettings,
   SavingsStats,
 } from "../types/coupon";
+
+const PRIVACY_POLICY_URL =
+  "https://peklaszlo777-glitch.github.io/Kupongo/privacy.html";
 
 interface WalletScreenProps {
   stats: SavingsStats;
@@ -33,6 +36,7 @@ interface WalletScreenProps {
   prefillCardRequest?: { brandName: string; requestId: number } | null;
   onUpdateSettings: (next: RadarSettings) => void;
   onClearCooldowns: () => void;
+  onClearAllLocalData?: () => Promise<void> | void;
   onOpenLoyaltyCard: (card: LoyaltyCard) => void;
   onOpenScanner: () => void;
   onOpenOnboarding: () => void;
@@ -59,7 +63,7 @@ interface WalletScreenProps {
 
 const RADIUS_CHOICES = [50, 100, 150, 250, 300];
 const COOLDOWN_CHOICES = [
-  { hours: 0, label: "0ó Teszt" },
+  { hours: 0, label: "Mindig jelez" },
   { hours: 4, label: "4 óra" },
   { hours: 12, label: "12 óra" },
   { hours: 24, label: "24 óra" },
@@ -83,6 +87,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
   prefillCardRequest,
   onUpdateSettings,
   onClearCooldowns,
+  onClearAllLocalData,
   onOpenLoyaltyCard,
   onOpenScanner,
   onOpenOnboarding,
@@ -107,10 +112,10 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
     }
   }, [prefillCardRequest]);
 
-  // Backend API teszt állapot
-  const [apiInput, setApiInput] = useState(settings.apiBaseUrl);
-  const [apiTestStatus, setApiTestStatus] = useState<string>("");
-  const [isTestingApi, setIsTestingApi] = useState(false);
+  // Adatvédelem & helyi adatok kezelése
+  const [showOfflinePolicy, setShowOfflinePolicy] = useState(false);
+  const [confirmClearData, setConfirmClearData] = useState(false);
+  const [dataClearedNotice, setDataClearedNotice] = useState("");
 
   // Közösségi kupon beküldő
   const [storeName, setStoreName] = useState("");
@@ -138,16 +143,19 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
     setShowAddCard(false);
   };
 
-  const handleTestApi = async () => {
-    setIsTestingApi(true);
-    try {
-      const cleaned = apiInput.trim();
-      onUpdateSettings({ ...settings, apiBaseUrl: cleaned });
-      const res = await testApiHealth(cleaned);
-      setApiTestStatus(res.message);
-    } finally {
-      setIsTestingApi(false);
+  const handleClearDataPress = async () => {
+    if (!confirmClearData) {
+      setConfirmClearData(true);
+      setDataClearedNotice("");
+      return;
     }
+    setConfirmClearData(false);
+    if (onClearAllLocalData) {
+      await onClearAllLocalData();
+    }
+    setDataClearedNotice(
+      "Minden helyi klubkártya, mentett kupon és statisztika törölve. ✓"
+    );
   };
 
   const handleSubmit = () => {
@@ -181,7 +189,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
         </Text>
         <View style={styles.cardActionsRow}>
           <TouchableOpacity style={styles.scanActionBtn} onPress={onOpenScanner}>
-            <Text style={styles.scanActionText}>📷 Szkennelés</Text>
+            <Text style={styles.scanActionText}>💳 Kártyaszám</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.smallActionBtn}
@@ -299,12 +307,12 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
 
       {/* Helyalapú értesítési & Anti-spam beállítások */}
       <Text style={[styles.sectionTitle, { marginTop: 18 }]}>
-        Radar, Okosóra &amp; Backend
+        Radar &amp; Okosóra Beállítások
       </Text>
       <View style={styles.panel}>
         <TouchableOpacity style={styles.wizardBtn} onPress={onOpenOnboarding}>
           <Text style={styles.wizardBtnText}>
-            📍 GPS &amp; Okosóra engedély-varázsló megnyitása
+            📍 GPS &amp; Okosóra engedélyek kezelése
           </Text>
         </TouchableOpacity>
 
@@ -368,11 +376,11 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
           />
         </View>
 
-        <View style={styles.switchRow}>
+        <View style={[styles.switchRow, { borderBottomWidth: 0, paddingBottom: 2 }]}>
           <View style={styles.switchLabelWrap}>
             <Text style={styles.switchTitle}>Háttér &amp; Okosóra értesítések</Text>
             <Text style={styles.switchSub}>
-              Zárt képernyőnél Apple Watch-ra / Wear OS-re is küldi a gyorsgombokat.
+              Zárt képernyőnél Wear OS órára is küldi a kupon-értesítési gombokat.
             </Text>
           </View>
           <Switch
@@ -384,31 +392,6 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
             thumbColor={GTA6_THEME.colors.textIvory}
           />
         </View>
-
-        <Text style={styles.label}>Kupongo Backend API URL (opcionális)</Text>
-        <View style={styles.twoCol}>
-          <TextInput
-            value={apiInput}
-            onChangeText={setApiInput}
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="http://192.168.0.10:8000"
-            placeholderTextColor={GTA6_THEME.colors.textMuted}
-            style={[styles.input, { flex: 1, minWidth: 0 }]}
-          />
-          <TouchableOpacity
-            style={styles.apiTestBtn}
-            onPress={handleTestApi}
-            disabled={isTestingApi}
-          >
-            <Text style={styles.apiTestBtnText}>
-              {isTestingApi ? "..." : "Teszt"}
-            </Text>
-          </TouchableOpacity>
-        </View>
-        {Boolean(apiTestStatus) && (
-          <Text style={styles.noteText}>{apiTestStatus}</Text>
-        )}
       </View>
 
       {/* Mentett kuponok */}
@@ -496,6 +479,77 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
           <Text style={styles.submitBtnText}>+ Kupon beküldése</Text>
         </TouchableOpacity>
         {Boolean(submitNote) && <Text style={styles.noteText}>{submitNote}</Text>}
+      </View>
+
+      {/* Adatvédelem, Jogi Infó & Saját Adatok Kezelése (Google Play compliance) */}
+      <Text style={[styles.sectionTitle, { marginTop: 18 }]}>
+        Adatvédelem, Jogi Infó &amp; Saját Adatok
+      </Text>
+      <View style={styles.panel}>
+        <Text style={styles.switchSub}>
+          Nincs regisztráció, nincs reklámkövetés. A klubkártyáid és mentett kuponjaid kizárólag a készülékeden tárolódnak. A Kupongo független kedvezménykereső; a feltüntetett márkanevek a jogtulajdonosaik védjegyei.
+        </Text>
+
+        <TouchableOpacity
+          style={styles.wizardBtn}
+          onPress={() => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {})}
+        >
+          <Text style={styles.wizardBtnText}>
+            🔒 Online Adatvédelmi Tájékoztató (HTTPS) ↗
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            styles.wizardBtn,
+            { borderColor: GTA6_THEME.colors.borderTurquoise },
+          ]}
+          onPress={() => setShowOfflinePolicy((p) => !p)}
+        >
+          <Text style={[styles.wizardBtnText, { color: GTA6_THEME.colors.turquoise }]}>
+            {showOfflinePolicy
+              ? "▲ Offline adatkezelési összefoglaló elrejtése"
+              : "📄 Adatkezelési & védjegy nyilatkozat (appban)"}
+          </Text>
+        </TouchableOpacity>
+
+        {showOfflinePolicy && (
+          <Text style={styles.switchSub}>
+            • Helyadatok (GPS előtér / opcionális háttér): kizárólag közeli üzletek lekérdezésére (OpenStreetMap HTTPS) és bolti kuponértesítésre szolgál zárt képernyőnél is. Nem értékesítjük, hirdetésre nem használjuk.{"\n"}
+            • Eszközön tárolt adatok: klubkártya vonalkódok, mentett kuponok, radar sugár és beváltási darabszám helyben az AsyncStorage-ban.{"\n"}
+            • Külső bolti appok: egyes üzletek hivatalos appjának vagy Google Play adatlapjának megnyitásakor az adott cég saját szabályzata érvényes.
+          </Text>
+        )}
+
+        <TouchableOpacity
+          style={[
+            styles.wizardBtn,
+            {
+              borderColor: confirmClearData
+                ? "#FF5A8A"
+                : GTA6_THEME.colors.borderSubtle,
+              backgroundColor: confirmClearData
+                ? "rgba(255, 90, 138, 0.16)"
+                : GTA6_THEME.colors.bgElevated,
+            },
+          ]}
+          onPress={handleClearDataPress}
+        >
+          <Text
+            style={[
+              styles.wizardBtnText,
+              confirmClearData && { color: "#FF5A8A" },
+            ]}
+          >
+            {confirmClearData
+              ? "⚠️ Biztosan törlöd? Koppints újra a végleges törléshez"
+              : "🗑️ Összes helyi adat és kártya törlése"}
+          </Text>
+        </TouchableOpacity>
+
+        {Boolean(dataClearedNotice) && (
+          <Text style={styles.noteText}>{dataClearedNotice}</Text>
+        )}
       </View>
     </ScrollView>
   );

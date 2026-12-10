@@ -147,17 +147,28 @@ function withAndroidAppQueries(config) {
     ensureUsesFeature(manifestRoot, "android.hardware.telephony", "false");
     ensureUsesFeature(manifestRoot, "android.hardware.camera", "false");
 
-    // Dedikált Wear OS build profil esetén jelöljük önálló óraappként
+    const mainApp = AndroidConfig.Manifest.getMainApplicationOrThrow(
+      configMod.modResults
+    );
+    mainApp.$ = mainApp.$ || {};
+    mainApp.$["android:allowBackup"] = "false";
+    mainApp.$["android:usesCleartextTraffic"] = "false";
+
+    // Dedikált Wear OS build profil esetén jelöljük önálló óraappként és engedjük az óra orientációt
     if (process.env.KUPONGO_WEAR_OS === "1") {
       ensureUsesFeature(manifestRoot, "android.hardware.type.watch");
-      const mainApp = AndroidConfig.Manifest.getMainApplicationOrThrow(
-        configMod.modResults
-      );
       AndroidConfig.Manifest.addMetaDataItemToMainApplication(
         mainApp,
         "com.google.android.wearable.standalone",
         "true"
       );
+      if (Array.isArray(mainApp.activity)) {
+        for (const act of mainApp.activity) {
+          if (act?.$?.["android:name"] === ".MainActivity") {
+            act.$["android:screenOrientation"] = "unspecified";
+          }
+        }
+      }
     }
 
     return configMod;

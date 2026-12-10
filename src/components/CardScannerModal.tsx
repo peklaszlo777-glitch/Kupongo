@@ -74,7 +74,7 @@ export const CardScannerModal: React.FC<CardScannerModalProps> = ({
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
           <View style={styles.topBar}>
-            <Text style={styles.title}>📷 Vonalkód Szkenner</Text>
+            <Text style={styles.title}>💳 Törzsvásárlói Kártya Vonalkód</Text>
             <TouchableOpacity onPress={onClose}>
               <Text style={styles.closeBtn}>Bezár ✕</Text>
             </TouchableOpacity>
@@ -91,14 +91,14 @@ export const CardScannerModal: React.FC<CardScannerModalProps> = ({
               <Text style={styles.vfTitle}>
                 {detected
                   ? `FELISMEREVE: ${detected.brandName}`
-                  : "IRÁNYÍTSD A KÁRTYA VONALKÓDJÁRA"}
+                  : "ADD MEG A KÁRTYA VONALKÓDSZÁMÁT"}
               </Text>
               <Text style={styles.vfSub}>
-                EAS buildnél az élő kamerakép automatikusan olvassa az EAN-13 / Code-128 kódokat.
+                Írd be a kártya alatti számsort — az EAN-13 / Code-128 pénztári vonalkód azonnal elkészül!
               </Text>
             </View>
 
-            <Text style={styles.label}>1-koppintásos szimulált beolvasás</Text>
+            <Text style={styles.label}>Gyors márka-kitöltés</Text>
             <View style={styles.chipRow}>
               {DEMO_SCAN_CHIPS.map((c) => (
                 <TouchableOpacity

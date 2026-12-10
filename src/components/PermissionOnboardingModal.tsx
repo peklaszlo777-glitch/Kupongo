@@ -3,6 +3,7 @@ import * as Notifications from "expo-notifications";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useState } from "react";
 import {
+  Linking,
   Modal,
   Platform,
   ScrollView,
@@ -18,6 +19,9 @@ import {
   WebPositionResult,
 } from "../services/geofenceService";
 import { GTA6_THEME } from "../theme/gta6Theme";
+
+const PRIVACY_POLICY_URL =
+  "https://peklaszlo777-glitch.github.io/Kupongo/privacy.html";
 
 interface PermissionOnboardingModalProps {
   visible: boolean;
@@ -40,6 +44,10 @@ export const PermissionOnboardingModal: React.FC<
   const [busy, setBusy] = useState(false);
 
   const isWeb = Platform.OS === "web";
+
+  const handleOpenPrivacy = () => {
+    Linking.openURL(PRIVACY_POLICY_URL).catch(() => {});
+  };
 
   const handleWebStartLiveGps = async () => {
     setBusy(true);
@@ -79,11 +87,11 @@ export const PermissionOnboardingModal: React.FC<
       setFgOk(granted);
       setStatusMsg(
         granted
-          ? "1/3 Előtér GPS engedélyezve ✓ — most jöhet a háttér-radar!"
-          : "A helymeghatározás engedélye szükséges a közeli boltokhoz."
+          ? "1/3 Előtér helymeghatározás engedélyezve ✓"
+          : "A helymeghatározás szükséges a közeli üzletek listázásához."
       );
     } catch {
-      setStatusMsg("Demo módban a szimulátorral is tesztelhetsz.");
+      setStatusMsg("Kézi helyszínválasztóval is használhatod az alkalmazást.");
     } finally {
       setBusy(false);
     }
@@ -106,11 +114,11 @@ export const PermissionOnboardingModal: React.FC<
       setBgOk(granted);
       setStatusMsg(
         granted
-          ? "2/3 Háttér-radar (18 dinamikus zóna) bekapcsolva ✓"
-          : "A zsebben lévő jelzéshez válaszd a „Mindig” opciót a rendszerablakban."
+          ? "2/3 Háttér-radar (18 közeli boltzóna) aktív ✓"
+          : "A zsebben lévő jelzéshez válaszd az „Engedélyezés mindig” opciót a rendszerablakban."
       );
     } catch {
-      setStatusMsg("Expo Go-ban a háttér-geofencinghez EAS build szükséges.");
+      setStatusMsg("A háttér-helymeghatározás a telefon beállításaiban is módosítható.");
     } finally {
       setBusy(false);
     }
@@ -126,7 +134,7 @@ export const PermissionOnboardingModal: React.FC<
       setStatusMsg(
         granted
           ? "3/3 Telefon + Okosóra riasztások aktiválva ✓"
-          : "Értesítések nélkül csak az appban látod a kuponokat."
+          : "Értesítések nélkül csak az app megnyitásával látod a kuponokat."
       );
       onComplete({
         foreground: fgOk,
@@ -151,7 +159,7 @@ export const PermissionOnboardingModal: React.FC<
             style={styles.header}
           >
             <Text style={styles.chip}>
-              {isWeb ? "VALÓDI BÖNGÉSZŐS GPS" : "APP STORE & PLAY KÉSZ VARÁZSLÓ"}
+              {isWeb ? "VALÓDI BÖNGÉSZŐS GPS" : "HELYALAPÚ KUPONRADAR"}
             </Text>
             <Text style={styles.title}>
               {isWeb ? "Valódi GPS & Közeli Boltok" : "Pláza-radar & Okosóra Aktiválás"}
@@ -159,11 +167,31 @@ export const PermissionOnboardingModal: React.FC<
             <Text style={styles.subtitle}>
               {isWeb
                 ? "Kapcsold be a telefonod valós GPS-ét, és a Kupongo megkeresi a közeledben lévő igazi boltokat!"
-                : "Az Apple és a Google szabályai szerint 3 gyors lépésben kapcsoljuk be a helyalapú kuponértesítéseket."}
+                : "Állítsd be a közeli kuponkeresést és a csuklón megjelenő bolti figyelmeztetéseket."}
             </Text>
           </LinearGradient>
 
           <ScrollView contentContainerStyle={styles.body}>
+            {!isWeb && (
+              <View style={styles.disclosureBox}>
+                <Text style={styles.disclosureTitle}>
+                  Kiemelt adatkezelési tájékoztató (Helyadatok)
+                </Text>
+                <Text style={styles.disclosureText}>
+                  A Kupongo hozzáfér a helyadataidhoz, és az alábbi funkciókhoz{" "}
+                  <Text style={styles.disclosureBold}>
+                    a háttérben akkor is használja a tartózkodási helyedet, amikor az alkalmazás be van zárva vagy nincs használatban
+                  </Text>
+                  :{"\n"}• közeli magyarországi üzletek és plázák azonosítása,{"\n"}• automatikus kupon- és törzsvásárlói figyelmeztetés küldése boltzónába lépéskor (telefonon és Wear OS okosórán).{"\n"}A helyadatokat nem adjuk el, és hirdetési célra nem használjuk.
+                </Text>
+                <TouchableOpacity onPress={handleOpenPrivacy} style={styles.privacyLinkBtn}>
+                  <Text style={styles.privacyLinkText}>
+                    🔒 Adatvédelmi tájékoztató megnyitása ↗
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
             {isWeb ? (
               <View style={[styles.stepCard, fgOk && styles.stepCardDone]}>
                 <View style={styles.stepTop}>
@@ -200,7 +228,7 @@ export const PermissionOnboardingModal: React.FC<
                   </View>
                   <Text style={styles.stepTitle}>Közeli magyar üzletek felderítése</Text>
                   <Text style={styles.stepDesc}>
-                    Csak ahhoz kell, hogy a radarod megmutassa a hozzád legközelebbi plázát és valós boltokat.
+                    A helyadataidat ahhoz használjuk, hogy megtaláljuk a hozzád legközelebbi üzleteket és plázákat.
                   </Text>
                   <TouchableOpacity
                     disabled={busy}
@@ -216,14 +244,14 @@ export const PermissionOnboardingModal: React.FC<
                 {/* 2. Lépés */}
                 <View style={[styles.stepCard, bgOk && styles.stepCardDone]}>
                   <View style={styles.stepTop}>
-                    <Text style={styles.stepNum}>2. LÉPÉS</Text>
+                    <Text style={styles.stepNum}>2. LÉPÉS (OPCIONÁLIS)</Text>
                     <Text style={styles.stepStatus}>
-                      {bgOk ? "ENGEDÉLYEZVE ✓" : "Mindig (Pláza-radar)"}
+                      {bgOk ? "ENGEDÉLYEZVE ✓" : "Háttér-helyadatok"}
                     </Text>
                   </View>
-                  <Text style={styles.stepTitle}>Automatikus jelzés zsebre tett telefonnal</Text>
+                  <Text style={styles.stepTitle}>Automatikus jelzés zárt alkalmazásnál is</Text>
                   <Text style={styles.stepDesc}>
-                    A Kupongo mindig csak a 18 legközelebbi boltzónát figyeli energiatakarékosan, hogy ne merítse az akkut.
+                    Ha engedélyezed a háttérben történő helyhozzáférést („Mindig”), az app zárt állapotban is figyelheti a 18 legközelebbi üzletzónát.
                   </Text>
                   <TouchableOpacity
                     disabled={busy}
@@ -231,7 +259,7 @@ export const PermissionOnboardingModal: React.FC<
                     onPress={handleStep2Background}
                   >
                     <Text style={styles.stepBtnText}>
-                      {bgOk ? "2/3 Háttér aktív ✓" : "Háttér-radar bekapcsolása"}
+                      {bgOk ? "2/3 Háttér aktív ✓" : "Háttér-radar engedélyezése"}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -244,9 +272,9 @@ export const PermissionOnboardingModal: React.FC<
                       {notifOk ? "AKTÍV ✓" : "Telefon & Óra"}
                     </Text>
                   </View>
-                  <Text style={styles.stepTitle}>Push értesítések &amp; Apple Watch / Wear OS</Text>
+                  <Text style={styles.stepTitle}>Értesítések telefonon és Wear OS okosórán</Text>
                   <Text style={styles.stepDesc}>
-                    Belépéskor azonnal megkapod a csuklódra, hogy VAN kuponod vagy NINCS aktív kedvezmény.
+                    Üzletbe érkezéskor megjeleníti a kuponkedvezményt és a gyors beváltási gombokat a csuklódon is.
                   </Text>
                   <TouchableOpacity
                     disabled={busy}
@@ -267,7 +295,7 @@ export const PermissionOnboardingModal: React.FC<
 
             <TouchableOpacity style={styles.skipBtn} onPress={onSkipDemo}>
               <Text style={styles.skipText}>
-                Később, maradok demo szimulátor módban
+                Kihagyás — böngészés GPS nélkül
               </Text>
             </TouchableOpacity>
           </ScrollView>
@@ -316,6 +344,39 @@ const styles = StyleSheet.create({
   body: {
     padding: 14,
     gap: 10,
+  },
+  disclosureBox: {
+    backgroundColor: "rgba(31, 214, 198, 0.08)",
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
+    borderRadius: 14,
+    padding: 12,
+    gap: 6,
+  },
+  disclosureTitle: {
+    color: GTA6_THEME.colors.turquoise,
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  disclosureText: {
+    color: GTA6_THEME.colors.textIvory,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  disclosureBold: {
+    fontWeight: "900",
+    color: GTA6_THEME.colors.gold,
+  },
+  privacyLinkBtn: {
+    marginTop: 2,
+    alignSelf: "flex-start",
+    paddingVertical: 4,
+  },
+  privacyLinkText: {
+    color: GTA6_THEME.colors.turquoise,
+    fontSize: 12,
+    fontWeight: "800",
+    textDecorationLine: "underline",
   },
   stepCard: {
     backgroundColor: GTA6_THEME.colors.bgTwilight,

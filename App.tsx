@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
@@ -119,7 +120,7 @@ export default function App() {
   const [userCoords, setUserCoords] = useState(DEFAULT_USER_COORDS);
   const [gpsMode, setGpsMode] = useState<"demo" | "live">("demo");
   const [gpsStatusLabel, setGpsStatusLabel] = useState(
-    "Westend környéke (demo koordináta)"
+    "Budapest Westend környéke (alapértelmezett helyszín)"
   );
 
   const [stores, setStores] = useState<RetailStore[]>(() =>
@@ -794,6 +795,43 @@ export default function App() {
     await saveLoyaltyCards(next);
   };
 
+  const handleClearAllLocalData = async () => {
+    try {
+      await AsyncStorage.multiRemove([
+        "kupongo.loyalty.cards.v1",
+        "kupongo.savings.stats.v1",
+        "kupongo.radar.settings.v1",
+        "kupongo.alert.cooldowns.v1",
+        "kupongo.onboarding.done.v1",
+        "kupongo.saved.online.ids.v1",
+        "kupongo.custom.online.coupons.v1",
+      ]);
+    } catch {
+      // ignore storage clear error
+    }
+    const emptyStats: SavingsStats = {
+      ...DEFAULT_SAVINGS_STATS,
+      totalSavedHuf: 0,
+      xp: 0,
+      redemptionsCount: 0,
+      votesCount: 0,
+      submissionsCount: 0,
+      recentRedemptions: [],
+    };
+    setLoyaltyCards([]);
+    setSavedIds([]);
+    setSavingsStats(emptyStats);
+    setSettings(DEFAULT_RADAR_SETTINGS);
+    setAlertCooldowns({});
+    setCooldownMutedMessage(null);
+    setOnlineCoupons(VERIFIED_ONLINE_COUPONS);
+    await saveLoyaltyCards([]);
+    await saveSavingsStats(emptyStats);
+    await saveSavedCouponIds([]);
+    await saveCustomCoupons([]);
+    await saveRadarSettings(DEFAULT_RADAR_SETTINGS);
+  };
+
   const selectedStoreObj = useMemo(() => {
     if (!selectedStoreId) return null;
     return proximities.find((p) => p.store.id === selectedStoreId) ?? null;
@@ -998,6 +1036,7 @@ export default function App() {
                 prefillCardRequest={prefillCardRequest}
                 onUpdateSettings={handleUpdateSettings}
                 onClearCooldowns={handleClearCooldowns}
+                onClearAllLocalData={handleClearAllLocalData}
                 onOpenLoyaltyCard={(card) => setSelectedLoyaltyCard(card)}
                 onOpenScanner={() => setShowScanner(true)}
                 onOpenOnboarding={() => setShowOnboarding(true)}

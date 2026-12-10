@@ -29,11 +29,27 @@
         "buildType": "apk"
       }
     },
+    "wearos-play": {
+      "autoIncrement": true,
+      "env": {
+        "KUPONGO_WEAR_OS": "1"
+      },
+      "android": {
+        "buildType": "app-bundle"
+      }
+    },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "android": {
+        "track": "internal"
+      }
+    }
   }
 }

@@ -25,6 +25,14 @@
     },
     "android": {
       "package": "hu.kupongo.app",
+      "versionCode": 1,
+      "allowBackup": false,
+      "predictiveBackGestureEnabled": true,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0A0B12"
@@ -49,9 +57,15 @@
     },
     "plugins": [
       [
+        "expo-status-bar",
+        {
+          "style": "light"
+        }
+      ],
+      [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "A Kupongo a háttérben is figyelmeztet, ha kuponos üzlet közelébe érsz.",
+          "locationAlwaysAndWhenInUsePermission": "A Kupongo a háttérben akkor is figyelmeztet, amikor az alkalmazás be van zárva vagy nincs használatban, ha kuponos üzlet közelébe érsz.",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": true
         }
@@ -64,15 +78,6 @@
       ],
       "./plugins/withAndroidAppQueries.js"
     ],
-    "androidStatusBar": {
-      "backgroundColor": "#0A0B12",
-      "barStyle": "light-content",
-      "translucent": false
-    },
-    "androidNavigationBar": {
-      "backgroundColor": "#0A0B12",
-      "barStyle": "light-content"
-    },
     "extra": {
       "eas": {
         "projectId": "3c7ffdaf-a8ff-408a-9a50-9a15e6e10099"
