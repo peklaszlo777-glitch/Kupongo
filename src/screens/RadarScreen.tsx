@@ -191,7 +191,6 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
         const topCoupon = store.coupons[0];
         const topDiscount = topCoupon?.discountBadge;
         const isAppRedirect = topCoupon?.redemptionType === "app_redirect";
-        const isLiveOsm = store.id.startsWith("osm-");
         return (
           <TouchableOpacity
             key={store.id}
@@ -252,12 +251,6 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
                   </Text>
                 </View>
 
-                {isLiveOsm && (
-                  <View style={styles.liveOsmPill}>
-                    <Text style={styles.liveOsmPillText}>ÉLŐ BOLT</Text>
-                  </View>
-                )}
-
                 {Boolean(topDiscount) && (
                   <View style={styles.topDiscountPill}>
                     <Text style={styles.topDiscountText}>{topDiscount}</Text>
@@ -279,7 +272,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Vice HUD GPS / Állapot kártya */}
+      {/* GPS / Állapot kártya */}
       <LinearGradient
         colors={GTA6_THEME.gradients.radarGlass}
         start={{ x: 0, y: 0 }}
@@ -290,7 +283,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
           <View style={styles.statusTagRow}>
             <View style={styles.liveDot} />
             <Text style={styles.statusTag}>
-              {gpsMode === "live" ? "v2.4 · ÉLŐ GPS AKTÍV" : "v2.4 · DEMO MÓD"} • COOLDOWN:{" "}
+              {gpsMode === "live" ? "v2.6 · GPS AKTÍV" : "v2.6 · DEMO MÓD"} • COOLDOWN:{" "}
               {cooldownHours === 0 ? "Ki" : `${cooldownHours}ó`}
             </Text>
           </View>
@@ -751,19 +744,6 @@ const styles = StyleSheet.create({
   couponBadgeText: {
     fontSize: 11,
     fontWeight: "800",
-  },
-  liveOsmPill: {
-    backgroundColor: GTA6_THEME.colors.successBg,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-  },
-  liveOsmPillText: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 10,
-    fontWeight: "900",
   },
   topDiscountPill: {
     backgroundColor: GTA6_THEME.colors.hotPink,

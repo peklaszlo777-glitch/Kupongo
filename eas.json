@@ -20,6 +20,15 @@
         "buildType": "apk"
       }
     },
+    "wearos": {
+      "distribution": "internal",
+      "env": {
+        "KUPONGO_WEAR_OS": "1"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
     "production": {
       "autoIncrement": true
     }

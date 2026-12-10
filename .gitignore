@@ -13,5 +13,5 @@ backend/tests/__pycache__/
 backend/*.db
 *.sqlite
 *.sqlite3
-ios/
-android/
+/ios/
+/android/

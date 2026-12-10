@@ -31,6 +31,7 @@ interface WatchPreviewModalProps {
   onClose: () => void;
   onRedeemFromWatch: (store: RetailStore, coupon: StoreCoupon) => void;
   onSnoozeFromWatch: (store: RetailStore) => void;
+  onOpenWatchInterface?: () => void;
 }
 
 export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
@@ -41,6 +42,7 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
   onClose,
   onRedeemFromWatch,
   onSnoozeFromWatch,
+  onOpenWatchInterface,
 }) => {
   const [showLoyaltyBarcode, setShowLoyaltyBarcode] = useState(false);
   const [showWalletPassJson, setShowWalletPassJson] = useState(false);
@@ -170,7 +172,7 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
                       {redirectTarget && (
                         <TouchableOpacity
                           style={styles.watchOpenAppBtn}
-                          onPress={() => openExternalTarget(redirectTarget.url)}
+                          onPress={() => openExternalTarget(redirectTarget)}
                         >
                           <Text style={styles.watchOpenAppText}>
                             {redirectTarget.targetKind === "web"
@@ -188,11 +190,11 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
                       onPress={() => {
                         onRedeemFromWatch(store, topCoupon);
                         setWatchNotice(
-                          `Csuklóról beváltva (+${estSaving.toLocaleString("hu-HU")} Ft, +40 XP)! ✓`
+                          `Csuklóról beváltva (+${estSaving.toLocaleString("hu-HU")} Ft)! ✓`
                         );
                       }}
                     >
-                      <Text style={styles.watchBtnDarkText}>Beváltottam +40 XP</Text>
+                      <Text style={styles.watchBtnDarkText}>Beváltottam ✓</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
@@ -229,6 +231,24 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
                 🔔 Teszt értesítés küldése órára (Action Buttons)
               </Text>
             </TouchableOpacity>
+
+            {onOpenWatchInterface ? (
+              <TouchableOpacity
+                style={[
+                  styles.testPushBtn,
+                  {
+                    marginTop: 8,
+                    backgroundColor: "rgba(31, 214, 198, 0.16)",
+                    borderColor: "rgba(31, 214, 198, 0.45)",
+                  },
+                ]}
+                onPress={onOpenWatchInterface}
+              >
+                <Text style={[styles.testPushText, { color: "#1FD6C6" }]}>
+                  ⌚ Teljes Android okosóra (Wear OS) mód megnyitása
+                </Text>
+              </TouchableOpacity>
+            ) : null}
 
             {Boolean(watchNotice) && (
               <Text style={styles.noticeText}>{watchNotice}</Text>

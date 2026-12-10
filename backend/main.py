@@ -665,7 +665,8 @@ def get_wallet_pass_for_store(store_id: str):
             if top
             else f"KUPONGO: {store['name']} · Nincs aktív kupon"
         )
-        barcode_val = top["barcode_digits"] if top else store["id"].upper()
+        raw_barcode = (top["barcode_digits"] or "").strip() if top else ""
+        barcode_val = raw_barcode or (top["code"] if top else store["id"].upper())
 
         apple_pkpass = {
             "formatVersion": 1,

@@ -2,7 +2,6 @@ import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { computeViceRank } from "../services/walletService";
 import { GTA6_THEME } from "../theme/gta6Theme";
 import { SavingsStats } from "../types/coupon";
 
@@ -11,8 +10,6 @@ interface SavingsRankCardProps {
 }
 
 export const SavingsRankCard: React.FC<SavingsRankCardProps> = ({ stats }) => {
-  const rank = computeViceRank(stats.xp);
-
   return (
     <LinearGradient
       colors={["#1B182E", "#141626", "#101B28"] as const}
@@ -22,52 +19,31 @@ export const SavingsRankCard: React.FC<SavingsRankCardProps> = ({ stats }) => {
     >
       <View style={styles.topRow}>
         <View style={styles.amountCol}>
-          <Text style={styles.label}>MEGTAKARÍTOTT ÖSSZEG</Text>
+          <Text style={styles.label}>EDDIGI MEGTAKARÍTÁS</Text>
           <Text style={styles.savedAmount} numberOfLines={1} adjustsFontSizeToFit>
             {stats.totalSavedHuf.toLocaleString("hu-HU")} Ft
           </Text>
         </View>
-        <View style={styles.rankBadge}>
-          <Text style={styles.rankLevel}>SZINT {rank.level}</Text>
-          <Text style={styles.rankTitle}>{rank.title}</Text>
-        </View>
-      </View>
-
-      <View style={styles.progressSection}>
-        <View style={styles.progressLabels}>
-          <Text style={styles.xpText}>{stats.xp} Kupon XP</Text>
-          <Text style={styles.xpNext} numberOfLines={1}>
-            {rank.level >= 5
-              ? "Maximális Rang!"
-              : `Következő szint: ${rank.nextLevelXp} XP (${rank.progressPct}%)`}
+        <View style={styles.summaryBadge}>
+          <Text style={styles.summaryBadgeLabel}>ÖSSZESÍTÉS</Text>
+          <Text style={styles.summaryBadgeValue}>
+            {stats.redemptionsCount} beváltás
           </Text>
-        </View>
-        <View style={styles.progressTrack}>
-          <LinearGradient
-            colors={[
-              GTA6_THEME.colors.hotPink,
-              GTA6_THEME.colors.coral,
-              GTA6_THEME.colors.turquoise,
-            ] as const}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={[styles.progressFill, { width: `${rank.progressPct}%` }]}
-          />
         </View>
       </View>
 
       <View style={styles.metricsRow}>
         <View style={styles.metricBox}>
           <Text style={styles.metricValue}>{stats.redemptionsCount}</Text>
-          <Text style={styles.metricLabel}>Beváltás (+40 XP)</Text>
+          <Text style={styles.metricLabel}>Beváltott kupon</Text>
         </View>
         <View style={styles.metricBox}>
           <Text style={styles.metricValue}>{stats.votesCount}</Text>
-          <Text style={styles.metricLabel}>Szavazat (+15 XP)</Text>
+          <Text style={styles.metricLabel}>Visszajelzés</Text>
         </View>
         <View style={styles.metricBox}>
           <Text style={styles.metricValue}>{stats.submissionsCount}</Text>
-          <Text style={styles.metricLabel}>Beküldött (+50 XP)</Text>
+          <Text style={styles.metricLabel}>Beküldött kód</Text>
         </View>
       </View>
     </LinearGradient>
@@ -105,60 +81,26 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     marginTop: 2,
   },
-  rankBadge: {
+  summaryBadge: {
     flexShrink: 0,
-    backgroundColor: GTA6_THEME.colors.warningBg,
+    backgroundColor: GTA6_THEME.colors.successBg,
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.gold,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 6,
     alignItems: "flex-end",
   },
-  rankLevel: {
-    color: GTA6_THEME.colors.gold,
+  summaryBadgeLabel: {
+    color: GTA6_THEME.colors.turquoise,
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 0.8,
   },
-  rankTitle: {
+  summaryBadgeValue: {
     color: GTA6_THEME.colors.textIvory,
     fontSize: 13,
     fontWeight: "900",
-  },
-  progressSection: {
-    marginTop: 12,
-  },
-  progressLabels: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 8,
-    marginBottom: 5,
-  },
-  xpText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 12,
-    fontWeight: "800",
-    flexShrink: 0,
-  },
-  xpNext: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 11,
-    flexShrink: 1,
-    textAlign: "right",
-  },
-  progressTrack: {
-    height: 8,
-    backgroundColor: GTA6_THEME.colors.bgInset,
-    borderRadius: 999,
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
-  },
-  progressFill: {
-    height: "100%",
-    backgroundColor: GTA6_THEME.colors.hotPink,
-    borderRadius: 999,
   },
   metricsRow: {
     flexDirection: "row",

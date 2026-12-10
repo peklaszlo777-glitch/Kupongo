@@ -166,7 +166,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
     setStoreName("");
     setTitle("");
     setCode("");
-    setSubmitNote("Beküldve (+50 XP) és hozzáadva az Ellenőrzött Online listához! ✓");
+    setSubmitNote("Beküldve és hozzáadva az Ellenőrzött Online listához! ✓");
   };
 
   return (
@@ -438,7 +438,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
 
       {/* Közösségi kupon beküldése */}
       <Text style={[styles.sectionTitle, { marginTop: 18 }]}>
-        Új Kupon Beküldése (+50 XP)
+        Új Kupon Beküldése
       </Text>
       <View style={styles.panel}>
         <TextInput
@@ -493,7 +493,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
         </ScrollView>
 
         <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit}>
-          <Text style={styles.submitBtnText}>+ Kupon beküldése (+50 XP)</Text>
+          <Text style={styles.submitBtnText}>+ Kupon beküldése</Text>
         </TouchableOpacity>
         {Boolean(submitNote) && <Text style={styles.noteText}>{submitNote}</Text>}
       </View>

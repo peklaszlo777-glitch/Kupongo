@@ -1,0 +1,7 @@
+{
+  "name": "kupongo-app-launcher",
+  "platforms": ["android"],
+  "android": {
+    "modules": ["hu.kupongo.applauncher.KupongoAppLauncherModule"]
+  }
+}

@@ -189,7 +189,7 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
                           <TouchableOpacity
                             style={styles.appRedirectBtn}
                             activeOpacity={0.86}
-                            onPress={() => openExternalTarget(redirectTarget.url)}
+                            onPress={() => openExternalTarget(redirectTarget)}
                           >
                             <Text style={styles.appRedirectBtnText}>
                               {redirectTarget.label}
@@ -225,7 +225,7 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
                           <TouchableOpacity
                             style={styles.webLinkBtn}
                             activeOpacity={0.85}
-                            onPress={() => openExternalTarget(redirectTarget.url)}
+                            onPress={() => openExternalTarget(redirectTarget)}
                           >
                             <Text style={styles.webLinkBtnText}>
                               {redirectTarget.label}
@@ -240,7 +240,7 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
                       onPress={() => onRedeemStoreCoupon(store, c)}
                     >
                       <Text style={styles.redeemBtnText}>
-                        Beváltottam (+{saving.toLocaleString("hu-HU")} Ft &amp; +40 XP)
+                        Beváltottam (+{saving.toLocaleString("hu-HU")} Ft)
                       </Text>
                     </TouchableOpacity>
 
@@ -259,7 +259,7 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
                   Ehhez az üzlethez most nincs aktív kupon
                 </Text>
                 <Text style={styles.emptySub}>
-                  A Kupongo radar figyelmeztetett, hogy ne keress feleslegesen a pénztárnál. Ha találtál egy friss kódot ehhez a bolthoz, küldd be a közösségnek (+50 XP)!
+                  A Kupongo radar figyelmeztetett, hogy ne keress feleslegesen a pénztárnál. Ha találtál egy friss kódot ehhez a bolthoz, küldd be a közösségnek!
                 </Text>
                 <TouchableOpacity
                   style={styles.submitBtn}
@@ -268,7 +268,7 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
                     onJumpToSubmit();
                   }}
                 >
-                  <Text style={styles.submitBtnText}>+ Kupon beküldése (+50 XP)</Text>
+                  <Text style={styles.submitBtnText}>+ Kupon beküldése</Text>
                 </TouchableOpacity>
               </View>
             )}

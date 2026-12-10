@@ -55,7 +55,7 @@ class KupongoApiTestCase(unittest.TestCase):
         self.assertIsNotNone(mall_summary)
         self.assertEqual(mall_summary["mall_id"], "westend")
         self.assertEqual(mall_summary["total_stores"], 5)
-        self.assertEqual(mall_summary["stores_with_coupons"], 3)
+        self.assertEqual(mall_summary["stores_with_coupons"], 4)
         self.assertEqual(mall_summary["total_active_coupons"], 5)
         self.assertIn("Westend", mall_summary["headline"])
 
@@ -220,8 +220,8 @@ class KupongoApiTestCase(unittest.TestCase):
         self.assertEqual(pk["formatVersion"], 1)
         self.assertAlmostEqual(pk["relevantLocations"][0]["latitude"], 47.5138, places=4)
         self.assertGreater(len(pk["barcodes"]), 0)
-        self.assertEqual(pk["barcodes"][0]["message"], "5990001204882")
-        self.assertEqual(pass_body["google_wallet"]["barcode"]["value"], "5990001204882")
+        self.assertEqual(pk["barcodes"][0]["message"], "Rossmann+ App")
+        self.assertEqual(pass_body["google_wallet"]["barcode"]["value"], "Rossmann+ App")
 
         # Unknown store returns 404
         res_404 = self.client.get("/api/v1/wallet-pass/nonexistent")

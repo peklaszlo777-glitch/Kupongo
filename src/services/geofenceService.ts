@@ -20,6 +20,7 @@ export const MAX_DYNAMIC_GEOFENCES = 18;
 
 export const WATCH_CATEGORY_HAS_COUPON = "KUPONGO_WATCH_HAS_COUPON";
 export const WATCH_CATEGORY_NO_COUPON = "KUPONGO_WATCH_NO_COUPON";
+export const KUPONGO_WATCH_CHANNEL_ID = "kupongo-radar-alerts";
 
 export const WATCH_ACTION_OPEN_COUPON = "OPEN_COUPON";
 export const WATCH_ACTION_REDEEM_QUICK = "REDEEM_QUICK";
@@ -63,15 +64,26 @@ if (Platform.OS !== "web") {
 export async function setupWatchNotificationCategories(): Promise<void> {
   if (Platform.OS === "web") return;
   try {
+    if (Platform.OS === "android") {
+      await Notifications.setNotificationChannelAsync(KUPONGO_WATCH_CHANNEL_ID, {
+        name: "Kupongo közeli kuponok (Telefon & Óra)",
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 180, 100, 180],
+        lightColor: "#C94A78",
+        enableVibrate: true,
+        enableLights: true,
+      });
+    }
+
     await Notifications.setNotificationCategoryAsync(WATCH_CATEGORY_HAS_COUPON, [
       {
         identifier: WATCH_ACTION_OPEN_COUPON,
-        buttonTitle: "Kód mutatása",
+        buttonTitle: "Kupon mutatása",
         options: { opensAppToForeground: true },
       },
       {
         identifier: WATCH_ACTION_REDEEM_QUICK,
-        buttonTitle: "Beváltottam +40 XP",
+        buttonTitle: "Beváltottam",
         options: { opensAppToForeground: false },
       },
       {
@@ -307,7 +319,10 @@ export async function sendWatchTestNotification(
           savedHuf,
         },
       },
-      trigger: null,
+      trigger:
+        Platform.OS === "android"
+          ? { channelId: KUPONGO_WATCH_CHANNEL_ID }
+          : null,
     });
     return true;
   } catch {

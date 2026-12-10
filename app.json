@@ -61,7 +61,8 @@
         {
           "color": "#C94A78"
         }
-      ]
+      ],
+      "./plugins/withAndroidAppQueries.js"
     ],
     "androidStatusBar": {
       "backgroundColor": "#0A0B12",

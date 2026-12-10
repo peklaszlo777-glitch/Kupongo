@@ -27,6 +27,7 @@ import { DEFAULT_USER_COORDS, HUNGARIAN_STORES } from "./src/data/stores";
 import { OnlineScreen } from "./src/screens/OnlineScreen";
 import { RadarScreen } from "./src/screens/RadarScreen";
 import { WalletScreen } from "./src/screens/WalletScreen";
+import { WatchModeScreen } from "./src/screens/WatchModeScreen";
 import {
   fetchNearbyFromApi,
   fetchOnlineCouponsFromApi,
@@ -34,7 +35,10 @@ import {
   postRedemptionToApi,
   postVoteToApi,
 } from "./src/services/apiClient";
-import { inferLoyaltyPresetForStore } from "./src/services/appRedirectService";
+import {
+  getAndroidWatchInfo,
+  inferLoyaltyPresetForStore,
+} from "./src/services/appRedirectService";
 import {
   createUserSubmittedCoupon,
   loadCustomCoupons,
@@ -77,7 +81,6 @@ import {
 } from "./src/services/nearbyOsmService";
 import {
   awardXpLocally,
-  computeViceRank,
   createLoyaltyCard,
   DEFAULT_SAVINGS_STATS,
   estimateSavingFromBadge,
@@ -105,8 +108,13 @@ import {
 type TabKey = "radar" | "online" | "wallet";
 
 export default function App() {
-  const { width: winWidth } = useWindowDimensions();
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
   const isDesktopWeb = Platform.OS === "web" && winWidth > 520;
+  const androidWatchInfo = useMemo(() => getAndroidWatchInfo(), []);
+  const isSmallWatchScreen = Math.min(winWidth, winHeight) <= 320;
+  const isHardwareWatch = androidWatchInfo.isWatch || isSmallWatchScreen;
+  const [manualWatchMode, setManualWatchMode] = useState(false);
+  const showWatchInterface = isHardwareWatch || manualWatchMode;
   const [activeTab, setActiveTab] = useState<TabKey>("radar");
   const [userCoords, setUserCoords] = useState(DEFAULT_USER_COORDS);
   const [gpsMode, setGpsMode] = useState<"demo" | "live">("demo");
@@ -185,7 +193,7 @@ export default function App() {
       setSavingsStats(loadedStats);
       setAlertCooldowns(loadedCooldowns);
 
-      if (!onboardingDone) {
+      if (!onboardingDone && !androidWatchInfo.isWatch && !isSmallWatchScreen) {
         setShowOnboarding(true);
       } else if (Platform.OS === "web") {
         if (typeof navigator !== "undefined" && "geolocation" in navigator) {
@@ -819,11 +827,6 @@ export default function App() {
     [onlineCoupons, savedIds]
   );
 
-  const viceRank = useMemo(
-    () => computeViceRank(savingsStats.xp),
-    [savingsStats.xp]
-  );
-
   return (
     <SafeAreaProvider>
       <View
@@ -833,16 +836,43 @@ export default function App() {
         ]}
       >
         <SafeAreaView
-          style={[styles.safeArea, isDesktopWeb && styles.webAppShell]}
-          edges={["top", "bottom"]}
+          style={[
+            styles.safeArea,
+            isDesktopWeb && !showWatchInterface && styles.webAppShell,
+          ]}
+          edges={showWatchInterface ? [] : ["top", "bottom"]}
         >
-          <StatusBar
-            style="light"
-            backgroundColor={GTA6_THEME.colors.bgMidnight}
-            translucent={false}
-          />
+          <StatusBar style="light" />
 
-          {/* Finomított Sunset Header */}
+          {showWatchInterface ? (
+            <WatchModeScreen
+              isRoundWatch={androidWatchInfo.isRound}
+              isHardwareWatch={isHardwareWatch}
+              isLocatingGps={isLocatingGps}
+              proximities={proximities}
+              loyaltyCards={loyaltyCards}
+              stats={savingsStats}
+              onRefreshGps={handleUseLiveGps}
+              onRedeemCoupon={(store, coupon) =>
+                handleRedeem({
+                  couponId: coupon.id,
+                  storeName: store.name,
+                  couponCode: coupon.code,
+                  savedHuf:
+                    coupon.estimatedSavingHuf ??
+                    estimateSavingFromBadge(coupon.discountBadge, coupon.minSpendHuf),
+                })
+              }
+              onSnoozeStore={handleSnoozeStore12h}
+              onExitWatchMode={
+                manualWatchMode && !isHardwareWatch
+                  ? () => setManualWatchMode(false)
+                  : undefined
+              }
+            />
+          ) : (
+            <>
+              {/* Finomított Sunset Header */}
           <LinearGradient
             colors={GTA6_THEME.gradients.sunsetHeader}
             start={{ x: 0, y: 0 }}
@@ -875,7 +905,7 @@ export default function App() {
                 {savingsStats.totalSavedHuf.toLocaleString("hu-HU")} Ft SPÓROLVA
               </Text>
               <Text style={styles.headerRankText}>
-                SZINT {viceRank.level} · {viceRank.title}
+                {savingsStats.redemptionsCount} beváltás · Tárca →
               </Text>
             </TouchableOpacity>
           </LinearGradient>
@@ -1127,6 +1157,10 @@ export default function App() {
               })
             }
             onSnoozeFromWatch={handleSnoozeStore12h}
+            onOpenWatchInterface={() => {
+              setWatchPreviewStoreId(null);
+              setManualWatchMode(true);
+            }}
           />
 
           {/* App Store & Google Play 3-lépéses engedély varázsló */}
@@ -1142,6 +1176,8 @@ export default function App() {
               await saveOnboardingDone(true);
             }}
           />
+            </>
+          )}
         </SafeAreaView>
       </View>
     </SafeAreaProvider>
