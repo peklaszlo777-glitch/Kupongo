@@ -2,6 +2,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
+import { isDemoLoyaltyCard } from "../services/appRedirectService";
 import { GTA6_THEME } from "../theme/gta6Theme";
 import { LoyaltyCard } from "../types/coupon";
 import { BarcodeView } from "./BarcodeView";
@@ -16,6 +17,7 @@ export const LoyaltyCardModal: React.FC<LoyaltyCardModalProps> = ({
   onClose,
 }) => {
   if (!card) return null;
+  const isDemo = isDemoLoyaltyCard(card);
 
   return (
     <Modal
@@ -34,7 +36,9 @@ export const LoyaltyCardModal: React.FC<LoyaltyCardModalProps> = ({
           >
             <View style={styles.headerTop}>
               <View style={styles.badge}>
-                <Text style={styles.badgeText}>TÖRZSVÁSÁRLÓI KÁRTYA</Text>
+                <Text style={styles.badgeText}>
+                  {isDemo ? "MINTA KÁRTYA (DEMO)" : "SAJÁT TÖRZSVÁSÁRLÓI KÁRTYÁD"}
+                </Text>
               </View>
               <TouchableOpacity onPress={onClose}>
                 <Text style={styles.closeText}>Bezár ✕</Text>
@@ -46,7 +50,9 @@ export const LoyaltyCardModal: React.FC<LoyaltyCardModalProps> = ({
 
           <View style={styles.body}>
             <Text style={styles.scanHint}>
-              Tartsd a kassza vagy önkiszolgáló olvasó alá:
+              {isDemo
+                ? "⚠️ Ez csak minta vonalkód. A Tárca fülön szkenneld vagy add hozzá a saját kártyád!"
+                : "Tartsd a kassza vagy önkiszolgáló olvasó alá:"}
             </Text>
             <BarcodeView digits={card.cardNumber} height={74} />
 

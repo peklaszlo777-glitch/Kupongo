@@ -34,6 +34,7 @@ import {
   postRedemptionToApi,
   postVoteToApi,
 } from "./src/services/apiClient";
+import { inferLoyaltyPresetForStore } from "./src/services/appRedirectService";
 import {
   createUserSubmittedCoupon,
   loadCustomCoupons,
@@ -145,6 +146,10 @@ export default function App() {
   const [selectedLoyaltyCard, setSelectedLoyaltyCard] = useState<LoyaltyCard | null>(
     null
   );
+  const [prefillCardRequest, setPrefillCardRequest] = useState<{
+    brandName: string;
+    requestId: number;
+  } | null>(null);
   const [savingsStats, setSavingsStats] = useState<SavingsStats>(DEFAULT_SAVINGS_STATS);
 
   const lastCheckedZoneRef = useRef<string | null>(null);
@@ -960,6 +965,7 @@ export default function App() {
                 savedIds={savedIds}
                 copiedCode={copiedCode}
                 settings={settings}
+                prefillCardRequest={prefillCardRequest}
                 onUpdateSettings={handleUpdateSettings}
                 onClearCooldowns={handleClearCooldowns}
                 onOpenLoyaltyCard={(card) => setSelectedLoyaltyCard(card)}
@@ -1064,6 +1070,12 @@ export default function App() {
             onOpenLoyaltyCard={(card) => {
               setSelectedStoreId(null);
               setSelectedLoyaltyCard(card);
+            }}
+            onAddLoyaltyCardForStore={(store) => {
+              const preset = inferLoyaltyPresetForStore(store.name) ?? store.name;
+              setPrefillCardRequest({ brandName: preset, requestId: Date.now() });
+              setSelectedStoreId(null);
+              setActiveTab("wallet");
             }}
             onOpenWatchPreview={(store) => {
               setSelectedStoreId(null);

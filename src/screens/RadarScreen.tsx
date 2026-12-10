@@ -188,7 +188,9 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
       </View>
 
       {visibleStores.map(({ store, distanceMeters: dist, insideZone }) => {
-        const topDiscount = store.coupons[0]?.discountBadge;
+        const topCoupon = store.coupons[0];
+        const topDiscount = topCoupon?.discountBadge;
+        const isAppRedirect = topCoupon?.redemptionType === "app_redirect";
         const isLiveOsm = store.id.startsWith("osm-");
         return (
           <TouchableOpacity
@@ -244,7 +246,9 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
                       },
                     ]}
                   >
-                    {`VAN KUPON (${store.coupons.length} db)`}
+                    {isAppRedirect
+                      ? "HIVATALOS APP / KÁRTYA"
+                      : `KUPONKÓD (${store.coupons.length} db)`}
                   </Text>
                 </View>
 
@@ -286,7 +290,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
           <View style={styles.statusTagRow}>
             <View style={styles.liveDot} />
             <Text style={styles.statusTag}>
-              {gpsMode === "live" ? "v2.3 · ÉLŐ GPS AKTÍV" : "v2.3 · DEMO MÓD"} • COOLDOWN:{" "}
+              {gpsMode === "live" ? "v2.4 · ÉLŐ GPS AKTÍV" : "v2.4 · DEMO MÓD"} • COOLDOWN:{" "}
               {cooldownHours === 0 ? "Ki" : `${cooldownHours}ó`}
             </Text>
           </View>

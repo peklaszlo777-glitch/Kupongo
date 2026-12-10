@@ -71,14 +71,17 @@ export function buildAppleWalletPass(
         relevantText,
       },
     ],
-    barcodes: [
-      {
-        format: "PKBarcodeFormatCode128",
-        message: top?.barcodeDigits ?? store.id.toUpperCase(),
-        messageEncoding: "iso-8859-1",
-        altText: top?.code ?? "KUPONGO",
-      },
-    ],
+    barcodes:
+      top?.barcodeDigits && top.barcodeDigits.trim()
+        ? [
+            {
+              format: "PKBarcodeFormatCode128",
+              message: top.barcodeDigits.trim(),
+              messageEncoding: "iso-8859-1",
+              altText: top.code,
+            },
+          ]
+        : [],
     storeCard: {
       headerFields: [
         {
@@ -97,8 +100,9 @@ export function buildAppleWalletPass(
       secondaryFields: [
         {
           key: "code",
-          label: "KUPONKÓD",
-          value: top ? top.code : "-",
+          label:
+            top?.redemptionType === "app_redirect" ? "HIVATALOS APP" : "KUPONKÓD",
+          value: top ? top.appName || top.code : "-",
         },
         {
           key: "expires",
@@ -115,6 +119,7 @@ export function buildGoogleWalletPass(
   coupon?: StoreCoupon | null
 ): GoogleWalletPassObject {
   const top = coupon ?? store.coupons[0] ?? null;
+  const barcodeValue = top?.barcodeDigits?.trim() || top?.officialUrl || store.id.toUpperCase();
   return {
     id: `hu.kupongo.${store.id}`,
     issuerName: "Kupongo",
@@ -129,8 +134,8 @@ export function buildGoogleWalletPass(
     ],
     barcode: {
       type: "CODE_128",
-      value: top?.barcodeDigits ?? store.id.toUpperCase(),
-      alternateText: top?.code ?? store.name,
+      value: barcodeValue,
+      alternateText: top?.appName || top?.code || store.name,
     },
   };
 }

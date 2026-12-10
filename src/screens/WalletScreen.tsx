@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -13,6 +13,7 @@ import { OnlineCouponCard } from "../components/OnlineCouponCard";
 import { SavingsRankCard } from "../components/SavingsRankCard";
 import { LOYALTY_BRAND_PRESETS } from "../data/malls";
 import { testApiHealth } from "../services/apiClient";
+import { isDemoLoyaltyCard } from "../services/appRedirectService";
 import { GTA6_THEME } from "../theme/gta6Theme";
 import {
   LoyaltyCard,
@@ -29,6 +30,7 @@ interface WalletScreenProps {
   savedIds: string[];
   copiedCode: string | null;
   settings: RadarSettings;
+  prefillCardRequest?: { brandName: string; requestId: number } | null;
   onUpdateSettings: (next: RadarSettings) => void;
   onClearCooldowns: () => void;
   onOpenLoyaltyCard: (card: LoyaltyCard) => void;
@@ -78,6 +80,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
   savedIds,
   copiedCode,
   settings,
+  prefillCardRequest,
   onUpdateSettings,
   onClearCooldowns,
   onOpenLoyaltyCard,
@@ -96,6 +99,13 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
   const [cardBrand, setCardBrand] = useState("dm Active Beauty");
   const [cardNumber, setCardNumber] = useState("");
   const [cardNote, setCardNote] = useState("");
+
+  useEffect(() => {
+    if (prefillCardRequest?.brandName) {
+      setCardBrand(prefillCardRequest.brandName);
+      setShowAddCard(true);
+    }
+  }, [prefillCardRequest]);
 
   // Backend API teszt állapot
   const [apiInput, setApiInput] = useState(settings.apiBaseUrl);
@@ -246,35 +256,45 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
         style={styles.horizontalScroll}
         contentContainerStyle={styles.cardsCarousel}
       >
-        {loyaltyCards.map((card) => (
-          <TouchableOpacity
-            key={card.id}
-            activeOpacity={0.85}
-            style={[styles.loyaltyTile, { borderColor: card.accentHex }]}
-            onPress={() => onOpenLoyaltyCard(card)}
-          >
-            <View style={styles.tileTop}>
-              <View style={[styles.tileAvatar, { backgroundColor: card.accentHex }]}>
-                <Text style={styles.tileAvatarText}>{card.brandShort}</Text>
+        {loyaltyCards.map((card) => {
+          const isDemo = isDemoLoyaltyCard(card);
+          return (
+            <TouchableOpacity
+              key={card.id}
+              activeOpacity={0.85}
+              style={[styles.loyaltyTile, { borderColor: card.accentHex }]}
+              onPress={() => onOpenLoyaltyCard(card)}
+            >
+              <View style={styles.tileTop}>
+                <View style={[styles.tileAvatar, { backgroundColor: card.accentHex }]}>
+                  <Text style={styles.tileAvatarText}>{card.brandShort}</Text>
+                </View>
+                <View style={styles.tileTopRight}>
+                  {isDemo && (
+                    <View style={styles.tileDemoPill}>
+                      <Text style={styles.tileDemoText}>MINTA</Text>
+                    </View>
+                  )}
+                  <TouchableOpacity
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    onPress={() => onDeleteLoyaltyCard(card.id)}
+                  >
+                    <Text style={styles.tileDelete}>✕</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-              <TouchableOpacity
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                onPress={() => onDeleteLoyaltyCard(card.id)}
-              >
-                <Text style={styles.tileDelete}>✕</Text>
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.tileBrand} numberOfLines={1}>
-              {card.brandName}
-            </Text>
-            <Text style={styles.tileCode} numberOfLines={1}>
-              {card.cardNumber}
-            </Text>
-            <Text style={styles.tileHint} numberOfLines={1}>
-              Vonalkód megnyitása →
-            </Text>
-          </TouchableOpacity>
-        ))}
+              <Text style={styles.tileBrand} numberOfLines={1}>
+                {card.brandName}
+              </Text>
+              <Text style={styles.tileCode} numberOfLines={1}>
+                {card.cardNumber}
+              </Text>
+              <Text style={styles.tileHint} numberOfLines={1}>
+                {isDemo ? "Minta • cseréld le!" : "Vonalkód megnyitása →"}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
 
       {/* Helyalapú értesítési & Anti-spam beállítások */}
@@ -586,6 +606,24 @@ const styles = StyleSheet.create({
   tileAvatarText: {
     color: "#090714",
     fontSize: 12,
+    fontWeight: "900",
+  },
+  tileTopRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  tileDemoPill: {
+    backgroundColor: GTA6_THEME.colors.warningBg,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderGold,
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+  },
+  tileDemoText: {
+    color: GTA6_THEME.colors.gold,
+    fontSize: 9,
     fontWeight: "900",
   },
   tileDelete: {

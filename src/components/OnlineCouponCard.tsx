@@ -7,6 +7,7 @@ import {
   formatExpiryDays,
   formatRelativeMinutes,
 } from "../services/couponService";
+import { openExternalTarget } from "../services/appRedirectService";
 import { estimateSavingFromBadge } from "../services/walletService";
 import { GTA6_THEME } from "../theme/gta6Theme";
 import { OnlineCoupon } from "../types/coupon";
@@ -137,6 +138,18 @@ export const OnlineCouponCard: React.FC<OnlineCouponCardProps> = ({
           <Text style={styles.voteText}>{isSaved ? "★ Mentve" : "☆ Ment"}</Text>
         </TouchableOpacity>
       </View>
+
+      {Boolean(coupon.affiliateUrl) && (
+        <TouchableOpacity
+          style={styles.shopRedirectBtn}
+          activeOpacity={0.85}
+          onPress={() => openExternalTarget(coupon.affiliateUrl)}
+        >
+          <Text style={styles.shopRedirectText}>
+            🌐 Beváltás: {coupon.storeName} hivatalos oldal megnyitása ↗
+          </Text>
+        </TouchableOpacity>
+      )}
 
       <View style={styles.voteRow}>
         <Text style={styles.voteQuestion}>Működött?</Text>
@@ -317,6 +330,21 @@ const styles = StyleSheet.create({
   saveBtnActive: {
     borderColor: GTA6_THEME.colors.gold,
     backgroundColor: GTA6_THEME.colors.warningBg,
+  },
+  shopRedirectBtn: {
+    marginTop: 8,
+    backgroundColor: GTA6_THEME.colors.bgElevated,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    alignItems: "center",
+  },
+  shopRedirectText: {
+    color: GTA6_THEME.colors.turquoise,
+    fontSize: 12,
+    fontWeight: "800",
   },
   voteRow: {
     flexDirection: "row",

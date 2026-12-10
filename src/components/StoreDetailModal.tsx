@@ -9,10 +9,15 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 
+import {
+  inferLoyaltyPresetForStore,
+  isDemoLoyaltyCard,
+  openExternalTarget,
+  resolveRedirectDestination,
+} from "../services/appRedirectService";
 import { estimateSavingFromBadge } from "../services/walletService";
 import { GTA6_THEME } from "../theme/gta6Theme";
 import { LoyaltyCard, RetailStore, StoreCoupon } from "../types/coupon";
-import { BarcodeView } from "./BarcodeView";
 
 interface StoreDetailModalProps {
   store: RetailStore | null;
@@ -20,6 +25,7 @@ interface StoreDetailModalProps {
   copiedCode: string | null;
   matchingLoyaltyCard?: LoyaltyCard | null;
   onOpenLoyaltyCard?: (card: LoyaltyCard) => void;
+  onAddLoyaltyCardForStore?: (store: RetailStore) => void;
   onOpenWatchPreview?: (store: RetailStore) => void;
   onClose: () => void;
   onCopyStoreCoupon: (coupon: StoreCoupon) => void;
@@ -33,6 +39,7 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
   copiedCode,
   matchingLoyaltyCard,
   onOpenLoyaltyCard,
+  onAddLoyaltyCardForStore,
   onOpenWatchPreview,
   onClose,
   onCopyStoreCoupon,
@@ -41,6 +48,10 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
 }) => {
   if (!store) return null;
   const hasCoupons = store.coupons.length > 0;
+  const hasRealLoyaltyCard = Boolean(
+    matchingLoyaltyCard && !isDemoLoyaltyCard(matchingLoyaltyCard)
+  );
+  const presetBrand = inferLoyaltyPresetForStore(store.name);
 
   return (
     <Modal visible={Boolean(store)} transparent animationType="slide" onRequestClose={onClose}>
@@ -76,22 +87,57 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
           </LinearGradient>
 
           <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
-            {matchingLoyaltyCard && onOpenLoyaltyCard && (
+            {hasRealLoyaltyCard && matchingLoyaltyCard && onOpenLoyaltyCard ? (
               <TouchableOpacity
                 style={styles.loyaltyShortcut}
                 activeOpacity={0.85}
                 onPress={() => onOpenLoyaltyCard(matchingLoyaltyCard)}
               >
                 <View style={styles.loyaltyLeft}>
-                  <Text style={styles.loyaltyTag}>TÖRZSVÁSÁRLÓI KÁRTYA EGYEZÉS</Text>
+                  <Text style={styles.loyaltyTag}>SAJÁT TÖRZSVÁSÁRLÓI KÁRTYÁD</Text>
                   <Text style={styles.loyaltyTitle}>
-                    Törzsvásárlói kártyád megnyitása: {matchingLoyaltyCard.brandName}
+                    Saját kártyád megnyitása: {matchingLoyaltyCard.brandName}
                   </Text>
                 </View>
                 <View style={styles.loyaltyBtnPill}>
                   <Text style={styles.loyaltyBtnText}>Vonalkód →</Text>
                 </View>
               </TouchableOpacity>
+            ) : (
+              <>
+                {onAddLoyaltyCardForStore && (presetBrand || hasCoupons) && (
+                  <TouchableOpacity
+                    style={styles.addCardShortcut}
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      onClose();
+                      onAddLoyaltyCardForStore(store);
+                    }}
+                  >
+                    <View style={styles.loyaltyLeft}>
+                      <Text style={styles.addCardTag}>TÖRZSVÁSÁRLÓI TÁRCA</Text>
+                      <Text style={styles.loyaltyTitle}>
+                        + Saját {presetBrand ?? store.name} kártyám felvétele a Tárcába
+                      </Text>
+                    </View>
+                    <View style={styles.addCardPill}>
+                      <Text style={styles.addCardPillText}>Rögzítés →</Text>
+                    </View>
+                  </TouchableOpacity>
+                )}
+
+                {matchingLoyaltyCard && onOpenLoyaltyCard && (
+                  <TouchableOpacity
+                    style={styles.demoCardNotice}
+                    activeOpacity={0.85}
+                    onPress={() => onOpenLoyaltyCard(matchingLoyaltyCard)}
+                  >
+                    <Text style={styles.demoCardNoticeText}>
+                      👁️ Minta {matchingLoyaltyCard.brandName} kártya előnézete (cseréld le a sajátodra!)
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </>
             )}
 
             {onOpenWatchPreview && (
@@ -111,31 +157,83 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
                 const saving =
                   c.estimatedSavingHuf ??
                   estimateSavingFromBadge(c.discountBadge, c.minSpendHuf);
+                const redirectTarget = resolveRedirectDestination(c, store.name);
+                const isAppRedirect = c.redemptionType === "app_redirect";
+
                 return (
                   <View key={c.id} style={styles.couponBox}>
                     <View style={styles.couponTop}>
                       <View style={styles.discountPill}>
                         <Text style={styles.discountPillText}>{c.discountBadge}</Text>
                       </View>
-                      <Text style={styles.verifiedTag}>✓ {c.verifiedLabel}</Text>
+                      <Text style={styles.verifiedTag}>
+                        {isAppRedirect
+                          ? "📲 Hivatalos app-ajánlat"
+                          : `✓ ${c.verifiedLabel}`}
+                      </Text>
                     </View>
                     <Text style={styles.couponTitle}>{c.title}</Text>
                     <Text style={styles.couponNote}>{c.note}</Text>
 
-                    {/* Valódi vonalkód komponens pénztári beolvasáshoz */}
-                    <View style={styles.barcodeWrap}>
-                      <BarcodeView digits={c.barcodeDigits} height={46} />
-                    </View>
+                    {isAppRedirect ? (
+                      <View style={styles.appRedirectBox}>
+                        <Text style={styles.appRedirectHeader}>
+                          HIVATALOS APP / KLUBRENDSZER BEVÁLTÁS
+                        </Text>
+                        <Text style={styles.appRedirectSub}>
+                          {redirectTarget?.subLabel ??
+                            "A pénztárnál a cég hivatalos appja vagy a saját mentett hűségkártyád szükséges — nem generálunk hamis vonalkódot."}
+                        </Text>
 
-                    <TouchableOpacity
-                      style={styles.copyBtn}
-                      onPress={() => onCopyStoreCoupon(c)}
-                    >
-                      <Text style={styles.copyBtnCode}>{c.code}</Text>
-                      <Text style={styles.copyBtnHint}>
-                        {copiedCode === c.code ? "MÁSOLVA ✓" : "KÓD MÁSOLÁSA"}
-                      </Text>
-                    </TouchableOpacity>
+                        {redirectTarget && (
+                          <TouchableOpacity
+                            style={styles.appRedirectBtn}
+                            activeOpacity={0.86}
+                            onPress={() => openExternalTarget(redirectTarget.url)}
+                          >
+                            <Text style={styles.appRedirectBtnText}>
+                              {redirectTarget.label}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+
+                        {hasRealLoyaltyCard && matchingLoyaltyCard && onOpenLoyaltyCard && (
+                          <TouchableOpacity
+                            style={styles.inlineCardBtn}
+                            activeOpacity={0.85}
+                            onPress={() => onOpenLoyaltyCard(matchingLoyaltyCard)}
+                          >
+                            <Text style={styles.inlineCardBtnText}>
+                              💳 Saját {matchingLoyaltyCard.brandName} kártyám felmutatása →
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    ) : (
+                      <>
+                        <TouchableOpacity
+                          style={styles.copyBtn}
+                          onPress={() => onCopyStoreCoupon(c)}
+                        >
+                          <Text style={styles.copyBtnCode}>{c.code}</Text>
+                          <Text style={styles.copyBtnHint}>
+                            {copiedCode === c.code ? "MÁSOLVA ✓" : "KÓD MÁSOLÁSA"}
+                          </Text>
+                        </TouchableOpacity>
+
+                        {redirectTarget && (
+                          <TouchableOpacity
+                            style={styles.webLinkBtn}
+                            activeOpacity={0.85}
+                            onPress={() => openExternalTarget(redirectTarget.url)}
+                          >
+                            <Text style={styles.webLinkBtnText}>
+                              {redirectTarget.label}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </>
+                    )}
 
                     <TouchableOpacity
                       style={styles.redeemBtn}
@@ -249,11 +347,28 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 10,
   },
+  addCardShortcut: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: GTA6_THEME.colors.bgTwilight,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderGold,
+    borderRadius: 14,
+    padding: 12,
+    gap: 10,
+  },
   loyaltyLeft: {
     flex: 1,
   },
   loyaltyTag: {
     color: GTA6_THEME.colors.turquoise,
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 0.6,
+  },
+  addCardTag: {
+    color: GTA6_THEME.colors.gold,
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 0.6,
@@ -274,6 +389,30 @@ const styles = StyleSheet.create({
     color: "#090714",
     fontSize: 12,
     fontWeight: "900",
+  },
+  addCardPill: {
+    backgroundColor: GTA6_THEME.colors.gold,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  addCardPillText: {
+    color: "#090714",
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  demoCardNotice: {
+    backgroundColor: GTA6_THEME.colors.warningBg,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderGold,
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  demoCardNoticeText: {
+    color: GTA6_THEME.colors.gold,
+    fontSize: 11,
+    fontWeight: "700",
   },
   watchBtn: {
     backgroundColor: GTA6_THEME.colors.bgElevated,
@@ -329,8 +468,51 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginBottom: 10,
   },
-  barcodeWrap: {
-    marginBottom: 10,
+  appRedirectBox: {
+    backgroundColor: GTA6_THEME.colors.bgInset,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
+    borderRadius: 12,
+    padding: 12,
+    gap: 8,
+  },
+  appRedirectHeader: {
+    color: GTA6_THEME.colors.turquoise,
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 0.7,
+  },
+  appRedirectSub: {
+    color: GTA6_THEME.colors.textDusk,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  appRedirectBtn: {
+    backgroundColor: GTA6_THEME.colors.turquoise,
+    borderRadius: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    alignItems: "center",
+  },
+  appRedirectBtnText: {
+    color: "#090714",
+    fontSize: 13,
+    fontWeight: "900",
+    textAlign: "center",
+  },
+  inlineCardBtn: {
+    backgroundColor: GTA6_THEME.colors.bgElevated,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
+    borderRadius: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    alignItems: "center",
+  },
+  inlineCardBtnText: {
+    color: GTA6_THEME.colors.turquoise,
+    fontSize: 12,
+    fontWeight: "800",
   },
   copyBtn: {
     flexDirection: "row",
@@ -351,6 +533,21 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   copyBtnHint: {
+    color: GTA6_THEME.colors.turquoise,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  webLinkBtn: {
+    marginTop: 8,
+    backgroundColor: GTA6_THEME.colors.bgElevated,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
+    borderRadius: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    alignItems: "center",
+  },
+  webLinkBtnText: {
     color: GTA6_THEME.colors.turquoise,
     fontSize: 12,
     fontWeight: "800",

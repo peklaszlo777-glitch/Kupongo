@@ -20,6 +20,8 @@ export type OnlineCategory =
   | "Sport & Otthon"
   | "Utazás";
 
+export type CouponRedemptionType = "code" | "app_redirect";
+
 export interface StoreCoupon {
   id: string;
   title: string;
@@ -31,6 +33,11 @@ export interface StoreCoupon {
   verifiedLabel: string;
   barcodeDigits: string;
   note: string;
+  redemptionType?: CouponRedemptionType;
+  appName?: string;
+  officialUrl?: string;
+  playStoreUrl?: string;
+  appStoreUrl?: string;
 }
 
 export interface RetailStore {
@@ -100,6 +107,7 @@ export interface LoyaltyCard {
   matchKeywords: string[];
   note: string;
   createdAtIso: string;
+  isDemo?: boolean;
 }
 
 export interface RedemptionRecord {

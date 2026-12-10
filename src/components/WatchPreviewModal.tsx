@@ -8,6 +8,11 @@ import {
   View,
 } from "react-native";
 
+import {
+  isDemoLoyaltyCard,
+  openExternalTarget,
+  resolveRedirectDestination,
+} from "../services/appRedirectService";
 import { sendWatchTestNotification } from "../services/geofenceService";
 import { estimateSavingFromBadge } from "../services/walletService";
 import {
@@ -59,10 +64,22 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
       estimateSavingFromBadge(topCoupon.discountBadge, topCoupon.minSpendHuf)
     : 0;
 
+  const hasRealLoyaltyCard = Boolean(
+    matchingLoyaltyCard && !isDemoLoyaltyCard(matchingLoyaltyCard)
+  );
+  const isAppRedirect = topCoupon?.redemptionType === "app_redirect";
+  const redirectTarget = topCoupon
+    ? resolveRedirectDestination(topCoupon, store.name)
+    : null;
+
   const activeBarcode =
     showLoyaltyBarcode && matchingLoyaltyCard
       ? matchingLoyaltyCard.cardNumber
-      : topCoupon?.barcodeDigits ?? "5990001204882";
+      : hasRealLoyaltyCard && matchingLoyaltyCard
+      ? matchingLoyaltyCard.cardNumber
+      : !isAppRedirect && topCoupon?.barcodeDigits?.trim()
+      ? topCoupon.barcodeDigits.trim()
+      : null;
 
   const handleTestWatchPush = async () => {
     const ok = await sendWatchTestNotification(store);
@@ -105,7 +122,11 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
                 ]}
               >
                 <Text style={styles.watchTagText}>
-                  {hasCoupons ? "VAN KUPON · CSIPOGTASS!" : "NINCS AKTÍV KUPON"}
+                  {hasCoupons
+                    ? isAppRedirect && !activeBarcode
+                      ? "HIVATALOS APP AJÁNLAT"
+                      : "VAN KUPON · CSIPOGTASS!"
+                    : "NINCS AKTÍV KUPON"}
                 </Text>
               </View>
 
@@ -114,7 +135,10 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
               {hasCoupons && topCoupon ? (
                 <>
                   <Text style={styles.watchDeal}>
-                    {topCoupon.discountBadge} — {topCoupon.code}
+                    {topCoupon.discountBadge} —{" "}
+                    {isAppRedirect
+                      ? topCoupon.appName || topCoupon.code
+                      : topCoupon.code}
                   </Text>
 
                   {matchingLoyaltyCard && (
@@ -124,15 +148,39 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
                     >
                       <Text style={styles.switchBarcodeText}>
                         {showLoyaltyBarcode
-                          ? `Kártya: ${matchingLoyaltyCard.brandName} (váltás kuponra)`
-                          : `Váltás ${matchingLoyaltyCard.brandName} kártyára`}
+                          ? `Kártya: ${matchingLoyaltyCard.brandName} (alaphelyzet)`
+                          : `💳 ${matchingLoyaltyCard.brandName} vonalkód mutatása`}
                       </Text>
                     </TouchableOpacity>
                   )}
 
-                  <View style={styles.watchBarcodeWrap}>
-                    <BarcodeView digits={activeBarcode} height={38} />
-                  </View>
+                  {activeBarcode ? (
+                    <View style={styles.watchBarcodeWrap}>
+                      <BarcodeView digits={activeBarcode} height={38} />
+                    </View>
+                  ) : (
+                    <View style={styles.watchAppInfoBox}>
+                      <Text style={styles.watchAppInfoText}>
+                        {isAppRedirect
+                          ? `📲 Aktiváld a telefonodon a hivatalos ${
+                              topCoupon.appName || store.name
+                            } appban!`
+                          : `🏷️ Kód a pénztárnál / online: ${topCoupon.code}`}
+                      </Text>
+                      {redirectTarget && (
+                        <TouchableOpacity
+                          style={styles.watchOpenAppBtn}
+                          onPress={() => openExternalTarget(redirectTarget.url)}
+                        >
+                          <Text style={styles.watchOpenAppText}>
+                            {redirectTarget.targetKind === "web"
+                              ? "🌐 Oldal megnyitása ↗"
+                              : "📲 App megnyitása / letöltése ↗"}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  )}
 
                   <View style={styles.watchBtns}>
                     <TouchableOpacity
@@ -324,6 +372,34 @@ const styles = StyleSheet.create({
   },
   watchBarcodeWrap: {
     marginVertical: 2,
+  },
+  watchAppInfoBox: {
+    backgroundColor: GTA6_THEME.colors.bgInset,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
+    borderRadius: 10,
+    padding: 9,
+    gap: 6,
+  },
+  watchAppInfoText: {
+    color: GTA6_THEME.colors.textIvory,
+    fontSize: 11,
+    fontWeight: "700",
+    lineHeight: 15,
+  },
+  watchOpenAppBtn: {
+    backgroundColor: GTA6_THEME.colors.bgElevated,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
+    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    alignItems: "center",
+  },
+  watchOpenAppText: {
+    color: GTA6_THEME.colors.turquoise,
+    fontSize: 10,
+    fontWeight: "900",
   },
   watchBtns: {
     gap: 6,
