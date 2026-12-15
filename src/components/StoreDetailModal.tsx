@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   Modal,
   ScrollView,
@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 
 import {
   inferLoyaltyPresetForStore,
@@ -45,229 +44,242 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
   onRedeemStoreCoupon,
   onJumpToSubmit,
 }) => {
+  const [selectedCouponKey, setSelectedCouponKey] = useState<string | null>(null);
   if (!store) return null;
-  const hasCoupons = store.coupons.length > 0;
+
+  const activeCoupon =
+    store.coupons.find((coupon) => `${store.id}:${coupon.id}` === selectedCouponKey) ??
+    store.coupons[0] ??
+    null;
+  const redirectTarget = activeCoupon
+    ? resolveRedirectDestination(activeCoupon, store.name)
+    : null;
+  const isAppRedirect = activeCoupon?.redemptionType === "app_redirect";
+  const actionKind = !activeCoupon
+    ? null
+    : isAppRedirect && redirectTarget
+      ? "redirect"
+      : activeCoupon.code
+        ? "copy"
+        : redirectTarget
+          ? "redirect"
+          : "mark";
+  const actionLabel =
+    actionKind === "redirect"
+      ? redirectTarget?.label ?? "Hivatalos oldal megnyitása"
+      : actionKind === "copy" && activeCoupon
+        ? copiedCode === activeCoupon.code
+          ? "Kuponkód másolva ✓"
+          : `Kuponkód másolása${activeCoupon.code ? ` · ${activeCoupon.code}` : ""}`
+        : "Beváltás rögzítése";
   const hasRealLoyaltyCard = Boolean(
     matchingLoyaltyCard && !isDemoLoyaltyCard(matchingLoyaltyCard)
   );
-  const presetBrand = inferLoyaltyPresetForStore(store.name);
+  const canAddCard = Boolean(
+    onAddLoyaltyCardForStore &&
+      (inferLoyaltyPresetForStore(store.name) || store.coupons.length > 0)
+  );
 
   return (
-    <Modal visible={Boolean(store)} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={Boolean(store)}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+    >
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
-          <LinearGradient
-            colors={
-              hasCoupons
-                ? GTA6_THEME.gradients.sunsetHeader
-                : GTA6_THEME.gradients.noCoupon
-            }
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.header}
-          >
-            <View style={styles.headerTop}>
-              <View style={styles.statusChip}>
-                <Text style={styles.statusChipText}>
-                  {hasCoupons
-                    ? `${store.coupons.length} AKTÍV KUPON`
-                    : "JELENLEG NINCS KUPON"}
-                </Text>
-              </View>
-              <TouchableOpacity onPress={onClose}>
-                <Text style={styles.closeBtn}>Bezár ✕</Text>
-              </TouchableOpacity>
+          <View style={styles.header}>
+            <View style={styles.headerText}>
+              <Text style={styles.storeName}>{store.name}</Text>
+              <Text style={styles.storeMeta} numberOfLines={2}>
+                {[store.mallName, store.address, distanceMeters !== null ? `${distanceMeters} m` : null]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Text>
             </View>
-            <Text style={styles.storeName}>{store.name}</Text>
-            <Text style={styles.storeAddr}>
-              {store.mallName} • {store.address}
-              {distanceMeters !== null ? ` (${distanceMeters} m)` : ""}
-            </Text>
-          </LinearGradient>
+            <TouchableOpacity
+              onPress={onClose}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Adatlap bezárása"
+            >
+              <Text style={styles.closeBtn}>✕</Text>
+            </TouchableOpacity>
+          </View>
 
-          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+          <ScrollView
+            style={styles.body}
+            contentContainerStyle={styles.bodyContent}
+            showsVerticalScrollIndicator={false}
+          >
             {hasRealLoyaltyCard && matchingLoyaltyCard && onOpenLoyaltyCard ? (
               <TouchableOpacity
-                style={styles.loyaltyShortcut}
-                activeOpacity={0.85}
+                style={styles.loyaltyLink}
+                activeOpacity={0.84}
                 onPress={() => onOpenLoyaltyCard(matchingLoyaltyCard)}
+                accessibilityRole="button"
               >
-                <View style={styles.loyaltyLeft}>
-                  <Text style={styles.loyaltyTag}>SAJÁT TÖRZSVÁSÁRLÓI KÁRTYÁD</Text>
-                  <Text style={styles.loyaltyTitle}>
-                    Saját kártyád megnyitása: {matchingLoyaltyCard.brandName}
-                  </Text>
-                </View>
-                <View style={styles.loyaltyBtnPill}>
-                  <Text style={styles.loyaltyBtnText}>Vonalkód →</Text>
-                </View>
+                <Text style={styles.loyaltyLinkText}>
+                  Saját {matchingLoyaltyCard.brandName} hűségkártya megnyitása
+                </Text>
+                <Text style={styles.linkArrow}>→</Text>
               </TouchableOpacity>
             ) : (
-              <>
-                {onAddLoyaltyCardForStore && (presetBrand || hasCoupons) && (
+              <View style={styles.secondaryLinks}>
+                {canAddCard && onAddLoyaltyCardForStore && (
                   <TouchableOpacity
-                    style={styles.addCardShortcut}
-                    activeOpacity={0.85}
                     onPress={() => {
                       onClose();
                       onAddLoyaltyCardForStore(store);
                     }}
+                    accessibilityRole="button"
                   >
-                    <View style={styles.loyaltyLeft}>
-                      <Text style={styles.addCardTag}>TÖRZSVÁSÁRLÓI TÁRCA</Text>
-                      <Text style={styles.loyaltyTitle}>
-                        + Saját {presetBrand ?? store.name} kártyám felvétele a Tárcába
-                      </Text>
-                    </View>
-                    <View style={styles.addCardPill}>
-                      <Text style={styles.addCardPillText}>Rögzítés →</Text>
-                    </View>
+                    <Text style={styles.secondaryLinkText}>+ Saját hűségkártya hozzáadása</Text>
                   </TouchableOpacity>
                 )}
-
                 {matchingLoyaltyCard && onOpenLoyaltyCard && (
                   <TouchableOpacity
-                    style={styles.demoCardNotice}
-                    activeOpacity={0.85}
                     onPress={() => onOpenLoyaltyCard(matchingLoyaltyCard)}
+                    accessibilityRole="button"
                   >
-                    <Text style={styles.demoCardNoticeText}>
-                      👁️ Minta {matchingLoyaltyCard.brandName} kártya előnézete (cseréld le a sajátodra!)
+                    <Text style={styles.mutedLinkText}>
+                      Minta {matchingLoyaltyCard.brandName} kártya megtekintése
                     </Text>
                   </TouchableOpacity>
                 )}
-              </>
+              </View>
             )}
 
-            {onOpenWatchPreview && (
-              <TouchableOpacity
-                style={styles.watchBtn}
-                activeOpacity={0.85}
-                onPress={() => onOpenWatchPreview(store)}
-              >
-                <Text style={styles.watchBtnText}>
-                  ⌚ Okosóra &amp; Wallet Pass (.pkpass) előnézet →
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            {hasCoupons ? (
-              store.coupons.map((c) => {
-                const redirectTarget = resolveRedirectDestination(c, store.name);
-                const isAppRedirect = c.redemptionType === "app_redirect";
-
-                return (
-                  <View key={c.id} style={styles.couponBox}>
-                    <View style={styles.couponTop}>
-                      <View style={styles.discountPill}>
-                        <Text style={styles.discountPillText}>{c.discountBadge}</Text>
-                      </View>
-                      <Text style={styles.verifiedTag}>
-                        {isAppRedirect
-                          ? "📲 Hivatalos app-ajánlat"
-                          : `✓ ${c.verifiedLabel}`}
-                      </Text>
-                    </View>
-                    <Text style={styles.couponTitle}>{c.title}</Text>
-                    <Text style={styles.couponNote}>{c.note}</Text>
-
-                    {isAppRedirect ? (
-                      <View style={styles.appRedirectBox}>
-                        <Text style={styles.appRedirectHeader}>
-                          HIVATALOS APP / KLUBRENDSZER BEVÁLTÁS
-                        </Text>
-                        <Text style={styles.appRedirectSub}>
-                          {redirectTarget?.subLabel ??
-                            "A pénztárnál a cég hivatalos appja vagy a saját mentett hűségkártyád szükséges — nem generálunk hamis vonalkódot."}
-                        </Text>
-
-                        {redirectTarget && (
-                          <TouchableOpacity
-                            style={styles.appRedirectBtn}
-                            activeOpacity={0.86}
-                            onPress={() => openExternalTarget(redirectTarget)}
-                          >
-                            <Text style={styles.appRedirectBtnText}>
-                              {redirectTarget.label}
-                            </Text>
-                          </TouchableOpacity>
-                        )}
-
-                        {hasRealLoyaltyCard && matchingLoyaltyCard && onOpenLoyaltyCard && (
-                          <TouchableOpacity
-                            style={styles.inlineCardBtn}
-                            activeOpacity={0.85}
-                            onPress={() => onOpenLoyaltyCard(matchingLoyaltyCard)}
-                          >
-                            <Text style={styles.inlineCardBtnText}>
-                              💳 Saját {matchingLoyaltyCard.brandName} kártyám felmutatása →
-                            </Text>
-                          </TouchableOpacity>
-                        )}
-                      </View>
-                    ) : (
-                      <>
+            {store.coupons.length > 0 ? (
+              <View style={styles.couponSection}>
+                <Text style={styles.sectionTitle}>Aktív kuponok</Text>
+                {store.coupons.length > 1 ? (
+                  <View style={styles.couponPicker}>
+                    {store.coupons.map((coupon) => {
+                      const selected = activeCoupon?.id === coupon.id;
+                      return (
                         <TouchableOpacity
-                          style={styles.copyBtn}
-                          onPress={() => onCopyStoreCoupon(c)}
+                          key={coupon.id}
+                          style={[styles.couponOption, selected && styles.couponOptionActive]}
+                          onPress={() => setSelectedCouponKey(`${store.id}:${coupon.id}`)}
+                          activeOpacity={0.82}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
                         >
-                          <Text style={styles.copyBtnCode}>{c.code}</Text>
-                          <Text style={styles.copyBtnHint}>
-                            {copiedCode === c.code ? "MÁSOLVA ✓" : "KÓD MÁSOLÁSA"}
+                          <Text style={[styles.couponOptionTitle, selected && styles.couponOptionTitleActive]}>
+                            {coupon.title}
                           </Text>
+                          <View style={styles.couponMetaRow}>
+                            {coupon.discountBadge ? (
+                              <Text style={styles.discountBadge}>{coupon.discountBadge}</Text>
+                            ) : null}
+                            {coupon.expiresLabel ? (
+                              <Text style={styles.expiry}>Lejár: {coupon.expiresLabel}</Text>
+                            ) : null}
+                          </View>
                         </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                ) : null}
 
-                        {redirectTarget && (
-                          <TouchableOpacity
-                            style={styles.webLinkBtn}
-                            activeOpacity={0.85}
-                            onPress={() => openExternalTarget(redirectTarget)}
-                          >
-                            <Text style={styles.webLinkBtnText}>
-                              {redirectTarget.label}
-                            </Text>
-                          </TouchableOpacity>
-                        )}
+                {activeCoupon ? (
+                  <View style={styles.couponItem}>
+                    {store.coupons.length === 1 ? (
+                      <>
+                        <Text style={styles.couponTitle}>{activeCoupon.title}</Text>
+                        <View style={styles.couponMetaRow}>
+                          {activeCoupon.discountBadge ? (
+                            <Text style={styles.discountBadge}>{activeCoupon.discountBadge}</Text>
+                          ) : null}
+                          {activeCoupon.expiresLabel ? (
+                            <Text style={styles.expiry}>Lejár: {activeCoupon.expiresLabel}</Text>
+                          ) : null}
+                        </View>
                       </>
-                    )}
+                    ) : null}
+                    {activeCoupon.minSpendHuf > 0 ? (
+                      <Text style={styles.expiry}>
+                        Minimum költés: {activeCoupon.minSpendHuf.toLocaleString("hu-HU")} Ft
+                      </Text>
+                    ) : null}
+                    {activeCoupon.note ? (
+                      <Text style={styles.couponNote} numberOfLines={2}>
+                        {activeCoupon.note}
+                      </Text>
+                    ) : null}
 
                     <TouchableOpacity
-                      style={styles.redeemBtn}
-                      onPress={() => onRedeemStoreCoupon(store, c)}
+                      style={styles.primaryAction}
+                      activeOpacity={0.86}
+                      onPress={() => {
+                        if (actionKind === "redirect" && redirectTarget) {
+                          openExternalTarget(redirectTarget);
+                        } else if (actionKind === "copy") {
+                          onCopyStoreCoupon(activeCoupon);
+                        } else {
+                          onRedeemStoreCoupon(store, activeCoupon);
+                        }
+                      }}
+                      accessibilityRole="button"
                     >
-                      <Text style={styles.redeemBtnText}>
-                        Beváltottként jelölöm ✓
+                      <Text style={styles.primaryActionText} numberOfLines={2}>
+                        {actionLabel}
                       </Text>
                     </TouchableOpacity>
 
-                    <Text style={styles.expiry}>
-                      {c.minSpendHuf > 0
-                        ? `Min. költés: ${c.minSpendHuf.toLocaleString("hu-HU")} Ft • `
-                        : ""}
-                      Érvényes: {c.expiresLabel}
-                    </Text>
+                    {actionKind !== "mark" ? (
+                      <TouchableOpacity
+                        style={styles.quietAction}
+                        onPress={() => onRedeemStoreCoupon(store, activeCoupon)}
+                        accessibilityRole="button"
+                      >
+                        <Text style={styles.quietActionText}>Beváltottként jelölöm</Text>
+                      </TouchableOpacity>
+                    ) : null}
+
+                    {!isAppRedirect && redirectTarget ? (
+                      <TouchableOpacity
+                        style={styles.officialLink}
+                        onPress={() => openExternalTarget(redirectTarget)}
+                        accessibilityRole="link"
+                      >
+                        <Text style={styles.officialLinkText}>{redirectTarget.label}</Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
-                );
-              })
+                ) : null}
+              </View>
             ) : (
-              <View style={styles.emptyBox}>
-                <Text style={styles.emptyTitle}>
-                  Ehhez az üzlethez most nincs aktív kupon
-                </Text>
-                <Text style={styles.emptySub}>
-                  A Kupongo radar figyelmeztetett, hogy ne keress feleslegesen a pénztárnál. Ha találtál egy friss kódot ehhez a bolthoz, küldd be a közösségnek!
-                </Text>
+              <View style={styles.noCouponRow}>
+                <Text style={styles.noCouponText}>Ehhez az üzlethez most nincs aktív kupon.</Text>
                 <TouchableOpacity
-                  style={styles.submitBtn}
                   onPress={() => {
                     onClose();
                     onJumpToSubmit();
                   }}
+                  accessibilityRole="button"
                 >
-                  <Text style={styles.submitBtnText}>+ Kupon beküldése</Text>
+                  <Text style={styles.secondaryLinkText}>Kupon beküldése →</Text>
                 </TouchableOpacity>
               </View>
             )}
+
+            {onOpenWatchPreview ? (
+              <TouchableOpacity
+                style={styles.watchLink}
+                activeOpacity={0.82}
+                onPress={() => {
+                  onClose();
+                  onOpenWatchPreview(store);
+                }}
+                accessibilityRole="button"
+              >
+                <Text style={styles.mutedLinkText}>⌚ Okosóra / Wallet Pass előnézet</Text>
+                <Text style={styles.linkArrow}>→</Text>
+              </TouchableOpacity>
+            ) : null}
           </ScrollView>
         </View>
       </View>
@@ -278,324 +290,132 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(9, 7, 20, 0.8)",
+    backgroundColor: "rgba(9, 7, 20, 0.78)",
     justifyContent: "flex-end",
   },
   sheet: {
     backgroundColor: GTA6_THEME.colors.bgMidnight,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: "88%",
-    borderTopWidth: 2,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    maxHeight: "82%",
+    borderTopWidth: 1,
     borderColor: GTA6_THEME.colors.borderPink,
     overflow: "hidden",
   },
   header: {
-    padding: 18,
-  },
-  headerTop: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
+    alignItems: "flex-start",
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 13,
+    backgroundColor: GTA6_THEME.colors.bgSurface,
   },
-  statusChip: {
-    backgroundColor: "rgba(13, 11, 26, 0.72)",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  statusChipText: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 11,
+  headerText: { flex: 1, minWidth: 0 },
+  storeName: {
+    color: GTA6_THEME.colors.textIvory,
+    fontSize: 20,
     fontWeight: "900",
+  },
+  storeMeta: {
+    color: GTA6_THEME.colors.textDusk,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 4,
   },
   closeBtn: {
     color: GTA6_THEME.colors.textIvory,
-    fontSize: 14,
-    fontWeight: "800",
+    fontSize: 19,
+    fontWeight: "700",
+    paddingHorizontal: 4,
   },
-  storeName: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 22,
-    fontWeight: "900",
-  },
-  storeAddr: {
-    color: "rgba(255, 247, 250, 0.85)",
-    fontSize: 12,
-    marginTop: 4,
-  },
-  body: {
-    paddingHorizontal: 16,
-  },
-  bodyContent: {
-    paddingVertical: 16,
-    gap: 12,
-  },
-  loyaltyShortcut: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+  body: { paddingHorizontal: 18 },
+  bodyContent: { paddingTop: 15, paddingBottom: 26, gap: 17 },
+  loyaltyLink: {
+    minHeight: 46,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    borderRadius: 12,
     backgroundColor: GTA6_THEME.colors.successBg,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    borderRadius: 14,
-    padding: 12,
-    gap: 10,
-  },
-  addCardShortcut: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: GTA6_THEME.colors.bgTwilight,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderGold,
-    borderRadius: 14,
-    padding: 12,
-    gap: 10,
+    gap: 8,
   },
-  loyaltyLeft: {
+  loyaltyLinkText: {
     flex: 1,
-  },
-  loyaltyTag: {
     color: GTA6_THEME.colors.turquoise,
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 0.6,
-  },
-  addCardTag: {
-    color: GTA6_THEME.colors.gold,
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 0.6,
-  },
-  loyaltyTitle: {
-    color: GTA6_THEME.colors.textIvory,
     fontSize: 13,
     fontWeight: "800",
-    marginTop: 2,
   },
-  loyaltyBtnPill: {
-    backgroundColor: GTA6_THEME.colors.turquoise,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  loyaltyBtnText: {
-    color: "#090714",
+  linkArrow: { color: GTA6_THEME.colors.turquoise, fontSize: 17, fontWeight: "800" },
+  secondaryLinks: { gap: 8 },
+  secondaryLinkText: {
+    color: GTA6_THEME.colors.turquoise,
     fontSize: 12,
-    fontWeight: "900",
+    fontWeight: "800",
   },
-  addCardPill: {
-    backgroundColor: GTA6_THEME.colors.gold,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  addCardPillText: {
-    color: "#090714",
-    fontSize: 12,
-    fontWeight: "900",
-  },
-  demoCardNotice: {
-    backgroundColor: GTA6_THEME.colors.warningBg,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderGold,
-    borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-  },
-  demoCardNoticeText: {
-    color: GTA6_THEME.colors.gold,
+  mutedLinkText: {
+    color: GTA6_THEME.colors.textDusk,
     fontSize: 11,
     fontWeight: "700",
   },
-  watchBtn: {
-    backgroundColor: GTA6_THEME.colors.bgElevated,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderPink,
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    alignItems: "center",
-  },
-  watchBtnText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  couponBox: {
-    backgroundColor: GTA6_THEME.colors.bgTwilight,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
-    padding: 14,
-  },
-  couponTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  discountPill: {
-    backgroundColor: GTA6_THEME.colors.hotPink,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  discountPillText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 13,
+  couponSection: { gap: 10 },
+  couponPicker: { gap: 5 },
+  couponOption: { gap: 4, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 9 },
+  couponOptionActive: { backgroundColor: GTA6_THEME.colors.bgSurface },
+  couponOptionTitle: { color: GTA6_THEME.colors.textDusk, fontSize: 12, fontWeight: "700" },
+  couponOptionTitleActive: { color: GTA6_THEME.colors.textIvory },
+  sectionTitle: {
+    color: GTA6_THEME.colors.textDusk,
+    fontSize: 10,
     fontWeight: "900",
+    letterSpacing: 0.7,
+    textTransform: "uppercase",
   },
-  verifiedTag: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 12,
-    fontWeight: "700",
-  },
+  couponItem: { gap: 8 },
+  divider: { height: 1, backgroundColor: GTA6_THEME.colors.borderSubtle, marginVertical: 3 },
   couponTitle: {
     color: GTA6_THEME.colors.textIvory,
     fontSize: 15,
     fontWeight: "800",
-    marginBottom: 4,
+    lineHeight: 20,
   },
-  couponNote: {
-    color: GTA6_THEME.colors.textDusk,
+  couponMetaRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
+  discountBadge: {
+    color: GTA6_THEME.colors.hotPink,
     fontSize: 12,
-    marginBottom: 10,
-  },
-  appRedirectBox: {
-    backgroundColor: GTA6_THEME.colors.bgInset,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    borderRadius: 12,
-    padding: 12,
-    gap: 8,
-  },
-  appRedirectHeader: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 10,
     fontWeight: "900",
-    letterSpacing: 0.7,
   },
-  appRedirectSub: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  appRedirectBtn: {
-    backgroundColor: GTA6_THEME.colors.turquoise,
-    borderRadius: 10,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-    alignItems: "center",
-  },
-  appRedirectBtnText: {
-    color: "#090714",
-    fontSize: 13,
-    fontWeight: "900",
-    textAlign: "center",
-  },
-  inlineCardBtn: {
-    backgroundColor: GTA6_THEME.colors.bgElevated,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    borderRadius: 10,
-    paddingVertical: 9,
-    paddingHorizontal: 12,
-    alignItems: "center",
-  },
-  inlineCardBtnText: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  copyBtn: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: GTA6_THEME.colors.bgInset,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    borderStyle: "dashed",
-    borderRadius: 10,
+  expiry: { color: GTA6_THEME.colors.textMuted, fontSize: 10, fontWeight: "600" },
+  couponNote: { color: GTA6_THEME.colors.textDusk, fontSize: 11, lineHeight: 15 },
+  primaryAction: {
+    minHeight: 44,
     paddingHorizontal: 14,
     paddingVertical: 10,
-  },
-  copyBtnCode: {
-    color: GTA6_THEME.colors.gold,
-    fontSize: 15,
-    fontWeight: "900",
-    letterSpacing: 1,
-  },
-  copyBtnHint: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  webLinkBtn: {
-    marginTop: 8,
-    backgroundColor: GTA6_THEME.colors.bgElevated,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    borderRadius: 10,
-    paddingVertical: 9,
-    paddingHorizontal: 12,
-    alignItems: "center",
-  },
-  webLinkBtnText: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  redeemBtn: {
-    marginTop: 8,
+    borderRadius: 11,
     backgroundColor: GTA6_THEME.colors.hotPink,
-    borderRadius: 10,
-    paddingVertical: 10,
     alignItems: "center",
+    justifyContent: "center",
   },
-  redeemBtnText: {
+  primaryActionText: {
     color: GTA6_THEME.colors.textIvory,
     fontSize: 12,
     fontWeight: "900",
+    textAlign: "center",
   },
-  expiry: {
-    color: GTA6_THEME.colors.textMuted,
-    fontSize: 11,
-    marginTop: 8,
-  },
-  emptyBox: {
-    backgroundColor: GTA6_THEME.colors.bgTwilight,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderGold,
-    padding: 20,
+  quietAction: { alignSelf: "center", paddingVertical: 4, paddingHorizontal: 8 },
+  quietActionText: { color: GTA6_THEME.colors.textMuted, fontSize: 10, fontWeight: "700" },
+  officialLink: { alignSelf: "center", paddingVertical: 3, paddingHorizontal: 8 },
+  officialLinkText: { color: GTA6_THEME.colors.turquoise, fontSize: 10, fontWeight: "700" },
+  noCouponRow: { gap: 9, paddingVertical: 5 },
+  noCouponText: { color: GTA6_THEME.colors.textDusk, fontSize: 12 },
+  watchLink: {
+    minHeight: 40,
+    flexDirection: "row",
     alignItems: "center",
-  },
-  emptyTitle: {
-    color: GTA6_THEME.colors.gold,
-    fontSize: 16,
-    fontWeight: "800",
-    textAlign: "center",
-    marginBottom: 8,
-  },
-  emptySub: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 19,
-    marginBottom: 16,
-  },
-  submitBtn: {
-    backgroundColor: GTA6_THEME.colors.hotPink,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-    borderRadius: 10,
-  },
-  submitBtnText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 13,
-    fontWeight: "800",
+    justifyContent: "space-between",
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: GTA6_THEME.colors.borderSubtle,
   },
 });

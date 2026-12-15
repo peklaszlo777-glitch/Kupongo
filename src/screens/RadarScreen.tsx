@@ -77,7 +77,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
   onOpenLoyaltyCard,
 }) => {
   const [showDemoLocations, setShowDemoLocations] = useState(false);
-  const [spatialView, setSpatialView] = useState<"map" | "radar">("map");
+  const [spatialView, setSpatialView] = useState<"map" | "radar">("radar");
   const couponProximities = useMemo(
     () => proximities.filter((item) => item.hasCoupons),
     [proximities]
@@ -179,22 +179,9 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
           <Text style={styles.eyebrow}>KÖRNYÉKED</Text>
           <Text style={styles.sectionTitle}>Kupon Radar</Text>
         </View>
-        <View style={styles.radarCount}>
-          <Text style={styles.radarCountText}>{couponProximities.length} üzlet</Text>
-        </View>
       </View>
 
       <View style={styles.spatialModeRow}>
-        <TouchableOpacity
-          style={[styles.spatialModeButton, spatialView === "map" && styles.spatialModeButtonActive]}
-          activeOpacity={0.82}
-          onPress={() => setSpatialView("map")}
-          accessibilityRole="button"
-          accessibilityState={{ selected: spatialView === "map" }}
-        >
-          <AppIcon name="map" size={14} color={spatialView === "map" ? KUPONGO_THEME.colors.turquoise : KUPONGO_THEME.colors.textDusk} />
-          <Text style={[styles.spatialModeText, spatialView === "map" && styles.spatialModeTextActive]}>Google Térkép</Text>
-        </TouchableOpacity>
         <TouchableOpacity
           style={[styles.spatialModeButton, spatialView === "radar" && styles.spatialModeButtonActive]}
           activeOpacity={0.82}
@@ -204,6 +191,16 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
         >
           <AppIcon name="radar" size={14} color={spatialView === "radar" ? KUPONGO_THEME.colors.turquoise : KUPONGO_THEME.colors.textDusk} />
           <Text style={[styles.spatialModeText, spatialView === "radar" && styles.spatialModeTextActive]}>Animált radar</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.spatialModeButton, spatialView === "map" && styles.spatialModeButtonActive]}
+          activeOpacity={0.82}
+          onPress={() => setSpatialView("map")}
+          accessibilityRole="button"
+          accessibilityState={{ selected: spatialView === "map" }}
+        >
+          <AppIcon name="map" size={14} color={spatialView === "map" ? KUPONGO_THEME.colors.turquoise : KUPONGO_THEME.colors.textDusk} />
+          <Text style={[styles.spatialModeText, spatialView === "map" && styles.spatialModeTextActive]}>Google Térkép</Text>
         </TouchableOpacity>
       </View>
 
@@ -396,8 +393,6 @@ const styles = StyleSheet.create({
   radarHeadingText: { gap: 2 },
   eyebrow: { color: KUPONGO_THEME.colors.turquoise, fontSize: 9, fontWeight: "800", letterSpacing: 1 },
   sectionTitle: { color: KUPONGO_THEME.colors.textIvory, fontSize: 17, fontWeight: "800" },
-  radarCount: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: KUPONGO_THEME.colors.bgElevated },
-  radarCountText: { color: KUPONGO_THEME.colors.textDusk, fontSize: 10, fontWeight: "700" },
   spatialModeRow: { flexDirection: "row", alignSelf: "flex-start", gap: 6, padding: 4, borderRadius: 13, backgroundColor: KUPONGO_THEME.colors.bgSurface, borderWidth: 1, borderColor: KUPONGO_THEME.colors.borderSubtle },
   spatialModeButton: { minHeight: 34, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, borderRadius: 10 },
   spatialModeButtonActive: { backgroundColor: KUPONGO_THEME.colors.bgElevated },
