@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { INITIAL_LOYALTY_CARDS, LOYALTY_BRAND_PRESETS } from "../data/malls";
+import { LOYALTY_BRAND_PRESETS } from "../data/malls";
 import {
   LoyaltyCard,
   RedemptionRecord,
@@ -8,8 +8,9 @@ import {
   SavingsStats,
   ViceRank,
 } from "../types/coupon";
+import { deleteStoredLoyaltyImage } from "./loyaltyImageStorage";
 
-const LOYALTY_CARDS_KEY = "kupongo.loyalty.cards.v1";
+export const LOYALTY_CARDS_KEY = "kupongo.loyalty.cards.v1";
 const SAVINGS_STATS_KEY = "kupongo.savings.stats.v1";
 
 export const DEFAULT_SAVINGS_STATS: SavingsStats = {
@@ -22,66 +23,12 @@ export const DEFAULT_SAVINGS_STATS: SavingsStats = {
   recentRedemptions: [],
 };
 
-export interface BarcodeSegment {
-  dark: boolean;
-  width: number;
-}
-
-const DIGIT_PATTERNS = [
-  [3, 2, 1, 1],
-  [2, 2, 2, 1],
-  [2, 1, 2, 2],
-  [1, 4, 1, 1],
-  [1, 1, 3, 2],
-  [1, 2, 3, 1],
-  [1, 1, 1, 4],
-  [1, 3, 1, 2],
-  [1, 2, 1, 3],
-  [3, 1, 1, 2],
-];
-
-export function encodeBarcodeBars(digits: string): BarcodeSegment[] {
-  const clean = (digits || "5990001204882").trim();
-  const segments: BarcodeSegment[] = [
-    // Left guard: 1-0-1
-    { dark: true, width: 2 },
-    { dark: false, width: 2 },
-    { dark: true, width: 2 },
-  ];
-
-  const chars = clean.split("");
-  const mid = Math.floor(chars.length / 2);
-
-  chars.forEach((ch, idx) => {
-    if (idx === mid && chars.length >= 6) {
-      // Center guard: 0-1-0-1-0
-      segments.push(
-        { dark: false, width: 2 },
-        { dark: true, width: 2 },
-        { dark: false, width: 2 },
-        { dark: true, width: 2 },
-        { dark: false, width: 2 }
-      );
-    }
-    const code = ch.charCodeAt(0);
-    const val = ch >= "0" && ch <= "9" ? Number(ch) : code % 10;
-    const pat = DIGIT_PATTERNS[val] ?? DIGIT_PATTERNS[0];
-    pat.forEach((w, pIdx) => {
-      segments.push({
-        dark: pIdx % 2 === 0,
-        width: w * 1.6,
-      });
-    });
-  });
-
-  // Right guard: 1-0-1
-  segments.push(
-    { dark: true, width: 2 },
-    { dark: false, width: 2 },
-    { dark: true, width: 2 }
-  );
-
-  return segments;
+function normalizeMatchText(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
 }
 
 export function computeViceRank(xp: number): ViceRank {
@@ -143,14 +90,69 @@ export function estimateSavingFromBadge(label: string, minSpendHuf = 0): number 
   return 1500;
 }
 
+function deriveBrandMeta(brandName: string, accentHex?: string, note?: string) {
+  const brand = brandName.trim();
+  const preset = LOYALTY_BRAND_PRESETS.find(
+    (p) => normalizeMatchText(p.brandName) === normalizeMatchText(brand)
+  );
+  const words = brand.split(/\s+/).filter(Boolean);
+  const derivedShort =
+    preset?.brandShort ??
+    (words.length >= 2
+      ? `${words[0][0]}${words[1][0]}`.toUpperCase()
+      : brand.slice(0, 2).toUpperCase());
+
+  const keywordSet = new Set<string>([
+    ...(preset?.matchKeywords ?? []),
+    brand.toLowerCase(),
+    normalizeMatchText(brand),
+  ]);
+
+  return {
+    brand,
+    brandShort: derivedShort || "KP",
+    accentHex: accentHex || preset?.accentHex || "#3FD0B8",
+    matchKeywords: Array.from(keywordSet).filter(Boolean),
+    note: note?.trim() || preset?.defaultNote || "Mutasd fel a pénztárnál!",
+  };
+}
+
+function normalizeLoadedCard(raw: Partial<LoyaltyCard>, idx: number): LoyaltyCard | null {
+  const brandName = (raw.brandName || "").trim();
+  if (!brandName) return null;
+  const meta = deriveBrandMeta(brandName, raw.accentHex, raw.note);
+  const existingKeywords = Array.isArray(raw.matchKeywords)
+    ? raw.matchKeywords.filter((k): k is string => typeof k === "string" && k.trim().length > 0)
+    : [];
+
+  return {
+    id: raw.id || `lc-migrated-${idx}-${Date.now()}`,
+    brandName: meta.brand,
+    brandShort: raw.brandShort || meta.brandShort,
+    cardNumber: raw.cardNumber ? String(raw.cardNumber).trim() : undefined,
+    imageUri: raw.imageUri ? String(raw.imageUri) : undefined,
+    imageMimeType: raw.imageMimeType ? String(raw.imageMimeType) : undefined,
+    imageFileName: raw.imageFileName ? String(raw.imageFileName) : undefined,
+    accentHex: raw.accentHex || meta.accentHex,
+    matchKeywords: existingKeywords.length > 0 ? existingKeywords : meta.matchKeywords,
+    note: raw.note?.trim() || meta.note,
+    createdAtIso: raw.createdAtIso || new Date().toISOString(),
+    updatedAtIso: raw.updatedAtIso,
+    isDemo: raw.isDemo,
+  };
+}
+
 export async function loadLoyaltyCards(): Promise<LoyaltyCard[]> {
   try {
     const raw = await AsyncStorage.getItem(LOYALTY_CARDS_KEY);
-    if (!raw) return INITIAL_LOYALTY_CARDS;
-    const parsed = JSON.parse(raw) as LoyaltyCard[];
-    return Array.isArray(parsed) ? parsed : INITIAL_LOYALTY_CARDS;
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Array<Partial<LoyaltyCard>>;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((item, idx) => normalizeLoadedCard(item, idx))
+      .filter((c): c is LoyaltyCard => c !== null);
   } catch {
-    return INITIAL_LOYALTY_CARDS;
+    return [];
   }
 }
 
@@ -163,32 +165,82 @@ export async function saveLoyaltyCards(cards: LoyaltyCard[]): Promise<void> {
 }
 
 export function createLoyaltyCard(input: {
+  id?: string;
   brandName: string;
-  cardNumber: string;
+  imageUri?: string;
+  imageMimeType?: string;
+  imageFileName?: string;
+  cardNumber?: string;
   accentHex?: string;
   note?: string;
 }): LoyaltyCard {
-  const brand = input.brandName.trim();
-  const preset = LOYALTY_BRAND_PRESETS.find(
-    (p) => p.brandName.toLowerCase() === brand.toLowerCase()
-  );
-  const words = brand.split(/\s+/).filter(Boolean);
-  const derivedShort =
-    preset?.brandShort ??
-    (words.length >= 2
-      ? `${words[0][0]}${words[1][0]}`.toUpperCase()
-      : brand.slice(0, 2).toUpperCase());
+  const meta = deriveBrandMeta(input.brandName, input.accentHex, input.note);
+  const nowIso = new Date().toISOString();
 
   return {
-    id: `lc-${Date.now()}`,
-    brandName: brand,
-    brandShort: derivedShort,
-    cardNumber: input.cardNumber.trim(),
-    accentHex: input.accentHex || preset?.accentHex || "#46BFA8",
-    matchKeywords: preset?.matchKeywords ?? [brand.toLowerCase()],
-    note: input.note?.trim() || preset?.defaultNote || "Mutasd fel a pénztárnál!",
-    createdAtIso: new Date().toISOString(),
+    id: input.id || `lc-${Date.now()}`,
+    brandName: meta.brand,
+    brandShort: meta.brandShort,
+    cardNumber: input.cardNumber?.trim() || undefined,
+    imageUri: input.imageUri,
+    imageMimeType: input.imageMimeType,
+    imageFileName: input.imageFileName,
+    accentHex: meta.accentHex,
+    matchKeywords: meta.matchKeywords,
+    note: meta.note,
+    createdAtIso: nowIso,
+    updatedAtIso: nowIso,
   };
+}
+
+export function updateLoyaltyCard(
+  existing: LoyaltyCard,
+  patch: {
+    brandName: string;
+    imageUri?: string;
+    imageMimeType?: string;
+    imageFileName?: string;
+    cardNumber?: string;
+    accentHex?: string;
+    note?: string;
+  }
+): LoyaltyCard {
+  const meta = deriveBrandMeta(patch.brandName, patch.accentHex, patch.note);
+  return {
+    ...existing,
+    brandName: meta.brand,
+    brandShort: meta.brandShort,
+    accentHex: meta.accentHex,
+    matchKeywords: meta.matchKeywords,
+    note: meta.note,
+    cardNumber:
+      patch.cardNumber !== undefined
+        ? patch.cardNumber.trim() || undefined
+        : existing.cardNumber,
+    imageUri: patch.imageUri !== undefined ? patch.imageUri : existing.imageUri,
+    imageMimeType:
+      patch.imageMimeType !== undefined ? patch.imageMimeType : existing.imageMimeType,
+    imageFileName:
+      patch.imageFileName !== undefined ? patch.imageFileName : existing.imageFileName,
+    updatedAtIso: new Date().toISOString(),
+    isDemo: false,
+  };
+}
+
+export async function removeLoyaltyCardWithAsset(
+  cards: LoyaltyCard[],
+  cardId: string
+): Promise<LoyaltyCard[]> {
+  const target = cards.find((c) => c.id === cardId);
+  const next = cards.filter((c) => c.id !== cardId);
+  await saveLoyaltyCards(next);
+  if (target?.imageUri) {
+    const stillReferenced = next.some((c) => c.imageUri === target.imageUri);
+    if (!stillReferenced) {
+      await deleteStoredLoyaltyImage(target.imageUri);
+    }
+  }
+  return next;
 }
 
 export function findMatchingLoyaltyCardForStore(
@@ -196,17 +248,45 @@ export function findMatchingLoyaltyCardForStore(
   cards: LoyaltyCard[]
 ): LoyaltyCard | null {
   if (!store || cards.length === 0) return null;
-  const target = store.name.toLowerCase();
+  const target = normalizeMatchText(store.name);
+  if (!target) return null;
+
+  const matches: LoyaltyCard[] = [];
   for (const card of cards) {
-    if (card.matchKeywords.some((kw) => target.includes(kw.toLowerCase()))) {
-      return card;
-    }
-    const brandToken = card.brandName.replace("+", "").trim().toLowerCase();
-    if (brandToken && target.includes(brandToken)) {
-      return card;
+    const keywordMatch = card.matchKeywords.some((kw) => {
+      const cleanKw = normalizeMatchText(kw);
+      return cleanKw.length > 0 && target.includes(cleanKw);
+    });
+    const brandToken = normalizeMatchText(card.brandName.replace(/\+/g, ""));
+    const brandMatch = brandToken.length > 0 && target.includes(brandToken);
+    if (keywordMatch || brandMatch) {
+      matches.push(card);
     }
   }
-  return null;
+
+  if (matches.length === 0) return null;
+  // Prefer cards that have a real uploaded image (and non-demo cards)
+  return (
+    matches.find((c) => Boolean(c.imageUri) && !c.isDemo) ??
+    matches.find((c) => !c.isDemo) ??
+    matches[0]
+  );
+}
+
+export function getStoresWithMatchingLoyaltyCards(
+  stores: RetailStore[],
+  cards: LoyaltyCard[]
+): Array<{ store: RetailStore; card: LoyaltyCard }> {
+  const realCards = cards.filter((c) => !c.isDemo);
+  if (realCards.length === 0) return [];
+  const result: Array<{ store: RetailStore; card: LoyaltyCard }> = [];
+  for (const store of stores) {
+    const card = findMatchingLoyaltyCardForStore(store, realCards);
+    if (card) {
+      result.push({ store, card });
+    }
+  }
+  return result;
 }
 
 export async function loadSavingsStats(): Promise<SavingsStats> {

@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,13 +9,13 @@ import {
   View,
 } from "react-native";
 
-import { BarcodeView } from "../components/BarcodeView";
 import {
   isDemoLoyaltyCard,
   openExternalTarget,
   resolveRedirectDestination,
 } from "../services/appRedirectService";
 import { formatDistanceHu } from "../services/nearbyOsmService";
+import { resolveLoyaltyImageUri } from "../services/loyaltyImageStorage";
 import { findMatchingLoyaltyCardForStore } from "../services/walletService";
 import { GTA6_THEME } from "../theme/gta6Theme";
 import {
@@ -39,6 +40,34 @@ interface WatchModeScreenProps {
 }
 
 type WatchTab = "nearby" | "cards" | "savings";
+
+const WatchLoyaltyImage: React.FC<{ imageUri?: string; height?: number }> = ({
+  imageUri,
+  height = 68,
+}) => {
+  const [resolvedUri, setResolvedUri] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    resolveLoyaltyImageUri(imageUri)
+      .then((uri) => {
+        if (active) setResolvedUri(uri);
+      })
+      .catch(() => {
+        if (active) setResolvedUri(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [imageUri]);
+
+  return resolvedUri ? (
+    <Image
+      source={{ uri: resolvedUri }}
+      style={{ width: "100%", height, backgroundColor: "#FFFFFF", borderRadius: 8 }}
+      resizeMode="contain"
+    />
+  ) : null;
+};
 
 export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
   isRoundWatch,
@@ -125,9 +154,15 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
         </View>
 
         {hasRealCard && matchingCard && (
-          <View style={styles.barcodeCard}>
-            <Text style={styles.barcodeBrand}>{matchingCard.brandName}</Text>
-            <BarcodeView digits={matchingCard.cardNumber} height={36} compact />
+          <View style={styles.loyaltyCardPanel}>
+            <Text style={styles.loyaltyCardBrand}>{matchingCard.brandName}</Text>
+            {matchingCard.imageUri ? (
+              <WatchLoyaltyImage imageUri={matchingCard.imageUri} height={68} />
+            ) : (
+              <Text style={styles.cardImageMissing}>
+                Ehhez a kártyához még nincs eredeti kép mentve.
+              </Text>
+            )}
           </View>
         )}
 
@@ -194,9 +229,15 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
           <Text style={styles.backPillText}>← Kártyák</Text>
         </TouchableOpacity>
 
-        <View style={styles.barcodeCard}>
-          <Text style={styles.barcodeBrand}>{selectedCard.brandName}</Text>
-          <BarcodeView digits={selectedCard.cardNumber} height={42} compact />
+        <View style={styles.loyaltyCardPanel}>
+          <Text style={styles.loyaltyCardBrand}>{selectedCard.brandName}</Text>
+          {selectedCard.imageUri ? (
+            <WatchLoyaltyImage imageUri={selectedCard.imageUri} height={92} />
+          ) : (
+            <Text style={styles.cardImageMissing}>
+              Nincs eredeti kártyakép. A telefonos tárcában tölts fel fotót vagy képernyőképet.
+            </Text>
+          )}
           {Boolean(selectedCard.note) && (
             <Text style={styles.cardNote}>{selectedCard.note}</Text>
           )}
@@ -322,7 +363,7 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
                     {card.brandName}
                   </Text>
                   <Text style={styles.storeMeta} numberOfLines={1}>
-                    {card.cardNumber}
+                    {card.imageUri ? "Eredeti kártyakép" : "Kártyakép nincs feltöltve"}
                   </Text>
                 </View>
                 <Text style={styles.chevron}>›</Text>
@@ -505,7 +546,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 14,
   },
-  barcodeCard: {
+  loyaltyCardPanel: {
     backgroundColor: "#141226",
     borderRadius: 14,
     padding: 8,
@@ -514,10 +555,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.borderSubtle,
   },
-  barcodeBrand: {
+  loyaltyCardBrand: {
     color: "#FFFFFF",
     fontSize: 11,
     fontWeight: "900",
+  },
+  cardImageMissing: {
+    color: GTA6_THEME.colors.textDusk,
+    fontSize: 10,
+    lineHeight: 15,
+    textAlign: "center",
   },
   cardNote: {
     color: GTA6_THEME.colors.textMuted,

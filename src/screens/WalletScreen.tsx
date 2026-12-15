@@ -1,30 +1,25 @@
 import React, { useEffect, useState } from "react";
 import {
-  Linking,
+  Image,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 
+import { AppIcon } from "../components/AppIcon";
 import { OnlineCouponCard } from "../components/OnlineCouponCard";
 import { SavingsRankCard } from "../components/SavingsRankCard";
-import { LOYALTY_BRAND_PRESETS } from "../data/malls";
-import { isDemoLoyaltyCard } from "../services/appRedirectService";
+import { resolveLoyaltyImageUri } from "../services/loyaltyImageStorage";
 import { GTA6_THEME } from "../theme/gta6Theme";
 import {
   LoyaltyCard,
   OnlineCategory,
   OnlineCoupon,
-  RadarSettings,
   SavingsStats,
 } from "../types/coupon";
-
-const PRIVACY_POLICY_URL =
-  "https://peklaszlo777-glitch.github.io/Kupongo/privacy.html";
 
 interface WalletScreenProps {
   stats: SavingsStats;
@@ -32,20 +27,8 @@ interface WalletScreenProps {
   savedCoupons: OnlineCoupon[];
   savedIds: string[];
   copiedCode: string | null;
-  settings: RadarSettings;
-  prefillCardRequest?: { brandName: string; requestId: number } | null;
-  onUpdateSettings: (next: RadarSettings) => void;
-  onClearCooldowns: () => void;
-  onClearAllLocalData?: () => Promise<void> | void;
   onOpenLoyaltyCard: (card: LoyaltyCard) => void;
-  onOpenScanner: () => void;
-  onOpenOnboarding: () => void;
-  onAddLoyaltyCard: (input: {
-    brandName: string;
-    cardNumber: string;
-    accentHex?: string;
-    note?: string;
-  }) => void;
+  onRequestCardUpload: (brandName?: string) => void;
   onDeleteLoyaltyCard: (cardId: string) => void;
   onCopyCode: (coupon: OnlineCoupon) => void;
   onToggleSave: (couponId: string) => void;
@@ -61,13 +44,6 @@ interface WalletScreenProps {
   }) => void;
 }
 
-const RADIUS_CHOICES = [50, 100, 150, 250, 300];
-const COOLDOWN_CHOICES = [
-  { hours: 0, label: "Mindig jelez" },
-  { hours: 4, label: "4 óra" },
-  { hours: 12, label: "12 óra" },
-  { hours: 24, label: "24 óra" },
-];
 const SUBMIT_CATS: OnlineCategory[] = [
   "Elektronika",
   "Szépség & Drogéria",
@@ -77,21 +53,63 @@ const SUBMIT_CATS: OnlineCategory[] = [
   "Utazás",
 ];
 
+const LoyaltyCardTile: React.FC<{
+  card: LoyaltyCard;
+  onPress: () => void;
+}> = ({ card, onPress }) => {
+  const [imageUri, setImageUri] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    resolveLoyaltyImageUri(card.imageUri)
+      .then((uri) => {
+        if (active) setImageUri(uri);
+      })
+      .catch(() => {
+        if (active) setImageUri(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [card.imageUri]);
+
+  return (
+    <TouchableOpacity
+      activeOpacity={0.84}
+      style={[styles.loyaltyTile, { borderColor: card.accentHex }]}
+      onPress={onPress}
+    >
+      <View style={styles.tilePreview}>
+        {imageUri ? (
+          <Image source={{ uri: imageUri }} style={styles.tilePreviewImage} resizeMode="contain" />
+        ) : (
+          <View style={styles.tilePreviewEmpty}>
+            <AppIcon name="image" size={22} color={GTA6_THEME.colors.textMuted} />
+            <Text style={styles.tilePreviewEmptyText}>Kép hozzáadása</Text>
+          </View>
+        )}
+      </View>
+      <View style={styles.tileBrandRow}>
+        <View style={[styles.tileAvatar, { backgroundColor: card.accentHex }]}>
+          <Text style={styles.tileAvatarText}>{card.brandShort}</Text>
+        </View>
+        <Text style={styles.tileBrand} numberOfLines={1}>{card.brandName}</Text>
+      </View>
+      <Text style={styles.tileHint} numberOfLines={1}>
+        {imageUri ? "Eredeti kártyakép megnyitása" : "Koppints a kép feltöltéséhez"}
+      </Text>
+    </TouchableOpacity>
+  );
+};
+
 export const WalletScreen: React.FC<WalletScreenProps> = ({
   stats,
   loyaltyCards,
   savedCoupons,
   savedIds,
   copiedCode,
-  settings,
-  prefillCardRequest,
-  onUpdateSettings,
-  onClearCooldowns,
-  onClearAllLocalData,
   onOpenLoyaltyCard,
-  onOpenScanner,
-  onOpenOnboarding,
-  onAddLoyaltyCard,
+  onRequestCardUpload,
   onDeleteLoyaltyCard,
   onCopyCode,
   onToggleSave,
@@ -99,24 +117,6 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
   onRedeemOnlineCoupon,
   onSubmitCoupon,
 }) => {
-  // Törzsvásárlói kártya űrlap
-  const [showAddCard, setShowAddCard] = useState(false);
-  const [cardBrand, setCardBrand] = useState("dm Active Beauty");
-  const [cardNumber, setCardNumber] = useState("");
-  const [cardNote, setCardNote] = useState("");
-
-  useEffect(() => {
-    if (prefillCardRequest?.brandName) {
-      setCardBrand(prefillCardRequest.brandName);
-      setShowAddCard(true);
-    }
-  }, [prefillCardRequest]);
-
-  // Adatvédelem & helyi adatok kezelése
-  const [showOfflinePolicy, setShowOfflinePolicy] = useState(false);
-  const [confirmClearData, setConfirmClearData] = useState(false);
-  const [dataClearedNotice, setDataClearedNotice] = useState("");
-
   // Közösségi kupon beküldő
   const [storeName, setStoreName] = useState("");
   const [discountLabel, setDiscountLabel] = useState("-15%");
@@ -124,39 +124,6 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
   const [code, setCode] = useState("");
   const [category, setCategory] = useState<OnlineCategory>("Elektronika");
   const [submitNote, setSubmitNote] = useState("");
-
-  const handleAddCard = () => {
-    if (!cardBrand.trim() || !cardNumber.trim()) {
-      return;
-    }
-    const preset = LOYALTY_BRAND_PRESETS.find(
-      (p) => p.brandName.toLowerCase() === cardBrand.trim().toLowerCase()
-    );
-    onAddLoyaltyCard({
-      brandName: cardBrand.trim(),
-      cardNumber: cardNumber.trim(),
-      accentHex: preset?.accentHex,
-      note: cardNote.trim() || preset?.defaultNote,
-    });
-    setCardNumber("");
-    setCardNote("");
-    setShowAddCard(false);
-  };
-
-  const handleClearDataPress = async () => {
-    if (!confirmClearData) {
-      setConfirmClearData(true);
-      setDataClearedNotice("");
-      return;
-    }
-    setConfirmClearData(false);
-    if (onClearAllLocalData) {
-      await onClearAllLocalData();
-    }
-    setDataClearedNotice(
-      "Minden helyi klubkártya, mentett kupon és statisztika törölve. ✓"
-    );
-  };
 
   const handleSubmit = () => {
     if (!storeName.trim() || !title.trim() || !code.trim()) {
@@ -192,74 +159,15 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
           Törzsvásárlói Kártyáim ({loyaltyCards.length})
         </Text>
         <View style={styles.cardActionsRow}>
-          <TouchableOpacity style={styles.scanActionBtn} onPress={onOpenScanner}>
-            <Text style={styles.scanActionText}>💳 Kártyaszám</Text>
-          </TouchableOpacity>
           <TouchableOpacity
             style={styles.smallActionBtn}
-            onPress={() => setShowAddCard((p) => !p)}
+            onPress={() => onRequestCardUpload()}
           >
-            <Text style={styles.smallActionText}>
-              {showAddCard ? "Bezár" : "+ Új kártya"}
-            </Text>
+            <AppIcon name="add" size={17} color="#090714" />
+            <Text style={styles.smallActionText}>Új kártya</Text>
           </TouchableOpacity>
         </View>
       </View>
-
-      {showAddCard && (
-        <View style={[styles.panel, { marginBottom: 12 }]}>
-          <Text style={styles.label}>Gyors márka választás</Text>
-          <ScrollView
-            horizontal
-            nestedScrollEnabled
-            showsHorizontalScrollIndicator={false}
-            style={styles.horizontalScroll}
-            contentContainerStyle={styles.catPickRow}
-          >
-            {LOYALTY_BRAND_PRESETS.map((p) => (
-              <TouchableOpacity
-                key={p.brandName}
-                style={[styles.radBtn, cardBrand === p.brandName && styles.radBtnActive]}
-                onPress={() => setCardBrand(p.brandName)}
-              >
-                <Text
-                  style={[
-                    styles.radText,
-                    cardBrand === p.brandName && styles.radTextActive,
-                  ]}
-                >
-                  {p.brandName}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          <TextInput
-            value={cardBrand}
-            onChangeText={setCardBrand}
-            placeholder="Márka neve (pl. dm Active Beauty)"
-            placeholderTextColor={GTA6_THEME.colors.textMuted}
-            style={styles.input}
-          />
-          <TextInput
-            value={cardNumber}
-            onChangeText={setCardNumber}
-            placeholder="Vonalkód / kártyaszám (pl. 5990004407781)"
-            placeholderTextColor={GTA6_THEME.colors.textMuted}
-            style={styles.input}
-          />
-          <TextInput
-            value={cardNote}
-            onChangeText={setCardNote}
-            placeholder="Megjegyzés (opcionális)"
-            placeholderTextColor={GTA6_THEME.colors.textMuted}
-            style={styles.input}
-          />
-          <TouchableOpacity style={styles.submitBtn} onPress={handleAddCard}>
-            <Text style={styles.submitBtnText}>+ Kártya mentése a tárcába</Text>
-          </TouchableOpacity>
-        </View>
-      )}
 
       <ScrollView
         horizontal
@@ -268,135 +176,14 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
         style={styles.horizontalScroll}
         contentContainerStyle={styles.cardsCarousel}
       >
-        {loyaltyCards.map((card) => {
-          const isDemo = isDemoLoyaltyCard(card);
-          return (
-            <TouchableOpacity
-              key={card.id}
-              activeOpacity={0.85}
-              style={[styles.loyaltyTile, { borderColor: card.accentHex }]}
-              onPress={() => onOpenLoyaltyCard(card)}
-            >
-              <View style={styles.tileTop}>
-                <View style={[styles.tileAvatar, { backgroundColor: card.accentHex }]}>
-                  <Text style={styles.tileAvatarText}>{card.brandShort}</Text>
-                </View>
-                <View style={styles.tileTopRight}>
-                  {isDemo && (
-                    <View style={styles.tileDemoPill}>
-                      <Text style={styles.tileDemoText}>MINTA</Text>
-                    </View>
-                  )}
-                  <TouchableOpacity
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    onPress={() => onDeleteLoyaltyCard(card.id)}
-                  >
-                    <Text style={styles.tileDelete}>✕</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-              <Text style={styles.tileBrand} numberOfLines={1}>
-                {card.brandName}
-              </Text>
-              <Text style={styles.tileCode} numberOfLines={1}>
-                {card.cardNumber}
-              </Text>
-              <Text style={styles.tileHint} numberOfLines={1}>
-                {isDemo ? "Minta • cseréld le!" : "Vonalkód megnyitása →"}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+        {loyaltyCards.map((card) => (
+          <LoyaltyCardTile
+            key={card.id}
+            card={card}
+            onPress={() => onOpenLoyaltyCard(card)}
+          />
+        ))}
       </ScrollView>
-
-      {/* Helyalapú értesítési & Anti-spam beállítások */}
-      <Text style={[styles.sectionTitle, { marginTop: 18 }]}>
-        Radar &amp; Okosóra Beállítások
-      </Text>
-      <View style={styles.panel}>
-        <TouchableOpacity style={styles.wizardBtn} onPress={onOpenOnboarding}>
-          <Text style={styles.wizardBtnText}>
-            📍 GPS &amp; Okosóra engedélyek kezelése
-          </Text>
-        </TouchableOpacity>
-
-        <Text style={styles.label}>Észlelési sugár az üzletek körül</Text>
-        <View style={styles.radiusRow}>
-          {RADIUS_CHOICES.map((r) => {
-            const active = settings.radiusMeters === r;
-            return (
-              <TouchableOpacity
-                key={r}
-                style={[styles.radBtn, active && styles.radBtnActive]}
-                onPress={() => onUpdateSettings({ ...settings, radiusMeters: r })}
-              >
-                <Text style={[styles.radText, active && styles.radTextActive]}>
-                  {r} m
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        <View style={styles.cooldownHeader}>
-          <Text style={styles.label}>Anti-spam értesítési cooldown (ugyanaz a bolt)</Text>
-          <TouchableOpacity onPress={onClearCooldowns}>
-            <Text style={styles.clearLink}>Történet törlése</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={styles.radiusRow}>
-          {COOLDOWN_CHOICES.map((c) => {
-            const active = settings.cooldownHours === c.hours;
-            return (
-              <TouchableOpacity
-                key={c.hours}
-                style={[styles.radBtn, active && styles.radBtnActive]}
-                onPress={() =>
-                  onUpdateSettings({ ...settings, cooldownHours: c.hours })
-                }
-              >
-                <Text style={[styles.radText, active && styles.radTextActive]}>
-                  {c.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        <View style={styles.switchRow}>
-          <View style={styles.switchLabelWrap}>
-            <Text style={styles.switchTitle}>Pláza összefoglaló mód</Text>
-            <Text style={styles.switchSub}>
-              Westend / Allee / Etele / Debrecen / Győr / Szeged belépéskor összesítő kártya.
-            </Text>
-          </View>
-          <Switch
-            value={settings.mallSummaryEnabled}
-            onValueChange={(val) =>
-              onUpdateSettings({ ...settings, mallSummaryEnabled: val })
-            }
-            trackColor={{ false: "#2D274A", true: GTA6_THEME.colors.turquoise }}
-            thumbColor={GTA6_THEME.colors.textIvory}
-          />
-        </View>
-
-        <View style={[styles.switchRow, { borderBottomWidth: 0, paddingBottom: 2 }]}>
-          <View style={styles.switchLabelWrap}>
-            <Text style={styles.switchTitle}>Háttér &amp; Okosóra értesítések</Text>
-            <Text style={styles.switchSub}>
-              Zárt képernyőnél Wear OS órára is küldi a kupon-értesítési gombokat.
-            </Text>
-          </View>
-          <Switch
-            value={settings.backgroundAlertsEnabled}
-            onValueChange={(val) =>
-              onUpdateSettings({ ...settings, backgroundAlertsEnabled: val })
-            }
-            trackColor={{ false: "#2D274A", true: GTA6_THEME.colors.turquoise }}
-            thumbColor={GTA6_THEME.colors.textIvory}
-          />
-        </View>
-      </View>
 
       {/* Mentett kuponok */}
       <Text style={[styles.sectionTitle, { marginTop: 18 }]}>
@@ -485,76 +272,6 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
         {Boolean(submitNote) && <Text style={styles.noteText}>{submitNote}</Text>}
       </View>
 
-      {/* Adatvédelem, Jogi Infó & Saját Adatok Kezelése (Google Play compliance) */}
-      <Text style={[styles.sectionTitle, { marginTop: 18 }]}>
-        Adatvédelem, Jogi Infó &amp; Saját Adatok
-      </Text>
-      <View style={styles.panel}>
-        <Text style={styles.switchSub}>
-          Nincs regisztráció, nincs reklámkövetés. A klubkártyáid és mentett kuponjaid kizárólag a készülékeden tárolódnak. A Kupongo független kedvezménykereső; a feltüntetett márkanevek a jogtulajdonosaik védjegyei.
-        </Text>
-
-        <TouchableOpacity
-          style={styles.wizardBtn}
-          onPress={() => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {})}
-        >
-          <Text style={styles.wizardBtnText}>
-            🔒 Online Adatvédelmi Tájékoztató (HTTPS) ↗
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.wizardBtn,
-            { borderColor: GTA6_THEME.colors.borderTurquoise },
-          ]}
-          onPress={() => setShowOfflinePolicy((p) => !p)}
-        >
-          <Text style={[styles.wizardBtnText, { color: GTA6_THEME.colors.turquoise }]}>
-            {showOfflinePolicy
-              ? "▲ Offline adatkezelési összefoglaló elrejtése"
-              : "📄 Adatkezelési & védjegy nyilatkozat (appban)"}
-          </Text>
-        </TouchableOpacity>
-
-        {showOfflinePolicy && (
-          <Text style={styles.switchSub}>
-            • Helyadatok (GPS előtér / opcionális háttér): kizárólag közeli üzletek lekérdezésére (OpenStreetMap HTTPS) és bolti kuponértesítésre szolgál zárt képernyőnél is. Nem értékesítjük, hirdetésre nem használjuk.{"\n"}
-            • Eszközön tárolt adatok: klubkártya vonalkódok, mentett kuponok, radar sugár és beváltási darabszám helyben az AsyncStorage-ban.{"\n"}
-            • Külső bolti appok: egyes üzletek hivatalos appjának vagy Google Play adatlapjának megnyitásakor az adott cég saját szabályzata érvényes.
-          </Text>
-        )}
-
-        <TouchableOpacity
-          style={[
-            styles.wizardBtn,
-            {
-              borderColor: confirmClearData
-                ? "#FF5A8A"
-                : GTA6_THEME.colors.borderSubtle,
-              backgroundColor: confirmClearData
-                ? "rgba(255, 90, 138, 0.16)"
-                : GTA6_THEME.colors.bgElevated,
-            },
-          ]}
-          onPress={handleClearDataPress}
-        >
-          <Text
-            style={[
-              styles.wizardBtnText,
-              confirmClearData && { color: "#FF5A8A" },
-            ]}
-          >
-            {confirmClearData
-              ? "⚠️ Biztosan törlöd? Koppints újra a végleges törléshez"
-              : "🗑️ Összes helyi adat és kártya törlése"}
-          </Text>
-        </TouchableOpacity>
-
-        {Boolean(dataClearedNotice) && (
-          <Text style={styles.noteText}>{dataClearedNotice}</Text>
-        )}
-      </View>
     </ScrollView>
   );
 };
@@ -599,41 +316,17 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     marginBottom: 8,
   },
-  scanActionBtn: {
-    backgroundColor: GTA6_THEME.colors.bgElevated,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  scanActionText: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 12,
-    fontWeight: "800",
-  },
   smallActionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     backgroundColor: GTA6_THEME.colors.hotPink,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    borderRadius: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
   },
   smallActionText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  wizardBtn: {
-    backgroundColor: GTA6_THEME.colors.bgElevated,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderPink,
-    borderRadius: 10,
-    paddingVertical: 9,
-    paddingHorizontal: 12,
-    alignItems: "center",
-  },
-  wizardBtnText: {
-    color: GTA6_THEME.colors.textIvory,
+    color: "#090714",
     fontSize: 12,
     fontWeight: "800",
   },
@@ -642,70 +335,69 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   loyaltyTile: {
-    width: 168,
-    backgroundColor: GTA6_THEME.colors.bgTwilight,
+    width: 196,
+    backgroundColor: GTA6_THEME.colors.bgSurface,
     borderWidth: 1,
-    borderRadius: 14,
-    padding: 12,
+    borderRadius: 16,
+    padding: 10,
   },
-  tileTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  tileAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+  tilePreview: {
+    height: 92,
+    width: "100%",
+    borderRadius: 10,
+    backgroundColor: "#08070D",
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
+  },
+  tilePreviewImage: { width: "100%", height: "100%" },
+  tilePreviewEmpty: { alignItems: "center", gap: 5 },
+  tilePreviewEmptyText: { color: GTA6_THEME.colors.textMuted, fontSize: 10 },
+  tileBrandRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10 },
+  tileAvatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
   },
   tileAvatarText: {
     color: "#090714",
     fontSize: 12,
     fontWeight: "900",
   },
-  tileTopRight: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  tileDemoPill: {
-    backgroundColor: GTA6_THEME.colors.warningBg,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderGold,
-    borderRadius: 6,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-  },
-  tileDemoText: {
-    color: GTA6_THEME.colors.gold,
-    fontSize: 9,
-    fontWeight: "900",
-  },
-  tileDelete: {
-    color: GTA6_THEME.colors.textMuted,
-    fontSize: 14,
-    fontWeight: "800",
-  },
   tileBrand: {
     color: GTA6_THEME.colors.textIvory,
-    fontSize: 14,
-    fontWeight: "900",
-  },
-  tileCode: {
-    color: GTA6_THEME.colors.gold,
-    fontSize: 11,
-    fontWeight: "700",
-    marginTop: 2,
-    letterSpacing: 0.6,
+    fontSize: 13,
+    fontWeight: "800",
+    flex: 1,
   },
   tileHint: {
     color: GTA6_THEME.colors.turquoise,
-    fontSize: 11,
-    fontWeight: "800",
+    fontSize: 10,
+    fontWeight: "700",
     marginTop: 8,
+  },
+  radBtn: {
+    backgroundColor: GTA6_THEME.colors.bgElevated,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderSubtle,
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  radBtnActive: {
+    backgroundColor: GTA6_THEME.colors.hotPink,
+    borderColor: GTA6_THEME.colors.hotPink,
+  },
+  radText: {
+    color: GTA6_THEME.colors.textDusk,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  radTextActive: {
+    color: GTA6_THEME.colors.textIvory,
   },
   panel: {
     backgroundColor: GTA6_THEME.colors.bgTwilight,
@@ -719,65 +411,6 @@ const styles = StyleSheet.create({
     color: GTA6_THEME.colors.textDusk,
     fontSize: 12,
     fontWeight: "700",
-  },
-  cooldownHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 8,
-  },
-  clearLink: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 11,
-    fontWeight: "800",
-  },
-  radiusRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  radBtn: {
-    backgroundColor: GTA6_THEME.colors.bgElevated,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
-    borderRadius: 8,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-  },
-  radBtnActive: {
-    backgroundColor: GTA6_THEME.colors.hotPink,
-    borderColor: GTA6_THEME.colors.hotPink,
-  },
-  radText: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  radTextActive: {
-    color: GTA6_THEME.colors.textIvory,
-  },
-  switchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: GTA6_THEME.colors.borderSubtle,
-    gap: 10,
-  },
-  switchLabelWrap: {
-    flex: 1,
-    minWidth: 0,
-  },
-  switchTitle: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  switchSub: {
-    color: GTA6_THEME.colors.textMuted,
-    fontSize: 11,
-    marginTop: 2,
   },
   emptyText: {
     color: GTA6_THEME.colors.textMuted,

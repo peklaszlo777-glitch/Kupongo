@@ -1,4 +1,5 @@
 import { RetailStore, StoreCategory, StoreCoupon } from "../types/coupon";
+import { LOYALTY_BRAND_PRESETS } from "../data/malls";
 import { findChainRedirect } from "./appRedirectService";
 
 export interface OverpassElement {
@@ -1006,6 +1007,21 @@ export function matchChainCoupons(storeName: string): StoreCoupon[] {
   return [];
 }
 
+function matchesKnownLoyaltyProgram(storeName: string): boolean {
+  const normalized = normalizeText(storeName);
+  if (!normalized) return false;
+
+  return LOYALTY_BRAND_PRESETS.some((preset) =>
+    [preset.brandName, ...preset.matchKeywords].some((keyword) => {
+      const token = normalizeText(keyword);
+      if (!token) return false;
+      return token.length <= 3
+        ? hasBrandToken(normalized, token)
+        : hasBrandToken(normalized, token) || normalized.includes(token);
+    })
+  );
+}
+
 function mapOsmCategory(tags: Record<string, string>): StoreCategory {
   const shop = (tags.shop || "").toLowerCase();
   const amenity = (tags.amenity || "").toLowerCase();
@@ -1237,7 +1253,12 @@ export function parseOsmMapElements(
 
     const id = `osm-${el.type || "n"}-${el.id ?? parsed.length}`;
     const coupons = matchChainCoupons(tags.brand ? `${name} ${tags.brand}` : name);
-    if (coupons.length === 0) continue;
+    // Keep real locations for saved loyalty cards even when this chain has no
+    // current Kupongo coupon. UI coupon lists still filter these stores out.
+    if (
+      coupons.length === 0 &&
+      !matchesKnownLoyaltyProgram(tags.brand ? `${name} ${tags.brand}` : name)
+    ) continue;
 
     parsed.push({
       dist,

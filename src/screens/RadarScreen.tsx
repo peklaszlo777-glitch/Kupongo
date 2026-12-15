@@ -1,6 +1,6 @@
-import { LinearGradient } from "expo-linear-gradient";
-import React from "react";
+import React, { useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,11 +8,12 @@ import {
   View,
 } from "react-native";
 
+import { AppIcon } from "../components/AppIcon";
 import { GtaRadarMap } from "../components/GtaRadarMap";
 import { MallSummaryCard } from "../components/MallSummaryCard";
 import { HUNGARIAN_MALLS } from "../data/malls";
 import { formatDistanceHu } from "../services/nearbyOsmService";
-import { GTA6_THEME } from "../theme/gta6Theme";
+import { KUPONGO_THEME } from "../theme/gta6Theme";
 import {
   MallSummary,
   MallZone,
@@ -67,706 +68,311 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
   onSimulateEnterStore,
   onOpenStore,
 }) => {
-  const couponProximities = proximities.filter((p) => p.hasCoupons);
-
-  const demoWalkTargets = couponProximities
-    .map((p) => p.store)
-    .filter((s) =>
-      [
-        "store-rossmann",
-        "store-mediamarkt",
-        "store-mcdonalds",
-        "store-libri",
-        "store-mediamarkt-allee",
-        "store-rossmann-etele",
-        "store-mediamarkt-debrecen",
-        "store-dm-gyor",
-        "store-rossmann-szeged",
-      ].includes(s.id)
-    );
-
-  const visibleStores =
-    onlyMallFilter && mallSummary
-      ? couponProximities.filter((p) => p.store.mallId === mallSummary.mall.id)
-      : couponProximities;
-
-  const demoSimulatorSections = (
-    <>
-      {/* Magyar plázák és üzletközpontok */}
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Magyar Plázák (kézi helyszínválasztó)</Text>
-        <Text style={styles.sectionSub}>
-          Budapest (Westend, Allee, Aréna, Mammut, Etele) + Debrecen, Győr, Szeged
-        </Text>
-      </View>
-      <ScrollView
-        horizontal
-        nestedScrollEnabled
-        showsHorizontalScrollIndicator={false}
-        style={styles.horizontalScroll}
-        contentContainerStyle={styles.simRow}
-      >
-        {HUNGARIAN_MALLS.map((mall) => {
-          const isCurrent = mallSummary?.mall.id === mall.id;
-          if (isCurrent) {
-            return (
-              <TouchableOpacity
-                key={mall.id}
-                activeOpacity={0.88}
-                onPress={() => onTeleportMall(mall)}
-              >
-                <LinearGradient
-                  colors={GTA6_THEME.gradients.hotDeal}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={[styles.mallPillActive, GTA6_THEME.shadows.glowPink]}
-                >
-                  <Text style={styles.mallPillText}>
-                    {mall.name.replace(" Bevásárlóközpont", "")}
-                  </Text>
-                </LinearGradient>
-              </TouchableOpacity>
-            );
-          }
-          return (
-            <TouchableOpacity
-              key={mall.id}
-              style={styles.mallPill}
-              onPress={() => onTeleportMall(mall)}
-            >
-              <Text style={styles.mallPillText}>
-                {mall.name.replace(" Bevásárlóközpont", "")}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
-
-      {/* Üzletközeli kupon-előnézet */}
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Üzletközeli kupon-előnézet</Text>
-        <Text style={styles.sectionSub}>
-          Nézd meg előre, milyen belépési kuponértesítést ad az alkalmazás az egyes üzleteknél
-        </Text>
-      </View>
-
-      <ScrollView
-        horizontal
-        nestedScrollEnabled
-        showsHorizontalScrollIndicator={false}
-        style={styles.horizontalScroll}
-        contentContainerStyle={styles.simRow}
-      >
-        {demoWalkTargets.map((store) => (
-          <TouchableOpacity
-            key={store.id}
-            style={[styles.simPill, styles.simPillHot]}
-            onPress={() => onSimulateEnterStore(store)}
-          >
-            <Text style={styles.simPillTitle}>{store.name}</Text>
-            <Text style={styles.simPillSub}>{store.coupons.length} kupon</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-    </>
+  const [showDemoLocations, setShowDemoLocations] = useState(false);
+  const couponProximities = useMemo(
+    () => proximities.filter((item) => item.hasCoupons),
+    [proximities]
   );
+  const visibleStores = useMemo(() => {
+    if (onlyMallFilter && mallSummary) {
+      return couponProximities.filter(
+        (item) => item.store.mallId === mallSummary.mall.id
+      );
+    }
+    return couponProximities;
+  }, [couponProximities, onlyMallFilter, mallSummary]);
 
-  const nearbyStoresSection = (
-    <>
-      {/* Közeli boltok listája */}
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>
-          {onlyMallFilter && mallSummary
-            ? `${mallSummary.mall.name} boltjai (${visibleStores.length})`
-            : gpsMode === "live"
-            ? `Kuponos üzletek közeledben (${visibleStores.length})`
-            : `Kuponos üzletek (${visibleStores.length})`}
-        </Text>
-        <Text style={styles.sectionSub}>
-          Csak aktív kuponnal rendelkező boltok · távolság szerint rendezve
-        </Text>
-      </View>
-
-      {visibleStores.map(({ store, distanceMeters: dist, insideZone }) => {
-        const topCoupon = store.coupons[0];
-        const topDiscount = topCoupon?.discountBadge;
-        const isAppRedirect = topCoupon?.redemptionType === "app_redirect";
-        return (
-          <TouchableOpacity
-            key={store.id}
-            activeOpacity={0.85}
-            onPress={() => onOpenStore(store.id)}
-            style={[
-              styles.storeCard,
-              insideZone && styles.storeCardInsideHot,
-            ]}
-          >
-            <LinearGradient
-              colors={GTA6_THEME.gradients.storeAvatarHot}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={[
-                styles.brandAvatar,
-                {
-                  borderColor: GTA6_THEME.colors.borderTurquoise,
-                },
-              ]}
-            >
-              <Text style={styles.brandAvatarText}>{store.brandShort}</Text>
-            </LinearGradient>
-
-            <View style={styles.storeInfo}>
-              <View style={styles.storeTopLine}>
-                <Text style={styles.storeName}>{store.name}</Text>
-                <View style={styles.distChevronRow}>
-                  <Text style={styles.distText}>{formatDistanceHu(dist)}</Text>
-                  <Text style={styles.chevronText}>›</Text>
-                </View>
-              </View>
-              <Text style={styles.storeCategory}>
-                {store.category} • {store.mallName}
-              </Text>
-
-              <View style={styles.badgeRow}>
-                <View
-                  style={[
-                    styles.couponBadge,
-                    {
-                      backgroundColor: GTA6_THEME.colors.successBg,
-                      borderColor: GTA6_THEME.colors.borderTurquoise,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.couponBadgeText,
-                      {
-                        color: GTA6_THEME.colors.turquoise,
-                      },
-                    ]}
-                  >
-                    {isAppRedirect
-                      ? "HIVATALOS APP / KÁRTYA"
-                      : `KUPONKÓD (${store.coupons.length} db)`}
-                  </Text>
-                </View>
-
-                {Boolean(topDiscount) && (
-                  <View style={styles.topDiscountPill}>
-                    <Text style={styles.topDiscountText}>{topDiscount}</Text>
-                  </View>
-                )}
-
-                {insideZone && (
-                  <View style={styles.zoneBadge}>
-                    <Text style={styles.zoneBadgeText}>ZÓNÁN BELÜL</Text>
-                  </View>
-                )}
-              </View>
-            </View>
-          </TouchableOpacity>
-        );
-      })}
-    </>
-  );
+  const demoStores = couponProximities.slice(0, 8);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* GPS / Állapot kártya */}
-      <LinearGradient
-        colors={GTA6_THEME.gradients.radarGlass}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.statusBox}
-      >
-        <View style={styles.statusLeft}>
-          <View style={styles.statusTagRow}>
-            <View style={styles.liveDot} />
-            <Text style={styles.statusTag}>
-              {gpsMode === "live" ? "v2.8 · GPS AKTÍV" : "v2.8 · KÉZI HELYSZÍN"} • COOLDOWN:{" "}
-              {cooldownHours === 0 ? "Ki" : `${cooldownHours}ó`}
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={styles.statusCard}>
+        <View style={styles.statusMain}>
+          <View style={styles.statusTitleRow}>
+            <View
+              style={[
+                styles.statusDot,
+                gpsMode === "live" ? styles.statusDotLive : styles.statusDotDemo,
+              ]}
+            />
+            <Text style={styles.statusEyebrow}>
+              {gpsMode === "live" ? "ÉLŐ HELYADAT" : "PÉLDAHELYSZÍN"}
             </Text>
+            {cooldownHours > 0 ? (
+              <Text style={styles.cooldownLabel}>ÚJRAJELZÉS {cooldownHours}ó</Text>
+            ) : null}
           </View>
-          <Text style={styles.statusText}>{gpsStatusLabel}</Text>
+          <Text style={styles.statusLocation} numberOfLines={2}>
+            {gpsStatusLabel}
+          </Text>
+          {gpsErrorMessage ? (
+            <Text style={styles.errorText}>{gpsErrorMessage}</Text>
+          ) : null}
         </View>
-        <View style={styles.statusActions}>
-          <TouchableOpacity
-            style={styles.watchQuickBtn}
-            activeOpacity={0.85}
-            onPress={onOpenWatchPreview}
-          >
-            <Text style={styles.watchQuickText}>⌚ Óra</Text>
-          </TouchableOpacity>
-          <TouchableOpacity activeOpacity={0.85} onPress={onUseLiveGps}>
-            <LinearGradient
-              colors={GTA6_THEME.gradients.hotDeal}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={[styles.gpsBtn, GTA6_THEME.shadows.glowPink]}
-            >
-              <Text style={styles.gpsBtnText}>
-                {isLocatingGps
-                  ? "⏳ Keresés..."
-                  : gpsMode === "live"
-                  ? "🔄 GPS"
-                  : "📍 Élő GPS"}
-              </Text>
-            </LinearGradient>
-          </TouchableOpacity>
-        </View>
-      </LinearGradient>
-
-      {/* Valódi GPS aktiváló / hiba kártya */}
-      {(gpsMode !== "live" || Boolean(gpsErrorMessage)) && (
-        <View
-          style={[
-            styles.gpsActionBanner,
-            gpsErrorMessage ? styles.gpsActionBannerError : styles.gpsActionBannerPromo,
-          ]}
+        <TouchableOpacity
+          style={styles.gpsButton}
+          activeOpacity={0.84}
+          onPress={onUseLiveGps}
+          accessibilityLabel="Élő GPS frissítése"
         >
-          <Text
-            style={[
-              styles.gpsActionTitle,
-              gpsErrorMessage ? styles.gpsActionTitleError : styles.gpsActionTitlePromo,
-            ]}
-          >
-            {gpsErrorMessage
-              ? "⚠️ GPS helymeghatározási probléma"
-              : "📍 Alapértelmezett helyszín (Westend)"}
-          </Text>
-          <Text style={styles.gpsActionDesc}>
-            {gpsErrorMessage
-              ? gpsErrorMessage
-              : "Jelenleg alapértelmezett budapesti pozíciót látsz. Kapcsold be a helymeghatározást a saját környéked közeli boltjaihoz!"}
-          </Text>
-          <TouchableOpacity activeOpacity={0.88} onPress={onUseLiveGps}>
-            <LinearGradient
-              colors={GTA6_THEME.gradients.hotDeal}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={[styles.gpsActionBtn, GTA6_THEME.shadows.glowPink]}
-            >
-              <Text style={styles.gpsActionBtnText}>
-                {isLocatingGps
-                  ? "⏳ GPS pozíció lekérése..."
-                  : gpsErrorMessage
-                  ? "📍 Helymeghatározás újrapróbálása"
-                  : "📍 VALÓDI GPS BEKAPCSOLÁSA"}
-              </Text>
-            </LinearGradient>
+          {isLocatingGps ? (
+            <ActivityIndicator size="small" color="#09120F" />
+          ) : (
+            <AppIcon name={gpsMode === "live" ? "refresh" : "navigate"} size={19} color="#09120F" />
+          )}
+        </TouchableOpacity>
+      </View>
+
+      {isLoadingRealStores ? (
+        <View style={styles.loadingRow}>
+          <ActivityIndicator size="small" color={KUPONGO_THEME.colors.turquoise} />
+          <Text style={styles.loadingText}>Valós közeli üzletek keresése…</Text>
+        </View>
+      ) : null}
+
+      <View style={styles.quickActions}>
+        <TouchableOpacity style={styles.quickAction} onPress={onOpenOnboarding} activeOpacity={0.82}>
+          <AppIcon name="location" size={17} color={KUPONGO_THEME.colors.turquoise} />
+          <Text style={styles.quickActionText}>Helyadatok</Text>
+          <AppIcon name="chevron-right" size={15} color={KUPONGO_THEME.colors.textMuted} />
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.quickAction} onPress={onOpenWatchPreview} activeOpacity={0.82}>
+          <AppIcon name="watch" size={17} color={KUPONGO_THEME.colors.textDusk} />
+          <Text style={styles.quickActionText}>Óra előnézet</Text>
+          <AppIcon name="chevron-right" size={15} color={KUPONGO_THEME.colors.textMuted} />
+        </TouchableOpacity>
+      </View>
+
+      {cooldownMutedMessage ? (
+        <View style={styles.cooldownNotice}>
+          <Text style={styles.cooldownNoticeText}>{cooldownMutedMessage}</Text>
+          <TouchableOpacity onPress={onClearCooldowns} hitSlop={8}>
+            <Text style={styles.clearNotice}>Törlés</Text>
           </TouchableOpacity>
         </View>
-      )}
+      ) : null}
 
-      {/* Élő OSM közeli üzlet keresés folyamatjelző */}
-      {isLoadingRealStores && (
-        <View style={styles.loadingBanner}>
-          <Text style={styles.loadingBannerText}>
-            🔍 Valós üzletek keresése a GPS pozíciód körül (OpenStreetMap)...
-          </Text>
+      {mallSummary ? (
+        <MallSummaryCard
+          summary={mallSummary}
+          onlyMallFilter={onlyMallFilter}
+          onToggleMallFilter={onToggleMallFilter}
+          onSelectStore={onOpenStore}
+        />
+      ) : null}
+
+      <View style={styles.radarHeading}>
+        <View style={styles.radarHeadingText}>
+          <Text style={styles.eyebrow}>KÖRNYÉKED</Text>
+          <Text style={styles.sectionTitle}>Kupon Radar</Text>
         </View>
-      )}
-
-      {/* Helyadat & okosóra engedélyek */}
-      <TouchableOpacity style={styles.onboardPill} onPress={onOpenOnboarding}>
-        <Text style={styles.onboardText}>
-          📍 Helyadatok &amp; Okosóra beállítás →
-        </Text>
-      </TouchableOpacity>
-
-      {/* Anti-spam cooldown értesítés */}
-      {Boolean(cooldownMutedMessage) && (
-        <View style={styles.cooldownBanner}>
-          <Text style={styles.cooldownText}>{cooldownMutedMessage}</Text>
-          <TouchableOpacity style={styles.resetCdBtn} onPress={onClearCooldowns}>
-            <Text style={styles.resetCdBtnText}>Törlés</Text>
-          </TouchableOpacity>
+        <View style={styles.radarCount}>
+          <Text style={styles.radarCountText}>{couponProximities.length} üzlet</Text>
         </View>
-      )}
+      </View>
 
-      {/* Pláza összefoglaló kártya */}
-      <MallSummaryCard
-        summary={mallSummary}
-        onlyMallFilter={onlyMallFilter}
-        onToggleMallFilter={onToggleMallFilter}
-        onSelectStore={onOpenStore}
-      />
-
-      {/* GTA VI Vice Coast Minimap Radar */}
       <GtaRadarMap
         userLat={userLat}
         userLng={userLng}
         radiusMeters={radiusMeters}
-        proximities={proximities}
+        proximities={visibleStores}
         onSelectStore={onOpenStore}
       />
 
-      {gpsMode === "live" ? (
-        <>
-          {nearbyStoresSection}
-          {demoSimulatorSections}
-        </>
+      <View style={styles.listHeading}>
+        <View style={styles.listTitleWrap}>
+          <Text style={styles.sectionTitle}>
+            {onlyMallFilter && mallSummary
+              ? mallSummary.mall.name.replace(" Bevásárlóközpont", "")
+              : "Üzletek a közelben"}
+          </Text>
+          <Text style={styles.sectionSub}>Távolság szerint rendezve</Text>
+        </View>
+        <Text style={styles.listCount}>{visibleStores.length}</Text>
+      </View>
+
+      {visibleStores.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <View style={styles.emptyIcon}>
+            <AppIcon name="search" size={19} color={KUPONGO_THEME.colors.textDusk} />
+          </View>
+          <Text style={styles.emptyTitle}>Itt még nincs kuponos üzletadat</Text>
+          <Text style={styles.emptyText}>
+            Kapcsold be az élő GPS-t, hogy a Kupongo a környék valós üzleteit keresse.
+          </Text>
+        </View>
       ) : (
-        <>
-          {demoSimulatorSections}
-          {nearbyStoresSection}
-        </>
+        visibleStores.slice(0, 24).map(({ store, distanceMeters, insideZone }) => {
+          const topCoupon = store.coupons[0];
+          const isAppRedirect = topCoupon?.redemptionType === "app_redirect";
+          return (
+            <TouchableOpacity
+              key={store.id}
+              style={styles.storeCard}
+              activeOpacity={0.84}
+              onPress={() => onOpenStore(store.id)}
+            >
+              <View style={[styles.storeMark, insideZone && styles.storeMarkInside]}>
+                <Text style={styles.storeMarkText}>{store.brandShort}</Text>
+              </View>
+              <View style={styles.storeInfo}>
+                <View style={styles.storeNameRow}>
+                  <Text style={styles.storeName} numberOfLines={1}>{store.name}</Text>
+                  <Text style={styles.storeDistance}>{formatDistanceHu(distanceMeters)}</Text>
+                </View>
+                <Text style={styles.storeMeta} numberOfLines={1}>
+                  {store.category} · {store.mallName}
+                </Text>
+                <View style={styles.storeFooter}>
+                  <View style={styles.couponPill}>
+                    <AppIcon name="bookmark" size={12} color={KUPONGO_THEME.colors.hotPink} />
+                    <Text style={styles.couponPillText}>
+                      {isAppRedirect ? "Hivatalos app" : `${store.coupons.length} aktív kupon`}
+                    </Text>
+                  </View>
+                  {topCoupon?.discountBadge ? (
+                    <Text style={styles.discountBadge}>{topCoupon.discountBadge}</Text>
+                  ) : null}
+                  {insideZone ? <Text style={styles.insideLabel}>KÖZEL</Text> : null}
+                </View>
+              </View>
+              <AppIcon name="chevron-right" size={18} color={KUPONGO_THEME.colors.textMuted} />
+            </TouchableOpacity>
+          );
+        })
       )}
+
+      {gpsMode === "demo" ? (
+        <View style={styles.demoSection}>
+          <TouchableOpacity
+            style={styles.demoHeader}
+            onPress={() => setShowDemoLocations((visible) => !visible)}
+            activeOpacity={0.82}
+          >
+            <View style={styles.demoHeaderText}>
+              <Text style={styles.demoTitle}>Próbáld ki a demóhelyszíneket</Text>
+              <Text style={styles.sectionSub}>Nem élő GPS-adatok</Text>
+            </View>
+            <AppIcon
+              name={showDemoLocations ? "chevron-up" : "chevron-down"}
+              size={17}
+              color={KUPONGO_THEME.colors.textDusk}
+            />
+          </TouchableOpacity>
+          {showDemoLocations ? (
+            <>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.mallRow}>
+                {HUNGARIAN_MALLS.map((mall) => {
+                  const active = mallSummary?.mall.id === mall.id;
+                  return (
+                    <TouchableOpacity
+                      key={mall.id}
+                      style={[styles.mallChip, active && styles.mallChipActive]}
+                      activeOpacity={0.82}
+                      onPress={() => onTeleportMall(mall)}
+                    >
+                      <Text style={[styles.mallChipText, active && styles.mallChipTextActive]}>
+                        {mall.name.replace(" Bevásárlóközpont", "")}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+              <Text style={[styles.sectionSub, { marginTop: 12, marginBottom: 8 }]}>
+                Üzletbelépés szimulálása
+              </Text>
+              {demoStores.slice(0, 5).map(({ store }) => (
+                <TouchableOpacity
+                  key={store.id}
+                  style={styles.demoStoreRow}
+                  activeOpacity={0.82}
+                  onPress={() => onSimulateEnterStore(store)}
+                >
+                  <Text style={styles.demoStoreName}>{store.name}</Text>
+                  <Text style={styles.demoStoreAction}>Értesítés előnézet</Text>
+                </TouchableOpacity>
+              ))}
+            </>
+          ) : null}
+        </View>
+      ) : null}
     </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    width: "100%",
-    minWidth: 0,
-    backgroundColor: GTA6_THEME.colors.bgMidnight,
-  },
-  content: {
-    padding: 14,
-    paddingBottom: 30,
-    width: "100%",
-  },
-  horizontalScroll: {
-    width: "100%",
-    maxWidth: "100%",
-  },
-  statusBox: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    rowGap: 8,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    borderRadius: GTA6_THEME.radii.md,
-    padding: 12,
-  },
-  statusLeft: {
-    flex: 1,
-    minWidth: 160,
-    paddingRight: 8,
-  },
-  statusTagRow: {
+  container: { flex: 1, backgroundColor: KUPONGO_THEME.colors.bgMidnight },
+  content: { padding: 14, paddingBottom: 28, gap: 12 },
+  statusCard: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-  },
-  liveDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: GTA6_THEME.colors.turquoise,
-  },
-  statusTag: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 0.6,
-  },
-  statusText: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 12,
-    marginTop: 3,
-  },
-  statusActions: {
-    flexDirection: "row",
-    gap: 6,
-    alignItems: "center",
-  },
-  watchQuickBtn: {
-    backgroundColor: GTA6_THEME.colors.bgElevated,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 9,
-  },
-  watchQuickText: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  gpsBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 9,
-  },
-  gpsBtnText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 12,
-    fontWeight: "900",
-  },
-  gpsActionBanner: {
-    marginTop: 10,
-    borderRadius: GTA6_THEME.radii.md,
-    borderWidth: 1,
-    padding: 12,
-    gap: 8,
-  },
-  gpsActionBannerPromo: {
-    backgroundColor: GTA6_THEME.colors.successBg,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-  },
-  gpsActionBannerError: {
-    backgroundColor: "rgba(255, 86, 102, 0.14)",
-    borderColor: GTA6_THEME.colors.coral,
-  },
-  gpsActionTitle: {
-    fontSize: 12,
-    fontWeight: "900",
-    letterSpacing: 0.4,
-  },
-  gpsActionTitlePromo: {
-    color: GTA6_THEME.colors.turquoise,
-  },
-  gpsActionTitleError: {
-    color: GTA6_THEME.colors.coral,
-  },
-  gpsActionDesc: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  gpsActionBtn: {
-    borderRadius: 10,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    alignItems: "center",
-  },
-  gpsActionBtnText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 13,
-    fontWeight: "900",
-    letterSpacing: 0.5,
-  },
-  loadingBanner: {
-    marginTop: 8,
-    backgroundColor: GTA6_THEME.colors.successBg,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.turquoise,
-    borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    alignItems: "center",
-  },
-  loadingBannerText: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 11,
-    fontWeight: "800",
-  },
-  onboardPill: {
-    marginTop: 8,
-    backgroundColor: GTA6_THEME.colors.bgTwilight,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
-    borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    alignItems: "center",
-  },
-  onboardText: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  cooldownBanner: {
-    marginTop: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-    backgroundColor: GTA6_THEME.colors.warningBg,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.gold,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-  },
-  cooldownText: {
-    flex: 1,
-    color: GTA6_THEME.colors.gold,
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  resetCdBtn: {
-    backgroundColor: GTA6_THEME.colors.gold,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 6,
-  },
-  resetCdBtnText: {
-    color: "#090714",
-    fontSize: 11,
-    fontWeight: "900",
-  },
-  sectionHeader: {
-    marginTop: 14,
-    marginBottom: 8,
-  },
-  sectionTitle: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 15,
-    fontWeight: "800",
-  },
-  sectionSub: {
-    color: GTA6_THEME.colors.textMuted,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  simRow: {
-    gap: 8,
-    paddingBottom: 6,
-  },
-  mallPill: {
-    backgroundColor: GTA6_THEME.colors.bgTwilight,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  mallPillActive: {
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.turquoise,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  mallPillText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  simPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  simPillHot: {
-    backgroundColor: GTA6_THEME.colors.dangerBg,
-    borderColor: GTA6_THEME.colors.borderPink,
-  },
-  simPillEmpty: {
-    backgroundColor: GTA6_THEME.colors.bgTwilight,
-    borderColor: GTA6_THEME.colors.borderGold,
-  },
-  simPillTitle: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  simPillSub: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 11,
-    marginTop: 2,
-  },
-  storeCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: GTA6_THEME.colors.bgTwilight,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
-    borderRadius: GTA6_THEME.radii.md,
-    padding: 12,
-    marginBottom: 10,
     gap: 12,
-  },
-  storeCardInsideHot: {
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    backgroundColor: GTA6_THEME.colors.bgElevated,
-  },
-  storeCardInsideEmpty: {
-    borderColor: GTA6_THEME.colors.borderGold,
-  },
-  brandAvatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 13,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
     borderWidth: 1,
-    justifyContent: "center",
-    alignItems: "center",
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
   },
-  brandAvatarText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 14,
-    fontWeight: "900",
-  },
-  storeInfo: {
-    flex: 1,
-  },
-  storeTopLine: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  storeName: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 15,
-    fontWeight: "800",
-    flexShrink: 1,
-    paddingRight: 8,
-  },
-  distChevronRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  distText: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  chevronText: {
-    color: GTA6_THEME.colors.textMuted,
-    fontSize: 18,
-    fontWeight: "700",
-    lineHeight: 18,
-  },
-  storeCategory: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  badgeRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 8,
-  },
-  couponBadge: {
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  couponBadgeText: {
-    fontSize: 11,
-    fontWeight: "800",
-  },
-  topDiscountPill: {
-    backgroundColor: GTA6_THEME.colors.hotPink,
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  topDiscountText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 11,
-    fontWeight: "900",
-  },
-  zoneBadge: {
-    backgroundColor: GTA6_THEME.colors.neonViolet,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  zoneBadgeText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 10,
-    fontWeight: "900",
-  },
+  statusMain: { flex: 1, minWidth: 0 },
+  statusTitleRow: { flexDirection: "row", alignItems: "center", gap: 7 },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  statusDotLive: { backgroundColor: KUPONGO_THEME.colors.turquoise },
+  statusDotDemo: { backgroundColor: KUPONGO_THEME.colors.gold },
+  statusEyebrow: { color: KUPONGO_THEME.colors.textDusk, fontSize: 9, fontWeight: "800", letterSpacing: 0.6 },
+  cooldownLabel: { color: KUPONGO_THEME.colors.textMuted, fontSize: 8, fontWeight: "700", marginLeft: "auto" },
+  statusLocation: { color: KUPONGO_THEME.colors.textIvory, fontSize: 12, lineHeight: 17, fontWeight: "600", marginTop: 5 },
+  errorText: { color: KUPONGO_THEME.colors.coral, fontSize: 11, lineHeight: 15, marginTop: 5 },
+  gpsButton: { width: 42, height: 42, borderRadius: 13, backgroundColor: KUPONGO_THEME.colors.turquoise, alignItems: "center", justifyContent: "center" },
+  loadingRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 3 },
+  loadingText: { color: KUPONGO_THEME.colors.textDusk, fontSize: 11 },
+  quickActions: { flexDirection: "row", gap: 8 },
+  quickAction: { flex: 1, minHeight: 42, paddingHorizontal: 10, borderRadius: 12, flexDirection: "row", alignItems: "center", gap: 7, backgroundColor: KUPONGO_THEME.colors.bgSurface, borderWidth: 1, borderColor: KUPONGO_THEME.colors.borderSubtle },
+  quickActionText: { color: KUPONGO_THEME.colors.textIvory, fontSize: 10, fontWeight: "700", flex: 1 },
+  cooldownNotice: { flexDirection: "row", alignItems: "center", gap: 10, padding: 11, borderRadius: 12, backgroundColor: KUPONGO_THEME.colors.warningBg, borderWidth: 1, borderColor: KUPONGO_THEME.colors.borderGold },
+  cooldownNoticeText: { flex: 1, color: KUPONGO_THEME.colors.textDusk, fontSize: 11, lineHeight: 15 },
+  clearNotice: { color: KUPONGO_THEME.colors.gold, fontSize: 10, fontWeight: "800" },
+  radarHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 3 },
+  radarHeadingText: { gap: 2 },
+  eyebrow: { color: KUPONGO_THEME.colors.turquoise, fontSize: 9, fontWeight: "800", letterSpacing: 1 },
+  sectionTitle: { color: KUPONGO_THEME.colors.textIvory, fontSize: 17, fontWeight: "800" },
+  radarCount: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: KUPONGO_THEME.colors.bgElevated },
+  radarCountText: { color: KUPONGO_THEME.colors.textDusk, fontSize: 10, fontWeight: "700" },
+  listHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 5 },
+  listTitleWrap: { gap: 2 },
+  sectionSub: { color: KUPONGO_THEME.colors.textMuted, fontSize: 10, lineHeight: 14 },
+  listCount: { color: KUPONGO_THEME.colors.textDusk, fontSize: 12, fontWeight: "700" },
+  emptyCard: { alignItems: "center", padding: 18, borderRadius: 16, backgroundColor: KUPONGO_THEME.colors.bgSurface, borderWidth: 1, borderColor: KUPONGO_THEME.colors.borderSubtle },
+  emptyIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: KUPONGO_THEME.colors.bgElevated, alignItems: "center", justifyContent: "center", marginBottom: 9 },
+  emptyTitle: { color: KUPONGO_THEME.colors.textIvory, fontSize: 13, fontWeight: "700", textAlign: "center" },
+  emptyText: { color: KUPONGO_THEME.colors.textDusk, fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 5 },
+  storeCard: { minHeight: 72, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 11, paddingVertical: 10, borderRadius: 15, backgroundColor: KUPONGO_THEME.colors.bgSurface, borderWidth: 1, borderColor: KUPONGO_THEME.colors.borderSubtle },
+  storeMark: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: KUPONGO_THEME.colors.purpleDeep },
+  storeMarkInside: { backgroundColor: KUPONGO_THEME.colors.successBg },
+  storeMarkText: { color: KUPONGO_THEME.colors.textIvory, fontSize: 11, fontWeight: "800" },
+  storeInfo: { flex: 1, minWidth: 0 },
+  storeNameRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  storeName: { flex: 1, color: KUPONGO_THEME.colors.textIvory, fontSize: 12, fontWeight: "700" },
+  storeDistance: { color: KUPONGO_THEME.colors.turquoise, fontSize: 10, fontWeight: "700" },
+  storeMeta: { color: KUPONGO_THEME.colors.textMuted, fontSize: 10, marginTop: 3 },
+  storeFooter: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 6 },
+  couponPill: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999, backgroundColor: KUPONGO_THEME.colors.dangerBg },
+  couponPillText: { color: KUPONGO_THEME.colors.textDusk, fontSize: 9, fontWeight: "700" },
+  discountBadge: { color: KUPONGO_THEME.colors.hotPink, fontSize: 10, fontWeight: "800" },
+  insideLabel: { color: KUPONGO_THEME.colors.turquoise, fontSize: 8, fontWeight: "800", marginLeft: "auto" },
+  demoSection: { marginTop: 4, padding: 12, borderRadius: 15, backgroundColor: KUPONGO_THEME.colors.bgSurface, borderWidth: 1, borderColor: KUPONGO_THEME.colors.borderSubtle },
+  demoHeader: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 10 },
+  demoHeaderText: { flex: 1, gap: 2 },
+  demoTitle: { color: KUPONGO_THEME.colors.textIvory, fontSize: 12, fontWeight: "700" },
+  mallRow: { gap: 7, paddingVertical: 9 },
+  mallChip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 999, backgroundColor: KUPONGO_THEME.colors.bgElevated, borderWidth: 1, borderColor: KUPONGO_THEME.colors.borderSubtle },
+  mallChipActive: { backgroundColor: KUPONGO_THEME.colors.purpleDeep, borderColor: KUPONGO_THEME.colors.neonViolet },
+  mallChipText: { color: KUPONGO_THEME.colors.textDusk, fontSize: 10, fontWeight: "700" },
+  mallChipTextActive: { color: KUPONGO_THEME.colors.textIvory },
+  demoStoreRow: { minHeight: 40, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, borderTopWidth: 1, borderTopColor: KUPONGO_THEME.colors.borderSubtle },
+  demoStoreName: { flex: 1, color: KUPONGO_THEME.colors.textDusk, fontSize: 10, fontWeight: "600" },
+  demoStoreAction: { color: KUPONGO_THEME.colors.turquoise, fontSize: 9, fontWeight: "700" },
 });

@@ -1,4 +1,4 @@
-import { LoyaltyCard, MallZone } from "../types/coupon";
+import { MallZone } from "../types/coupon";
 
 export const HUNGARIAN_MALLS: MallZone[] = [
   {
@@ -257,30 +257,5 @@ export const LOYALTY_BRAND_PRESETS: LoyaltyBrandPreset[] = [
     accentHex: "#C94A78",
     matchKeywords: ["ccc", "modivo", "ecipo"],
     defaultNote: "CCC Klub / MODIVOclub áruházi kedvezményekhez.",
-  },
-];
-
-export const INITIAL_LOYALTY_CARDS: LoyaltyCard[] = [
-  {
-    id: "lc-rossmann-demo",
-    brandName: "Rossmann+",
-    brandShort: "RO",
-    cardNumber: "5990008412209",
-    accentHex: "#C94A78",
-    matchKeywords: ["rossmann"],
-    note: "Minta kártya — cseréld le a sajátodra a + Új kártya / Kártyaszám gombbal!",
-    createdAtIso: "2026-12-01T10:00:00.000Z",
-    isDemo: true,
-  },
-  {
-    id: "lc-supershop-demo",
-    brandName: "SuperShop",
-    brandShort: "SS",
-    cardNumber: "9821004407812",
-    accentHex: "#D9B166",
-    matchKeywords: ["spar", "supershop", "omv"],
-    note: "Minta kártya — cseréld le a sajátodra a + Új kártya / Kártyaszám gombbal!",
-    createdAtIso: "2026-12-01T10:05:00.000Z",
-    isDemo: true,
   },
 ];

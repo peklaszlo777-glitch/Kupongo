@@ -1,7 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import { LinearGradient } from "expo-linear-gradient";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
@@ -16,12 +15,15 @@ import {
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
-import { CardScannerModal } from "./src/components/CardScannerModal";
+import { AppIcon } from "./src/components/AppIcon";
+import { CardUploadModal } from "./src/components/CardUploadModal";
 import { GeofenceBanner } from "./src/components/GeofenceBanner";
 import { LoyaltyCardModal } from "./src/components/LoyaltyCardModal";
 import { PermissionOnboardingModal } from "./src/components/PermissionOnboardingModal";
 import { StoreDetailModal } from "./src/components/StoreDetailModal";
 import { WatchPreviewModal } from "./src/components/WatchPreviewModal";
+import { MapScreen } from "./src/screens/MapScreen";
+import { ProfileScreen } from "./src/screens/ProfileScreen";
 import { HUNGARIAN_MALLS } from "./src/data/malls";
 import { VERIFIED_ONLINE_COUPONS } from "./src/data/onlineCoupons";
 import { DEFAULT_USER_COORDS, HUNGARIAN_STORES } from "./src/data/stores";
@@ -77,20 +79,30 @@ import {
   WebPositionResult,
 } from "./src/services/geofenceService";
 import {
+  clearSmartArrivalData,
+  processSmartArrivalLocation,
+  saveSmartArrivalStores,
+  startSmartArrivalBackgroundUpdates,
+  stopSmartArrivalBackgroundUpdates,
+} from "./src/services/smartArrivalService";
+import {
   fetchRealNearbyStores,
-  mergeLiveAndSeedStores,
 } from "./src/services/nearbyOsmService";
+import { deleteStoredLoyaltyImage } from "./src/services/loyaltyImageStorage";
 import {
   awardXpLocally,
   createLoyaltyCard,
   DEFAULT_SAVINGS_STATS,
   estimateSavingFromBadge,
   findMatchingLoyaltyCardForStore,
+  getStoresWithMatchingLoyaltyCards,
   loadLoyaltyCards,
   loadSavingsStats,
   recordRedemptionLocally,
   saveLoyaltyCards,
   saveSavingsStats,
+  removeLoyaltyCardWithAsset,
+  updateLoyaltyCard,
 } from "./src/services/walletService";
 import { GTA6_THEME } from "./src/theme/gta6Theme";
 import {
@@ -106,7 +118,7 @@ import {
   StoreCoupon,
 } from "./src/types/coupon";
 
-type TabKey = "radar" | "online" | "wallet";
+type TabKey = "radar" | "map" | "online" | "wallet" | "profile";
 
 export default function App() {
   const { width: winWidth, height: winHeight } = useWindowDimensions();
@@ -145,7 +157,6 @@ export default function App() {
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
   const [watchPreviewStoreId, setWatchPreviewStoreId] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
-  const [showScanner, setShowScanner] = useState(false);
 
   const [onlineCoupons, setOnlineCoupons] = useState<OnlineCoupon[]>(
     VERIFIED_ONLINE_COUPONS
@@ -156,19 +167,54 @@ export default function App() {
   const [isSyncing, setIsSyncing] = useState(false);
 
   const [loyaltyCards, setLoyaltyCards] = useState<LoyaltyCard[]>([]);
+  const [loyaltyCardsLoaded, setLoyaltyCardsLoaded] = useState(false);
   const [selectedLoyaltyCard, setSelectedLoyaltyCard] = useState<LoyaltyCard | null>(
     null
   );
-  const [prefillCardRequest, setPrefillCardRequest] = useState<{
-    brandName: string;
+  const [cardEditorRequest, setCardEditorRequest] = useState<{
+    editingCard: LoyaltyCard | null;
+    initialBrandName: string | null;
     requestId: number;
   } | null>(null);
+  const [boostBrightnessOnCardOpen, setBoostBrightnessOnCardOpen] = useState(false);
   const [savingsStats, setSavingsStats] = useState<SavingsStats>(DEFAULT_SAVINGS_STATS);
 
   const lastCheckedZoneRef = useRef<string | null>(null);
   const locationSubRef = useRef<Location.LocationSubscription | null>(null);
   const webWatchCleanupRef = useRef<(() => void) | null>(null);
   const lastOsmFetchRef = useRef<{ lat: number; lng: number } | null>(null);
+  const backgroundPermissionGrantedRef = useRef(false);
+  const smartArrivalTaskActiveRef = useRef(false);
+
+  const syncSmartArrivalBackgroundTracking = async (options?: {
+    cards?: LoyaltyCard[];
+    candidateStores?: RetailStore[];
+    nextSettings?: RadarSettings;
+    live?: boolean;
+  }) => {
+    if (Platform.OS === "web") return;
+    const cards = options?.cards ?? loyaltyCards;
+    const candidateStores = options?.candidateStores ?? stores;
+    const nextSettings = options?.nextSettings ?? settings;
+    const live = options?.live ?? gpsMode === "live";
+    const hasMatchingStore =
+      getStoresWithMatchingLoyaltyCards(candidateStores, cards).length > 0;
+
+    if (
+      live &&
+      nextSettings.smartArrivalEnabled &&
+      nextSettings.backgroundAlertsEnabled &&
+      backgroundPermissionGrantedRef.current &&
+      hasMatchingStore
+    ) {
+      smartArrivalTaskActiveRef.current =
+        await startSmartArrivalBackgroundUpdates();
+      return;
+    }
+
+    await stopSmartArrivalBackgroundUpdates();
+    smartArrivalTaskActiveRef.current = false;
+  };
 
   useEffect(() => {
     setupWatchNotificationCategories();
@@ -195,6 +241,7 @@ export default function App() {
       setSettings(loadedSettings);
       setSavedIds(loadedSaved);
       setLoyaltyCards(loadedCards);
+      setLoyaltyCardsLoaded(true);
       setSavingsStats(loadedStats);
       setAlertCooldowns(loadedCooldowns);
 
@@ -202,7 +249,12 @@ export default function App() {
         setShowOnboarding(true);
       } else if (Platform.OS === "web") {
         if (typeof navigator !== "undefined" && "geolocation" in navigator) {
-          startLiveGpsTracking({ foreground: true, background: false });
+          startLiveGpsTracking({
+            foreground: true,
+            background: false,
+            cards: loadedCards,
+            radarSettings: loadedSettings,
+          });
         }
       } else {
         try {
@@ -215,7 +267,12 @@ export default function App() {
             } catch {
               bgGranted = false;
             }
-            startLiveGpsTracking({ foreground: true, background: bgGranted });
+            startLiveGpsTracking({
+              foreground: true,
+              background: bgGranted,
+              cards: loadedCards,
+              radarSettings: loadedSettings,
+            });
           }
         } catch {
           // ignore
@@ -266,6 +323,11 @@ export default function App() {
       if (!cancelled && res) {
         setStores(res.stores.filter((s) => s.coupons.length > 0));
         setApiMallSummary(res.mallSummary);
+        await saveSmartArrivalStores(res.stores);
+        await syncSmartArrivalBackgroundTracking({
+          candidateStores: res.stores,
+          live: gpsMode === "live",
+        });
       }
     })();
     return () => {
@@ -341,7 +403,7 @@ export default function App() {
     lng: number,
     force = false,
     accuracy?: number
-  ) => {
+  ): Promise<RetailStore[]> => {
     if (
       !force &&
       lastOsmFetchRef.current &&
@@ -352,7 +414,7 @@ export default function App() {
         lng
       ) < 250
     ) {
-      return;
+      return stores;
     }
 
     lastOsmFetchRef.current = { lat, lng };
@@ -365,17 +427,28 @@ export default function App() {
       const areaPrefix = osmRes.areaLabel ? `${osmRes.areaLabel} • ` : "";
 
       if (osmRes.stores.length > 0) {
-        const merged = mergeLiveAndSeedStores(osmRes.stores, HUNGARIAN_STORES).filter(
-          (s) => s.coupons.length > 0
-        );
-        setStores(merged);
+        const liveStores = osmRes.stores.filter((s) => s.coupons.length > 0);
+        await saveSmartArrivalStores(osmRes.stores);
+        setStores(liveStores);
+        await syncSmartArrivalBackgroundTracking({
+          candidateStores: osmRes.stores,
+          live: true,
+        });
         setGpsStatusLabel(
-          `${areaPrefix}${coordStr}${accStr} • ${osmRes.stores.length} kuponos közeli bolt`
+          `${areaPrefix}${coordStr}${accStr} • ${liveStores.length} kuponos közeli bolt`
         );
+        return osmRes.stores;
       } else {
+        await saveSmartArrivalStores([]);
+        setStores([]);
+        await syncSmartArrivalBackgroundTracking({
+          candidateStores: [],
+          live: true,
+        });
         setGpsStatusLabel(
-          `${areaPrefix}Valódi GPS: ${coordStr}${accStr} • 3 km-en belül nem találtam kuponos láncot`
+          `${areaPrefix}Valódi GPS: ${coordStr}${accStr} • 3 km-en belül nem találtam támogatott üzletet`
         );
+        return [];
       }
     } finally {
       setIsLoadingRealStores(false);
@@ -387,8 +460,16 @@ export default function App() {
     background: boolean;
     errorMessage?: string;
     initialCoords?: WebPositionResult;
+    cards?: LoyaltyCard[];
+    radarSettings?: RadarSettings;
   }) => {
+    const activeCards = perms.cards ?? loyaltyCards;
+    const activeSettings = perms.radarSettings ?? settings;
     if (!perms.foreground) {
+      backgroundPermissionGrantedRef.current = false;
+      smartArrivalTaskActiveRef.current = false;
+      await stopSmartArrivalBackgroundUpdates();
+      await stopStoreGeofences();
       const msg = perms.errorMessage || "Helymeghatározás engedély megtagadva.";
       setGpsStatusLabel(msg);
       setGpsErrorMessage(msg);
@@ -405,6 +486,7 @@ export default function App() {
     setGpsErrorMessage(null);
     lastCheckedZoneRef.current = null;
     setIsLocatingGps(true);
+    backgroundPermissionGrantedRef.current = perms.background;
 
     if (Platform.OS === "web") {
       setGpsMode("live");
@@ -426,11 +508,33 @@ export default function App() {
           true,
           current.accuracy
         );
+        await processSmartArrivalLocation(
+          {
+            coords: {
+              latitude: current.lat,
+              longitude: current.lng,
+              accuracy: current.accuracy,
+            },
+            timestamp: Date.now(),
+          },
+          false
+        );
 
         webWatchCleanupRef.current = watchWebBrowserPosition((loc) => {
           setLiveGpsAccuracy(loc.accuracy);
           setUserCoords({ lat: loc.lat, lng: loc.lng });
           refreshRealStoresAround(loc.lat, loc.lng, false, loc.accuracy);
+          processSmartArrivalLocation(
+            {
+              coords: {
+                latitude: loc.lat,
+                longitude: loc.lng,
+                accuracy: loc.accuracy,
+              },
+              timestamp: Date.now(),
+            },
+            false
+          );
         });
       } catch (err) {
         const msg =
@@ -482,12 +586,27 @@ export default function App() {
         } — közeli boltok keresése...`
       );
 
-      refreshRealStoresAround(coords.lat, coords.lng, true, acc);
+      const currentNearbyStores = await refreshRealStoresAround(
+        coords.lat,
+        coords.lng,
+        true,
+        acc
+      );
+      await syncSmartArrivalBackgroundTracking({
+        cards: activeCards,
+        candidateStores: currentNearbyStores,
+        nextSettings: activeSettings,
+        live: true,
+      });
+      if (!smartArrivalTaskActiveRef.current) {
+        await processSmartArrivalLocation(current, false);
+      }
 
       locationSubRef.current = await Location.watchPositionAsync(
         {
-          accuracy: Location.Accuracy.Balanced,
-          distanceInterval: 15,
+          accuracy: Location.Accuracy.High,
+          distanceInterval: 10,
+          timeInterval: 8_000,
         },
         (loc) => {
           const nextAcc = loc.coords.accuracy ?? undefined;
@@ -502,19 +621,26 @@ export default function App() {
             false,
             nextAcc
           );
+          if (!smartArrivalTaskActiveRef.current) {
+            processSmartArrivalLocation(loc, false);
+          }
         }
       );
 
-      if (settings.backgroundAlertsEnabled && perms.background) {
+      if (activeSettings.backgroundAlertsEnabled && perms.background) {
         await syncDynamicGeofences(
           coords.lat,
           coords.lng,
-          stores,
-          settings.radiusMeters
+          currentNearbyStores,
+          activeSettings.radiusMeters
         );
       }
     } catch {
       const errMsg = "GPS hiba — ellenőrizd a helymeghatározás engedélyét.";
+      backgroundPermissionGrantedRef.current = false;
+      smartArrivalTaskActiveRef.current = false;
+      await stopSmartArrivalBackgroundUpdates();
+      await stopStoreGeofences();
       setGpsErrorMessage(errMsg);
       setGpsStatusLabel(errMsg);
       setGpsMode("demo");
@@ -536,6 +662,10 @@ export default function App() {
     locationSubRef.current?.remove();
     webWatchCleanupRef.current?.();
     webWatchCleanupRef.current = null;
+    backgroundPermissionGrantedRef.current = false;
+    smartArrivalTaskActiveRef.current = false;
+    await stopSmartArrivalBackgroundUpdates();
+    await stopStoreGeofences();
     setGpsMode("demo");
     setGpsErrorMessage(null);
     setGpsStatusLabel(`Belépve ide: ${store.name}`);
@@ -577,6 +707,11 @@ export default function App() {
     webWatchCleanupRef.current?.();
     webWatchCleanupRef.current = null;
     lastOsmFetchRef.current = null;
+    backgroundPermissionGrantedRef.current = false;
+    smartArrivalTaskActiveRef.current = false;
+    stopSmartArrivalBackgroundUpdates();
+    stopStoreGeofences();
+    saveSmartArrivalStores([]);
     setStores(HUNGARIAN_STORES);
     setGpsMode("demo");
     setGpsErrorMessage(null);
@@ -617,6 +752,7 @@ export default function App() {
         await stopStoreGeofences();
       }
     }
+    await syncSmartArrivalBackgroundTracking({ nextSettings: next });
   };
 
   const handleCopyCode = async (code: string) => {
@@ -746,75 +882,139 @@ export default function App() {
     }
   };
 
+  const handleNotificationResponse = (response: Notifications.NotificationResponse) => {
+    const actionId = response.actionIdentifier;
+    const data = (response.notification.request.content.data || {}) as {
+      storeId?: string;
+      storeName?: string;
+      couponId?: string;
+      couponCode?: string;
+      savedHuf?: number;
+      cardId?: string;
+      smartArrival?: boolean;
+    };
+
+    if (data.smartArrival && data.cardId) {
+      const card = loyaltyCards.find((candidate) => candidate.id === data.cardId);
+      if (card) {
+        setActiveTab("wallet");
+        setBoostBrightnessOnCardOpen(true);
+        setSelectedLoyaltyCard(card);
+      } else if (data.storeId) {
+        setActiveTab("radar");
+        setSelectedStoreId(data.storeId);
+      }
+      return;
+    }
+
+    if (actionId === WATCH_ACTION_OPEN_ONLINE) {
+      setActiveTab("online");
+      return;
+    }
+    if (actionId === WATCH_ACTION_SNOOZE_12H && data.storeId) {
+      const target = stores.find((s) => s.id === data.storeId);
+      if (target) handleSnoozeStore12h(target);
+      return;
+    }
+    if (actionId === WATCH_ACTION_REDEEM_QUICK && data.couponId && data.storeName) {
+      handleRedeem({
+        couponId: data.couponId,
+        storeName: data.storeName,
+        couponCode: data.couponCode || "WATCH",
+        savedHuf: Number(data.savedHuf || 1500),
+      });
+      return;
+    }
+    if (
+      (actionId === WATCH_ACTION_OPEN_COUPON ||
+        actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) &&
+      data.storeId
+    ) {
+      setActiveTab("radar");
+      setSelectedStoreId(data.storeId);
+    }
+  };
+
   // Apple Watch / Wear OS értesítés gombok kezelése
   useEffect(() => {
-    if (Platform.OS === "web") return;
+    if (Platform.OS === "web" || !loyaltyCardsLoaded) return;
     let sub: Notifications.EventSubscription | null = null;
     try {
-      sub = Notifications.addNotificationResponseReceivedListener((response) => {
-        const actionId = response.actionIdentifier;
-        const data = (response.notification.request.content.data || {}) as {
-          storeId?: string;
-          storeName?: string;
-          couponId?: string;
-          couponCode?: string;
-          savedHuf?: number;
-        };
-
-        if (actionId === WATCH_ACTION_OPEN_ONLINE) {
-          setActiveTab("online");
-          return;
-        }
-        if (actionId === WATCH_ACTION_SNOOZE_12H && data.storeId) {
-          const target = stores.find((s) => s.id === data.storeId);
-          if (target) handleSnoozeStore12h(target);
-          return;
-        }
-        if (actionId === WATCH_ACTION_REDEEM_QUICK && data.couponId && data.storeName) {
-          handleRedeem({
-            couponId: data.couponId,
-            storeName: data.storeName,
-            couponCode: data.couponCode || "WATCH",
-            savedHuf: Number(data.savedHuf || 1500),
-          });
-          return;
-        }
-        if (
-          (actionId === WATCH_ACTION_OPEN_COUPON ||
-            actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) &&
-          data.storeId
-        ) {
-          setActiveTab("radar");
-          setSelectedStoreId(data.storeId);
+      Notifications.getLastNotificationResponseAsync().then((response) => {
+        if (response) {
+          handleNotificationResponse(response);
+          Notifications.clearLastNotificationResponseAsync().catch(() => {});
         }
       });
+      sub = Notifications.addNotificationResponseReceivedListener(
+        handleNotificationResponse
+      );
     } catch {
       // Ignore on unsupported web targets
     }
     return () => {
       sub?.remove();
     };
-  }, [stores]);
+  }, [stores, loyaltyCards, loyaltyCardsLoaded]);
 
-  const handleAddLoyaltyCard = async (input: {
+  const handleSaveLoyaltyCard = async (input: {
+    id: string;
     brandName: string;
-    cardNumber: string;
-    accentHex?: string;
+    imageUri: string;
+    imageMimeType?: string;
+    imageFileName?: string;
     note?: string;
+    isEdit: boolean;
   }) => {
-    const card = createLoyaltyCard(input);
-    const next = [card, ...loyaltyCards];
+    const existing = loyaltyCards.find((card) => card.id === input.id);
+    const card =
+      input.isEdit && existing
+        ? updateLoyaltyCard(existing, {
+            brandName: input.brandName,
+            imageUri: input.imageUri,
+            imageMimeType: input.imageMimeType,
+            imageFileName: input.imageFileName,
+            note: input.note,
+          })
+        : createLoyaltyCard({
+            id: input.id,
+            brandName: input.brandName,
+            imageUri: input.imageUri,
+            imageMimeType: input.imageMimeType,
+            imageFileName: input.imageFileName,
+            note: input.note,
+          });
+    const next = existing
+      ? loyaltyCards.map((current) => (current.id === input.id ? card : current))
+      : [card, ...loyaltyCards];
     setLoyaltyCards(next);
     await saveLoyaltyCards(next);
+    await syncSmartArrivalBackgroundTracking({ cards: next });
   };
 
   const handleDeleteLoyaltyCard = async (cardId: string) => {
-    const next = loyaltyCards.filter((c) => c.id !== cardId);
+    const next = await removeLoyaltyCardWithAsset(loyaltyCards, cardId);
     setLoyaltyCards(next);
-    await saveLoyaltyCards(next);
+    if (selectedLoyaltyCard?.id === cardId) setSelectedLoyaltyCard(null);
+    await syncSmartArrivalBackgroundTracking({ cards: next });
+  };
+
+  const requestCardUpload = (brandName?: string, editingCard?: LoyaltyCard | null) => {
+    setCardEditorRequest({
+      editingCard: editingCard ?? null,
+      initialBrandName: brandName ?? null,
+      requestId: Date.now(),
+    });
   };
 
   const handleClearAllLocalData = async () => {
+    await Promise.all(
+      loyaltyCards.map((card) => deleteStoredLoyaltyImage(card.imageUri))
+    );
+    await clearSmartArrivalData();
+    await stopSmartArrivalBackgroundUpdates();
+    smartArrivalTaskActiveRef.current = false;
+    backgroundPermissionGrantedRef.current = false;
     try {
       await AsyncStorage.multiRemove([
         "kupongo.loyalty.cards.v1",
@@ -929,13 +1129,7 @@ export default function App() {
             />
           ) : (
             <>
-              {/* Finomított Sunset Header */}
-          <LinearGradient
-            colors={GTA6_THEME.gradients.sunsetHeader}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.header}
-          >
+          <View style={styles.header}>
             <View style={styles.headerBrand}>
               <Text
                 style={[
@@ -947,37 +1141,20 @@ export default function App() {
                 KUPONGO
               </Text>
               <View style={styles.brandSubRow}>
-                <View style={styles.headerLiveDot} />
                 <Text style={styles.brandSub} numberOfLines={1}>
-                  MAGYAR KUPON RADAR
+                  KÖZELI KUPONOK ÉS HŰSÉGKÁRTYÁK
                 </Text>
               </View>
             </View>
             <TouchableOpacity
               activeOpacity={0.88}
-              style={[styles.headerBadge, GTA6_THEME.shadows.glowTurquoise]}
+              style={styles.headerBadge}
               onPress={() => setActiveTab("wallet")}
             >
-              <Text style={styles.headerBadgeText} numberOfLines={1}>
-                💳 KÁRTYATÁRCA
-              </Text>
-              <Text style={styles.headerRankText} numberOfLines={1}>
-                {loyaltyCards.length} kártya · {savedIds.length} kupon →
-              </Text>
+              <AppIcon name="wallet" size={18} color={GTA6_THEME.colors.turquoise} />
+              <Text style={styles.headerBadgeText}>{loyaltyCards.length}</Text>
             </TouchableOpacity>
-          </LinearGradient>
-
-          {/* 2px Finomított Horizont Csík */}
-          <LinearGradient
-            colors={[
-              GTA6_THEME.colors.turquoise,
-              GTA6_THEME.colors.hotPink,
-              GTA6_THEME.colors.gold,
-            ] as const}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.horizonLine}
-          />
+          </View>
 
           {/* Belépési Geofence Értesítő Sáv */}
           <GeofenceBanner
@@ -1020,6 +1197,20 @@ export default function App() {
               />
             )}
 
+            {activeTab === "map" && (
+              <MapScreen
+                userLat={userCoords.lat}
+                userLng={userCoords.lng}
+                gpsMode={gpsMode}
+                gpsStatusLabel={gpsStatusLabel}
+                isLocatingGps={isLocatingGps}
+                radiusMeters={settings.radiusMeters}
+                proximities={proximities}
+                onUseLiveGps={handleUseLiveGps}
+                onSelectStore={(id) => setSelectedStoreId(id)}
+              />
+            )}
+
             {activeTab === "online" && (
               <OnlineScreen
                 coupons={onlineCoupons}
@@ -1051,15 +1242,11 @@ export default function App() {
                 savedCoupons={savedCoupons}
                 savedIds={savedIds}
                 copiedCode={copiedCode}
-                settings={settings}
-                prefillCardRequest={prefillCardRequest}
-                onUpdateSettings={handleUpdateSettings}
-                onClearCooldowns={handleClearCooldowns}
-                onClearAllLocalData={handleClearAllLocalData}
-                onOpenLoyaltyCard={(card) => setSelectedLoyaltyCard(card)}
-                onOpenScanner={() => setShowScanner(true)}
-                onOpenOnboarding={() => setShowOnboarding(true)}
-                onAddLoyaltyCard={handleAddLoyaltyCard}
+                onOpenLoyaltyCard={(card) => {
+                  setBoostBrightnessOnCardOpen(false);
+                  setSelectedLoyaltyCard(card);
+                }}
+                onRequestCardUpload={(brandName) => requestCardUpload(brandName)}
                 onDeleteLoyaltyCard={handleDeleteLoyaltyCard}
                 onCopyCode={(c) => handleCopyCode(c.code)}
                 onToggleSave={handleToggleSave}
@@ -1077,120 +1264,55 @@ export default function App() {
                 onSubmitCoupon={handleSubmitCoupon}
               />
             )}
+
+            {activeTab === "profile" && (
+              <ProfileScreen
+                settings={settings}
+                loyaltyCardCount={loyaltyCards.length}
+                onUpdateSettings={handleUpdateSettings}
+                onOpenOnboarding={() => setShowOnboarding(true)}
+                onClearCooldowns={handleClearCooldowns}
+                onClearAllLocalData={handleClearAllLocalData}
+              />
+            )}
           </View>
 
-          {/* Lebegő Neon Alsó Dokk */}
-          <View style={[styles.tabBar, GTA6_THEME.shadows.glowPink]}>
-            <TouchableOpacity
-              style={styles.tabBtn}
-              activeOpacity={0.88}
-              onPress={() => setActiveTab("radar")}
-            >
-              {activeTab === "radar" ? (
-                <LinearGradient
-                  colors={GTA6_THEME.gradients.tabActive}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.tabBtnInner}
+          <View style={styles.tabBar}>
+            {([
+              { key: "radar", label: "Radar", icon: "radar" },
+              { key: "map", label: "Térkép", icon: "map" },
+              { key: "online", label: "Online", icon: "online" },
+              { key: "wallet", label: "Tárca", icon: "wallet" },
+              { key: "profile", label: "Profil", icon: "profile" },
+            ] as const).map((item) => {
+              const active = activeTab === item.key;
+              return (
+                <TouchableOpacity
+                  key={item.key}
+                  style={styles.tabBtn}
+                  activeOpacity={0.82}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={item.label}
+                  onPress={() => setActiveTab(item.key)}
                 >
-                  <Text
-                    style={[
-                      styles.tabLabel,
-                      winWidth < 360 && styles.tabLabelCompact,
-                      styles.tabLabelActive,
-                    ]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                  >
-                    📡 Radar
-                  </Text>
-                </LinearGradient>
-              ) : (
-                <View style={styles.tabBtnInner}>
-                  <Text
-                    style={[styles.tabLabel, winWidth < 360 && styles.tabLabelCompact]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                  >
-                    📡 Radar
-                  </Text>
-                </View>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.tabBtn}
-              activeOpacity={0.88}
-              onPress={() => setActiveTab("online")}
-            >
-              {activeTab === "online" ? (
-                <LinearGradient
-                  colors={GTA6_THEME.gradients.tabActive}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.tabBtnInner}
-                >
-                  <Text
-                    style={[
-                      styles.tabLabel,
-                      winWidth < 360 && styles.tabLabelCompact,
-                      styles.tabLabelActive,
-                    ]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                  >
-                    ⚡ Online
-                  </Text>
-                </LinearGradient>
-              ) : (
-                <View style={styles.tabBtnInner}>
-                  <Text
-                    style={[styles.tabLabel, winWidth < 360 && styles.tabLabelCompact]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                  >
-                    ⚡ Online
-                  </Text>
-                </View>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.tabBtn}
-              activeOpacity={0.88}
-              onPress={() => setActiveTab("wallet")}
-            >
-              {activeTab === "wallet" ? (
-                <LinearGradient
-                  colors={GTA6_THEME.gradients.tabActive}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.tabBtnInner}
-                >
-                  <Text
-                    style={[
-                      styles.tabLabel,
-                      winWidth < 360 && styles.tabLabelCompact,
-                      styles.tabLabelActive,
-                    ]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                  >
-                    💳 Tárca ({savedIds.length + loyaltyCards.length})
-                  </Text>
-                </LinearGradient>
-              ) : (
-                <View style={styles.tabBtnInner}>
-                  <Text
-                    style={[styles.tabLabel, winWidth < 360 && styles.tabLabelCompact]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                  >
-                    💳 Tárca ({savedIds.length + loyaltyCards.length})
-                  </Text>
-                </View>
-              )}
-            </TouchableOpacity>
+                  <View style={[styles.tabBtnInner, active && styles.tabBtnInnerActive]}>
+                    <AppIcon
+                      name={item.icon}
+                      size={18}
+                      color={active ? GTA6_THEME.colors.turquoise : GTA6_THEME.colors.textDusk}
+                    />
+                    <Text
+                      style={[styles.tabLabel, active && styles.tabLabelActive]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                    >
+                      {item.label}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           {/* Üzlet részletező modal */}
@@ -1201,13 +1323,13 @@ export default function App() {
             matchingLoyaltyCard={matchingLoyaltyCard}
             onOpenLoyaltyCard={(card) => {
               setSelectedStoreId(null);
+              setBoostBrightnessOnCardOpen(false);
               setSelectedLoyaltyCard(card);
             }}
             onAddLoyaltyCardForStore={(store) => {
               const preset = inferLoyaltyPresetForStore(store.name) ?? store.name;
-              setPrefillCardRequest({ brandName: preset, requestId: Date.now() });
               setSelectedStoreId(null);
-              setActiveTab("wallet");
+              requestCardUpload(preset);
             }}
             onOpenWatchPreview={(store) => {
               setSelectedStoreId(null);
@@ -1228,17 +1350,24 @@ export default function App() {
             onJumpToSubmit={() => setActiveTab("wallet")}
           />
 
-          {/* Teljes képernyős Törzsvásárlói kártya vonalkód modal */}
+          {/* Teljes képernyős eredeti hűségkártya-kép */}
           <LoyaltyCardModal
             card={selectedLoyaltyCard}
-            onClose={() => setSelectedLoyaltyCard(null)}
+            boostBrightnessOnOpen={boostBrightnessOnCardOpen}
+            onClose={() => {
+              setSelectedLoyaltyCard(null);
+              setBoostBrightnessOnCardOpen(false);
+            }}
+            onReplaceCard={(card) => requestCardUpload(card.brandName, card)}
+            onDeleteCard={handleDeleteLoyaltyCard}
           />
 
-          {/* Vonalkód szkenner modal */}
-          <CardScannerModal
-            visible={showScanner}
-            onClose={() => setShowScanner(false)}
-            onScannedCard={handleAddLoyaltyCard}
+          <CardUploadModal
+            visible={Boolean(cardEditorRequest)}
+            editingCard={cardEditorRequest?.editingCard ?? null}
+            initialBrandName={cardEditorRequest?.initialBrandName ?? null}
+            onClose={() => setCardEditorRequest(null)}
+            onSaveCard={handleSaveLoyaltyCard}
           />
 
           {/* Apple Watch / Wear OS & Wallet Pass előnézet */}
@@ -1312,12 +1441,15 @@ const styles = StyleSheet.create({
     borderColor: GTA6_THEME.colors.borderPink,
   },
   header: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     gap: 8,
+    backgroundColor: GTA6_THEME.colors.bgMidnight,
+    borderBottomWidth: 1,
+    borderBottomColor: GTA6_THEME.colors.borderSubtle,
   },
   headerBrand: {
     flex: 1,
@@ -1325,9 +1457,9 @@ const styles = StyleSheet.create({
   },
   brandTitle: {
     color: GTA6_THEME.colors.textIvory,
-    fontSize: 23,
-    fontWeight: "900",
-    letterSpacing: 1.4,
+    fontSize: 21,
+    fontWeight: "800",
+    letterSpacing: 1.1,
   },
   brandTitleCompact: {
     fontSize: 20,
@@ -1339,44 +1471,29 @@ const styles = StyleSheet.create({
     gap: 5,
     marginTop: 2,
   },
-  headerLiveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    flexShrink: 0,
-    backgroundColor: GTA6_THEME.colors.turquoise,
-  },
   brandSub: {
-    color: "rgba(245, 243, 247, 0.86)",
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.8,
+    color: GTA6_THEME.colors.textDusk,
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 0.45,
     flexShrink: 1,
   },
   headerBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     flexShrink: 0,
-    backgroundColor: "rgba(10, 11, 18, 0.78)",
+    backgroundColor: GTA6_THEME.colors.bgSurface,
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-    alignItems: "flex-end",
+    borderColor: GTA6_THEME.colors.borderSubtle,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 12,
   },
   headerBadgeText: {
     color: GTA6_THEME.colors.turquoise,
     fontSize: 11,
     fontWeight: "900",
-  },
-  headerRankText: {
-    color: GTA6_THEME.colors.gold,
-    fontSize: 9,
-    fontWeight: "800",
-    marginTop: 1,
-  },
-  horizonLine: {
-    height: 2,
-    width: "100%",
   },
   main: {
     flex: 1,
@@ -1386,37 +1503,38 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     flexDirection: "row",
-    backgroundColor: GTA6_THEME.colors.bgGlass,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderPink,
-    borderRadius: 22,
-    marginHorizontal: 12,
-    marginBottom: Platform.OS === "web" ? 10 : 6,
-    padding: 6,
-    gap: 6,
+    backgroundColor: GTA6_THEME.colors.bgMidnight,
+    borderTopWidth: 1,
+    borderTopColor: GTA6_THEME.colors.borderSubtle,
+    paddingHorizontal: 4,
+    paddingTop: 6,
+    paddingBottom: Platform.OS === "web" ? 6 : 3,
+    gap: 2,
   },
   tabBtn: {
     flex: 1,
-    borderRadius: 16,
+    borderRadius: 12,
     overflow: "hidden",
   },
   tabBtnInner: {
-    paddingVertical: 10,
-    paddingHorizontal: 4,
-    borderRadius: 16,
+    minHeight: 50,
+    paddingVertical: 6,
+    paddingHorizontal: 2,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
+    gap: 3,
+  },
+  tabBtnInnerActive: {
+    backgroundColor: GTA6_THEME.colors.bgElevated,
   },
   tabLabel: {
     color: GTA6_THEME.colors.textDusk,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  tabLabelCompact: {
-    fontSize: 11,
+    fontSize: 9,
+    fontWeight: "700",
   },
   tabLabelActive: {
-    color: GTA6_THEME.colors.textIvory,
-    fontWeight: "900",
+    color: GTA6_THEME.colors.turquoise,
+    fontWeight: "800",
   },
 });

@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
+  Image,
   Modal,
   ScrollView,
   StyleSheet,
@@ -14,13 +15,13 @@ import {
   resolveRedirectDestination,
 } from "../services/appRedirectService";
 import { sendWatchTestNotification } from "../services/geofenceService";
+import { resolveLoyaltyImageUri } from "../services/loyaltyImageStorage";
 import {
   buildAppleWalletPass,
   buildGoogleWalletPass,
 } from "../services/watchWalletService";
 import { GTA6_THEME } from "../theme/gta6Theme";
 import { LoyaltyCard, RetailStore, StoreCoupon } from "../types/coupon";
-import { BarcodeView } from "./BarcodeView";
 
 interface WatchPreviewModalProps {
   visible: boolean;
@@ -43,11 +44,26 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
   onSnoozeFromWatch,
   onOpenWatchInterface,
 }) => {
-  const [showLoyaltyBarcode, setShowLoyaltyBarcode] = useState(false);
+  const [showLoyaltyImage, setShowLoyaltyImage] = useState(false);
+  const [loyaltyImageUri, setLoyaltyImageUri] = useState<string | null>(null);
   const [showWalletPassJson, setShowWalletPassJson] = useState(false);
   const [watchNotice, setWatchNotice] = useState("");
 
   const topCoupon = store?.coupons[0] ?? null;
+
+  useEffect(() => {
+    let active = true;
+    resolveLoyaltyImageUri(matchingLoyaltyCard?.imageUri)
+      .then((uri) => {
+        if (active) setLoyaltyImageUri(uri);
+      })
+      .catch(() => {
+        if (active) setLoyaltyImageUri(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [matchingLoyaltyCard?.imageUri]);
 
   const passBundle = useMemo(() => {
     if (!store) return null;
@@ -68,15 +84,6 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
   const redirectTarget = topCoupon
     ? resolveRedirectDestination(topCoupon, store.name)
     : null;
-
-  const activeBarcode =
-    showLoyaltyBarcode && matchingLoyaltyCard
-      ? matchingLoyaltyCard.cardNumber
-      : hasRealLoyaltyCard && matchingLoyaltyCard
-      ? matchingLoyaltyCard.cardNumber
-      : !isAppRedirect && topCoupon?.barcodeDigits?.trim()
-      ? topCoupon.barcodeDigits.trim()
-      : null;
 
   const handleTestWatchPush = async () => {
     const ok = await sendWatchTestNotification(store);
@@ -118,9 +125,9 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
               >
                 <Text style={styles.watchTagText}>
                   {hasCoupons
-                    ? isAppRedirect && !activeBarcode
+                    ? isAppRedirect && !loyaltyImageUri
                       ? "HIVATALOS APP AJÁNLAT"
-                      : "VAN KUPON · CSIPOGTASS!"
+                      : "VAN KUPON · KÁRTYAKÉP"
                     : "NINCS AKTÍV KUPON"}
                 </Text>
               </View>
@@ -136,22 +143,26 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
                       : topCoupon.code}
                   </Text>
 
-                  {matchingLoyaltyCard && (
+                  {hasRealLoyaltyCard && matchingLoyaltyCard && loyaltyImageUri && (
                     <TouchableOpacity
                       style={styles.switchBarcodeBtn}
-                      onPress={() => setShowLoyaltyBarcode((p) => !p)}
+                      onPress={() => setShowLoyaltyImage((p) => !p)}
                     >
                       <Text style={styles.switchBarcodeText}>
-                        {showLoyaltyBarcode
-                          ? `Kártya: ${matchingLoyaltyCard.brandName} (alaphelyzet)`
-                          : `💳 ${matchingLoyaltyCard.brandName} vonalkód mutatása`}
+                        {showLoyaltyImage
+                          ? "Kuponinformációk mutatása"
+                          : `Eredeti ${matchingLoyaltyCard.brandName} kártyakép`}
                       </Text>
                     </TouchableOpacity>
                   )}
 
-                  {activeBarcode ? (
+                  {showLoyaltyImage && loyaltyImageUri ? (
                     <View style={styles.watchBarcodeWrap}>
-                      <BarcodeView digits={activeBarcode} height={38} />
+                      <Image
+                        source={{ uri: loyaltyImageUri }}
+                        style={styles.originalLoyaltyImage}
+                        resizeMode="contain"
+                      />
                     </View>
                   ) : (
                     <View style={styles.watchAppInfoBox}>
@@ -160,7 +171,7 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
                           ? `📲 Aktiváld a telefonodon a hivatalos ${
                               topCoupon.appName || store.name
                             } appban!`
-                          : `🏷️ Kód a pénztárnál / online: ${topCoupon.code}`}
+                          : `Kuponkód: ${topCoupon.code}`}
                       </Text>
                       {redirectTarget && (
                         <TouchableOpacity
@@ -383,6 +394,12 @@ const styles = StyleSheet.create({
   },
   watchBarcodeWrap: {
     marginVertical: 2,
+  },
+  originalLoyaltyImage: {
+    width: 230,
+    height: 88,
+    borderRadius: 8,
+    backgroundColor: "#FFFFFF",
   },
   watchAppInfoBox: {
     backgroundColor: GTA6_THEME.colors.bgInset,

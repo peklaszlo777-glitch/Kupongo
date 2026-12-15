@@ -70,6 +70,8 @@ export interface GeofenceAlertEvent {
   headline: string;
   subline: string;
   timestampIso: string;
+  loyaltyCardId?: string;
+  alertKind?: "coupon" | "smart_arrival";
 }
 
 export interface MallZone {
@@ -102,11 +104,17 @@ export interface LoyaltyCard {
   id: string;
   brandName: string;
   brandShort: string;
-  cardNumber: string;
+  /** Legacy numeric reference if migrated from earlier versions; not rendered as generated bars */
+  cardNumber?: string;
+  /** Unmodified original photo or screenshot URI / local persistent storage reference */
+  imageUri?: string;
+  imageMimeType?: string;
+  imageFileName?: string;
   accentHex: string;
   matchKeywords: string[];
   note: string;
   createdAtIso: string;
+  updatedAtIso?: string;
   isDemo?: boolean;
 }
 
@@ -156,10 +164,43 @@ export interface OnlineCoupon {
   affiliateUrl: string;
 }
 
+export type SmartArrivalVisitStatus = "outside" | "approaching" | "notified";
+
+export interface SmartArrivalVisitState {
+  storeId: string;
+  status: SmartArrivalVisitStatus;
+  consecutiveInsideCount: number;
+  consecutiveOutsideCount: number;
+  firstInsideAtMs?: number | null;
+  lastEligibleSampleAtMs?: number | null;
+  smoothedDistanceMeters: number | null;
+  lastRawDistanceMeters: number | null;
+  lastAccuracyMeters: number | null;
+  lastSeenAtMs: number;
+  lastNotifiedAtMs: number | null;
+  lastNotifiedCardId: string | null;
+}
+
+export interface SmartArrivalTelemetry {
+  nearestStoreName: string | null;
+  nearestCardBrand: string | null;
+  rawDistanceMeters: number | null;
+  smoothedDistanceMeters: number | null;
+  accuracyMeters: number | null;
+  status: SmartArrivalVisitStatus | "idle" | "low_accuracy";
+  consecutiveHits: number;
+  requiredHits: number;
+  updatedAtIso: string | null;
+}
+
 export interface RadarSettings {
   radiusMeters: number;
   notifyWhenNoCoupon: boolean;
   backgroundAlertsEnabled: boolean;
+  smartArrivalEnabled: boolean;
+  smartArrivalCoreRadiusMeters: number;
+  smartArrivalMaxAccuracyMeters: number;
+  smartArrivalMinConfirmations: number;
   minTrustPercent: number;
   cooldownHours: number;
   mallSummaryEnabled: boolean;

@@ -65,7 +65,7 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "A Kupongo a háttérben akkor is figyelmeztet, amikor az alkalmazás be van zárva vagy nincs használatban, ha kuponos üzlet közelébe érsz.",
+          "locationAlwaysAndWhenInUsePermission": "A Kupongo a háttérben akkor is figyelmeztet, amikor az alkalmazás be van zárva vagy nincs használatban, ha kuponos üzlet vagy saját hűségkártyás bolt közelébe érsz.",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": true
         }
@@ -74,6 +74,14 @@
         "expo-notifications",
         {
           "color": "#C94A78"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "A Kupongo a kiválasztott hűségkártya-képernyőképek és fényképek változatlan mentéséhez kér hozzáférést a fotótárhoz.",
+          "cameraPermission": "A Kupongo a hűségkártyád lefényképezéséhez kér hozzáférést a kamerához.",
+          "microphonePermission": false
         }
       ],
       "./plugins/withAndroidAppQueries.js"

@@ -1,5 +1,4 @@
-import { LOYALTY_BRAND_PRESETS, LoyaltyBrandPreset } from "../data/malls";
-import { LoyaltyCard, RetailStore, StoreCoupon } from "../types/coupon";
+import { RetailStore, StoreCoupon } from "../types/coupon";
 
 export interface ApplePkPassManifest {
   formatVersion: 1;
@@ -138,46 +137,4 @@ export function buildGoogleWalletPass(
       alternateText: top?.appName || top?.code || store.name,
     },
   };
-}
-
-export function buildLoyaltyWalletPass(card: LoyaltyCard): {
-  applePassIdentifier: string;
-  googleWalletId: string;
-  barcodeValue: string;
-  brandName: string;
-} {
-  return {
-    applePassIdentifier: `pass.hu.kupongo.loyalty.${card.id}`,
-    googleWalletId: `hu.kupongo.loyalty.${card.id}`,
-    barcodeValue: card.cardNumber,
-    brandName: card.brandName,
-  };
-}
-
-const BARCODE_PREFIX_BRANDS: Array<{ prefixes: string[]; brandName: string }> = [
-  { prefixes: ["59900012", "59900084"], brandName: "Rossmann+" },
-  { prefixes: ["9821"], brandName: "SuperShop" },
-  { prefixes: ["59900044"], brandName: "dm Active Beauty" },
-  { prefixes: ["6340"], brandName: "Tesco Clubcard" },
-  { prefixes: ["2090"], brandName: "Lidl Plus" },
-  { prefixes: ["59900099"], brandName: "Decathlon" },
-];
-
-export function detectBrandFromBarcode(
-  digits: string
-): LoyaltyBrandPreset | null {
-  const clean = digits.replace(/\s+/g, "");
-  for (const rule of BARCODE_PREFIX_BRANDS) {
-    if (rule.prefixes.some((p) => clean.startsWith(p))) {
-      return (
-        LOYALTY_BRAND_PRESETS.find((b) => b.brandName === rule.brandName) ?? null
-      );
-    }
-  }
-  return null;
-}
-
-export function validateBarcodeDigits(digits: string): boolean {
-  const clean = digits.replace(/\s+/g, "");
-  return /^[A-Za-z0-9]{6,24}$/.test(clean);
 }
