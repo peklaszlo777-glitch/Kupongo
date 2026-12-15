@@ -3,34 +3,45 @@ import { Linking, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 
 import { AppIcon } from "./AppIcon";
 import { KUPONGO_THEME } from "../theme/gta6Theme";
-import { StoreProximityResult } from "../types/coupon";
+import { LoyaltyCard, RetailStore, StoreProximityResult } from "../types/coupon";
 
 interface StoreMapProps {
   userLat: number;
   userLng: number;
-  gpsMode: "demo" | "live";
   radiusMeters: number;
   proximities: StoreProximityResult[];
   onSelectStore: (storeId: string) => void;
+  getMatchingLoyaltyCard: (store: RetailStore) => LoyaltyCard | null;
+  onOpenLoyaltyCard: (card: LoyaltyCard) => void;
 }
 
 export const StoreMap: React.FC<StoreMapProps> = ({
+  radiusMeters,
   proximities,
   onSelectStore,
+  getMatchingLoyaltyCard,
+  onOpenLoyaltyCard,
 }) => {
-  const stores = proximities.filter((item) => item.hasCoupons);
+  const searchRadiusMeters = Math.min(1500, Math.max(50, radiusMeters));
+  const stores = proximities
+    .filter((item) => {
+      if (item.distanceMeters > searchRadiusMeters) return false;
+      const card = getMatchingLoyaltyCard(item.store);
+      return item.hasCoupons || Boolean(card && card.isDemo !== true);
+    })
+    .sort((a, b) => a.distanceMeters - b.distanceMeters)
+    .slice(0, 10);
 
   return (
     <View style={styles.card}>
       <View style={styles.iconWrap}>
         <AppIcon name="map" size={26} color={KUPONGO_THEME.colors.turquoise} />
       </View>
-      <Text style={styles.title}>A térképes nézet az iOS és Android appban érhető el</Text>
+      <Text style={styles.title}>A Google Térkép mobilon érhető el</Text>
       <Text style={styles.body}>
-        Weben nem jelenítünk meg képernyőképet vagy becsült térképet. Válassz egy valós,
-        GPS alapján talált üzletet, vagy nyisd meg a Google Térképet.
+        Weben nem jelenítünk meg becsült térképet. Itt a valódi GPS alapján talált, legközelebbi kuponos vagy mentett hűségkártyához illeszkedő üzleteket látod.
       </Text>
-      {stores.slice(0, 12).map(({ store, distanceMeters }) => (
+      {stores.map(({ store, distanceMeters }) => (
         <View key={store.id} style={styles.storeRow}>
           <TouchableOpacity
             style={styles.storeMain}
@@ -41,9 +52,21 @@ export const StoreMap: React.FC<StoreMapProps> = ({
               {store.name}
             </Text>
             <Text style={styles.storeMeta}>
-              {Math.round(distanceMeters)} m · {store.coupons.length} kupon
+                {Math.round(distanceMeters)} m · {store.coupons.length > 0 ? `${store.coupons.length} kupon` : `${getMatchingLoyaltyCard(store)?.brandName ?? "Mentett"} kártya`}
             </Text>
           </TouchableOpacity>
+          {getMatchingLoyaltyCard(store) ? (
+            <TouchableOpacity
+              style={styles.cardButton}
+              onPress={() => {
+                const card = getMatchingLoyaltyCard(store);
+                if (card) onOpenLoyaltyCard(card);
+              }}
+              accessibilityLabel={`${store.name} hűségkártya megnyitása`}
+            >
+              <AppIcon name="card" size={15} color={KUPONGO_THEME.colors.turquoise} />
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             style={styles.openButton}
             accessibilityLabel={`${store.name} megnyitása Google Térképen`}
@@ -122,4 +145,5 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: KUPONGO_THEME.colors.bgElevated,
   },
+  cardButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: KUPONGO_THEME.colors.successBg },
 });

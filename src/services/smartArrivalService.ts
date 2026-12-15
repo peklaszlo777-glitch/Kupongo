@@ -14,6 +14,11 @@ import {
   getStoresWithMatchingLoyaltyCards,
   loadLoyaltyCards,
 } from "./walletService";
+import {
+  advanceInactiveNotifiedVisit,
+  advanceSmartArrivalVisit,
+  distanceMeters,
+} from "./smartArrivalVisit";
 
 export const SMART_ARRIVAL_TASK = "KUPONGO_SMART_ARRIVAL_LOCATION_TASK";
 export const SMART_ARRIVAL_STORES_KEY = "kupongo.smart-arrival.stores.v1";
@@ -21,9 +26,6 @@ const SETTINGS_STORAGE_KEY = "kupongo.radar.settings.v1";
 const VISITS_STORAGE_KEY = "kupongo.smart-arrival.visits.v1";
 const PROCESS_LOCK_KEY = "kupongo.smart-arrival.process-lock.v1";
 const ARRIVAL_CHANNEL_ID = "kupongo-radar-alerts";
-const MIN_SAMPLE_SPACING_MS = 3_500;
-const MIN_CONFIRM_SPAN_MS = 8_000;
-const REARM_DISTANCE_METERS = 90;
 const LOCK_TTL_MS = 5_000;
 
 type SmartArrivalLocationFix = {
@@ -38,16 +40,14 @@ type SmartArrivalSettings = Pick<
   | "smartArrivalCoreRadiusMeters"
   | "smartArrivalMaxAccuracyMeters"
   | "smartArrivalMinConfirmations"
-  | "cooldownHours"
 >;
 
 const DEFAULT_SMART_ARRIVAL_SETTINGS: SmartArrivalSettings = {
   backgroundAlertsEnabled: true,
   smartArrivalEnabled: true,
-  smartArrivalCoreRadiusMeters: 18,
-  smartArrivalMaxAccuracyMeters: 25,
+  smartArrivalCoreRadiusMeters: 10,
+  smartArrivalMaxAccuracyMeters: 15,
   smartArrivalMinConfirmations: 3,
-  cooldownHours: 12,
 };
 
 export async function saveSmartArrivalStores(stores: RetailStore[]): Promise<void> {
@@ -73,12 +73,22 @@ async function loadSmartArrivalSettings(): Promise<
 > {
   try {
     const raw = await AsyncStorage.getItem(SETTINGS_STORAGE_KEY);
-    return raw
-      ? {
-          ...DEFAULT_SMART_ARRIVAL_SETTINGS,
-          ...(JSON.parse(raw) as Partial<RadarSettings>),
-        }
-      : DEFAULT_SMART_ARRIVAL_SETTINGS;
+    if (!raw) return DEFAULT_SMART_ARRIVAL_SETTINGS;
+    const stored = JSON.parse(raw) as Partial<RadarSettings>;
+    const usedPreviousArrivalDefaults =
+      stored.smartArrivalCoreRadiusMeters === 18 &&
+      stored.smartArrivalMaxAccuracyMeters === 25 &&
+      stored.smartArrivalMinConfirmations === 3;
+    return {
+      ...DEFAULT_SMART_ARRIVAL_SETTINGS,
+      ...stored,
+      ...(usedPreviousArrivalDefaults
+        ? {
+            smartArrivalCoreRadiusMeters: 10,
+            smartArrivalMaxAccuracyMeters: 15,
+          }
+        : {}),
+    };
   } catch {
     return DEFAULT_SMART_ARRIVAL_SETTINGS;
   }
@@ -116,160 +126,6 @@ export async function clearSmartArrivalData(): Promise<void> {
   } catch {
     // The local feature can recover by creating new state on the next location fix.
   }
-}
-
-function distanceMeters(
-  lat1: number,
-  lng1: number,
-  lat2: number,
-  lng2: number
-): number {
-  const radius = 6_371_000;
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLng / 2) ** 2;
-  return Math.round(radius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
-}
-
-function makeInitialVisit(storeId: string, timestamp: number): SmartArrivalVisitState {
-  return {
-    storeId,
-    status: "outside",
-    consecutiveInsideCount: 0,
-    consecutiveOutsideCount: 0,
-    firstInsideAtMs: null,
-    lastEligibleSampleAtMs: null,
-    smoothedDistanceMeters: null,
-    lastRawDistanceMeters: null,
-    lastAccuracyMeters: null,
-    lastSeenAtMs: timestamp,
-    lastNotifiedAtMs: null,
-    lastNotifiedCardId: null,
-  };
-}
-
-function advanceVisit(
-  previous: SmartArrivalVisitState | undefined,
-  store: RetailStore,
-  card: LoyaltyCard,
-  lat: number,
-  lng: number,
-  accuracyMeters: number | null,
-  timestamp: number,
-  settings: SmartArrivalSettings
-): { visit: SmartArrivalVisitState; shouldNotify: boolean } {
-  const prior = previous ?? makeInitialVisit(store.id, timestamp);
-  const rawDistance = distanceMeters(lat, lng, store.lat, store.lng);
-  const accurate =
-    accuracyMeters !== null &&
-    Number.isFinite(accuracyMeters) &&
-    accuracyMeters <= settings.smartArrivalMaxAccuracyMeters;
-  const spaced =
-    prior.lastEligibleSampleAtMs == null ||
-    timestamp - prior.lastEligibleSampleAtMs >= MIN_SAMPLE_SPACING_MS;
-  const smoothedDistance =
-    prior.smoothedDistanceMeters === null
-      ? rawDistance
-      : Math.round(prior.smoothedDistanceMeters * 0.35 + rawDistance * 0.65);
-  const coreRadius = Math.max(5, Math.min(35, settings.smartArrivalCoreRadiusMeters));
-  const cooldownMs = Math.max(0, settings.cooldownHours) * 3_600_000;
-
-  if (!accurate) {
-    return {
-      shouldNotify: false,
-      visit: {
-        ...prior,
-        status: rawDistance <= REARM_DISTANCE_METERS ? "approaching" : prior.status,
-        consecutiveInsideCount: 0,
-        firstInsideAtMs: null,
-        consecutiveOutsideCount: 0,
-        smoothedDistanceMeters: smoothedDistance,
-        lastRawDistanceMeters: rawDistance,
-        lastAccuracyMeters: accuracyMeters,
-        lastSeenAtMs: timestamp,
-        lastEligibleSampleAtMs: spaced ? timestamp : prior.lastEligibleSampleAtMs,
-      },
-    };
-  }
-
-  if (rawDistance >= REARM_DISTANCE_METERS) {
-    const outsideCount = spaced ? prior.consecutiveOutsideCount + 1 : prior.consecutiveOutsideCount;
-    const rearmed = outsideCount >= 2;
-    return {
-      shouldNotify: false,
-      visit: {
-        ...prior,
-        status: rearmed ? "outside" : prior.status === "notified" ? "notified" : "approaching",
-        consecutiveInsideCount: rearmed ? 0 : prior.consecutiveInsideCount,
-        consecutiveOutsideCount: outsideCount,
-        firstInsideAtMs: rearmed ? null : prior.firstInsideAtMs ?? null,
-        smoothedDistanceMeters: rearmed ? rawDistance : smoothedDistance,
-        lastRawDistanceMeters: rawDistance,
-        lastAccuracyMeters: accuracyMeters,
-        lastSeenAtMs: timestamp,
-        lastEligibleSampleAtMs: spaced ? timestamp : prior.lastEligibleSampleAtMs,
-      },
-    };
-  }
-
-  if (rawDistance > coreRadius || smoothedDistance > coreRadius) {
-    return {
-      shouldNotify: false,
-      visit: {
-        ...prior,
-        status: prior.status === "notified" ? "notified" : "approaching",
-        consecutiveInsideCount: 0,
-        consecutiveOutsideCount: 0,
-        firstInsideAtMs: null,
-        smoothedDistanceMeters: smoothedDistance,
-        lastRawDistanceMeters: rawDistance,
-        lastAccuracyMeters: accuracyMeters,
-        lastSeenAtMs: timestamp,
-        lastEligibleSampleAtMs: spaced ? timestamp : prior.lastEligibleSampleAtMs,
-      },
-    };
-  }
-
-  const firstInsideAtMs = prior.firstInsideAtMs ?? timestamp;
-  const insideCount = spaced
-    ? prior.consecutiveInsideCount + 1
-    : prior.consecutiveInsideCount;
-  const sameCardAlreadyNotified =
-    prior.status === "notified" && prior.lastNotifiedCardId === card.id;
-  const confirmed =
-    !sameCardAlreadyNotified &&
-    insideCount >= Math.max(2, settings.smartArrivalMinConfirmations) &&
-    timestamp - firstInsideAtMs >= MIN_CONFIRM_SPAN_MS;
-  const cooldownPassed =
-    !prior.lastNotifiedAtMs ||
-    cooldownMs === 0 ||
-    timestamp - prior.lastNotifiedAtMs >= cooldownMs;
-  const shouldNotify = confirmed && cooldownPassed;
-  const suppressedByCooldown = confirmed && !cooldownPassed;
-
-  return {
-    shouldNotify,
-    visit: {
-      ...prior,
-      status: shouldNotify || suppressedByCooldown ? "notified" : "approaching",
-      consecutiveInsideCount: insideCount,
-      consecutiveOutsideCount: 0,
-      firstInsideAtMs,
-      smoothedDistanceMeters: smoothedDistance,
-      lastRawDistanceMeters: rawDistance,
-      lastAccuracyMeters: accuracyMeters,
-      lastSeenAtMs: timestamp,
-      lastEligibleSampleAtMs: spaced ? timestamp : prior.lastEligibleSampleAtMs,
-      lastNotifiedAtMs: shouldNotify ? timestamp : prior.lastNotifiedAtMs,
-      lastNotifiedCardId:
-        shouldNotify || suppressedByCooldown ? card.id : prior.lastNotifiedCardId,
-    },
-  };
 }
 
 async function acquireProcessingLock(): Promise<string | null> {
@@ -349,15 +205,12 @@ export async function processSmartArrivalLocation(
     ]);
     if (
       !settings.smartArrivalEnabled ||
-      (requireBackgroundEnabled && !settings.backgroundAlertsEnabled) ||
-      !cards.length ||
-      !stores.length
+      (requireBackgroundEnabled && !settings.backgroundAlertsEnabled)
     ) {
       return;
     }
 
     const matched = getStoresWithMatchingLoyaltyCards(stores, cards);
-    if (matched.length === 0) return;
 
     const timestamp = Number.isFinite(location.timestamp)
       ? location.timestamp
@@ -365,13 +218,14 @@ export async function processSmartArrivalLocation(
     const accuracy = location.coords.accuracy;
     const accuracyMeters = typeof accuracy === "number" ? accuracy : null;
     const nextVisits = { ...visits };
+    const activeStoreIds = new Set(matched.map(({ store }) => store.id));
     let arrival: { store: RetailStore; card: LoyaltyCard; distance: number } | null = null;
 
     for (const { store, card } of matched) {
       if (visits[store.id]?.lastSeenAtMs && timestamp <= visits[store.id].lastSeenAtMs) {
         continue;
       }
-      const step = advanceVisit(
+      const step = advanceSmartArrivalVisit(
         visits[store.id],
         store,
         card,
@@ -393,6 +247,25 @@ export async function processSmartArrivalLocation(
           arrival = { store, card, distance };
         }
       }
+    }
+
+    for (const [storeId, visit] of Object.entries(visits)) {
+      if (
+        activeStoreIds.has(storeId) ||
+        visit.status === "outside" ||
+        !visit.lastNotifiedCardId ||
+        timestamp <= visit.lastSeenAtMs
+      ) {
+        continue;
+      }
+      nextVisits[storeId] = advanceInactiveNotifiedVisit(
+        visit,
+        location.coords.latitude,
+        location.coords.longitude,
+        accuracyMeters,
+        timestamp,
+        settings.smartArrivalMaxAccuracyMeters
+      );
     }
 
     await saveVisits(nextVisits);

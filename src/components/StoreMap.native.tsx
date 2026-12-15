@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import MapView, {
   Circle,
   Marker,
@@ -9,29 +9,47 @@ import MapView, {
 } from "react-native-maps";
 
 import { KUPONGO_THEME } from "../theme/gta6Theme";
-import { StoreProximityResult } from "../types/coupon";
+import { LoyaltyCard, RetailStore, StoreProximityResult } from "../types/coupon";
 
 interface StoreMapProps {
   userLat: number;
   userLng: number;
-  gpsMode: "demo" | "live";
   radiusMeters: number;
   proximities: StoreProximityResult[];
   onSelectStore: (storeId: string) => void;
+  getMatchingLoyaltyCard: (store: RetailStore) => LoyaltyCard | null;
+  onOpenLoyaltyCard: (card: LoyaltyCard) => void;
 }
 
-const DEFAULT_DELTA = 0.014;
+const MAP_MAX_RADIUS_METERS = 1_500;
+const MAX_MAP_STORES = 10;
+
+function regionAroundUser(
+  latitude: number,
+  longitude: number,
+  radiusMeters: number
+): Region {
+  const span = Math.max(0.006, (radiusMeters * 4) / 111_320);
+  return {
+    latitude,
+    longitude,
+    latitudeDelta: span,
+    longitudeDelta: span / Math.max(0.2, Math.cos((latitude * Math.PI) / 180)),
+  };
+}
 
 export const StoreMap: React.FC<StoreMapProps> = ({
   userLat,
   userLng,
-  gpsMode,
   radiusMeters,
   proximities,
   onSelectStore,
+  getMatchingLoyaltyCard,
+  onOpenLoyaltyCard,
 }) => {
   const mapRef = useRef<MapView | null>(null);
   const [mapReady, setMapReady] = useState(false);
+  const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
   const extra = Constants.expoConfig?.extra as
     | { hasAndroidGoogleMapsKey?: boolean; hasIosGoogleMapsKey?: boolean }
     | undefined;
@@ -39,15 +57,14 @@ export const StoreMap: React.FC<StoreMapProps> = ({
     Platform.OS === "android"
       ? Boolean(extra?.hasAndroidGoogleMapsKey)
       : Boolean(extra?.hasIosGoogleMapsKey);
+  const mapRadiusMeters = Math.min(
+    MAP_MAX_RADIUS_METERS,
+    Math.max(50, radiusMeters)
+  );
 
-  const initialRegion = useMemo<Region>(
-    () => ({
-      latitude: userLat,
-      longitude: userLng,
-      latitudeDelta: DEFAULT_DELTA,
-      longitudeDelta: DEFAULT_DELTA,
-    }),
-    []
+  const initialRegion = useMemo(
+    () => regionAroundUser(userLat, userLng, mapRadiusMeters),
+    [userLat, userLng, mapRadiusMeters]
   );
 
   useEffect(() => {
@@ -55,19 +72,33 @@ export const StoreMap: React.FC<StoreMapProps> = ({
     const current = mapRef.current;
     current.animateToRegion(
       {
-        latitude: userLat,
-        longitude: userLng,
-        latitudeDelta: DEFAULT_DELTA,
-        longitudeDelta: DEFAULT_DELTA,
+        ...regionAroundUser(userLat, userLng, mapRadiusMeters),
       },
       450
     );
-  }, [mapReady, userLat, userLng]);
+  }, [mapReady, userLat, userLng, mapRadiusMeters]);
 
   const activeStores = useMemo(
-    () => proximities.filter((item) => item.hasCoupons),
-    [proximities]
+    () =>
+      proximities
+        .filter(
+          (item) => {
+            if (item.distanceMeters > mapRadiusMeters) return false;
+            if (item.hasCoupons) return true;
+            const card = getMatchingLoyaltyCard(item.store);
+            return Boolean(card && card.isDemo !== true);
+          }
+        )
+        .sort((a, b) => a.distanceMeters - b.distanceMeters)
+        .slice(0, MAX_MAP_STORES),
+    [proximities, mapRadiusMeters, getMatchingLoyaltyCard]
   );
+  const selectedStore = activeStores.find(
+    (item) => item.store.id === selectedStoreId
+  );
+  const selectedLoyaltyCard = selectedStore
+    ? getMatchingLoyaltyCard(selectedStore.store)
+    : null;
 
   return (
     <View style={styles.mapFrame}>
@@ -83,7 +114,7 @@ export const StoreMap: React.FC<StoreMapProps> = ({
 
       <MapView
         ref={mapRef}
-        provider={googleMapsKeyConfigured ? PROVIDER_GOOGLE : undefined}
+        provider={PROVIDER_GOOGLE}
         style={StyleSheet.absoluteFill}
         initialRegion={initialRegion}
         onMapReady={() => setMapReady(true)}
@@ -99,53 +130,109 @@ export const StoreMap: React.FC<StoreMapProps> = ({
       >
         <Circle
           center={{ latitude: userLat, longitude: userLng }}
-          radius={Math.max(20, radiusMeters)}
+          radius={mapRadiusMeters}
           strokeColor="rgba(63, 208, 184, 0.55)"
           fillColor="rgba(63, 208, 184, 0.08)"
           strokeWidth={1}
         />
 
-        {gpsMode === "live" && (
-          <Marker
-            coordinate={{ latitude: userLat, longitude: userLng }}
-            title="A te pozíciód"
-            description="Élő GPS koordináta"
-            anchor={{ x: 0.5, y: 0.5 }}
-            tracksViewChanges={false}
-          >
-            <View style={styles.userMarkerOuter}>
-              <View style={styles.userMarkerInner} />
-            </View>
-          </Marker>
-        )}
+        <Marker
+          coordinate={{ latitude: userLat, longitude: userLng }}
+          title="A te pozíciód"
+          description="Élő GPS koordináta"
+          anchor={{ x: 0.5, y: 0.5 }}
+          tracksViewChanges={false}
+        >
+          <View style={styles.userMarkerOuter}>
+            <View style={styles.userMarkerInner} />
+          </View>
+        </Marker>
 
         {activeStores.map(({ store, distanceMeters }) => (
           <Marker
             key={store.id}
             coordinate={{ latitude: store.lat, longitude: store.lng }}
             title={store.name}
-            description={`${Math.round(distanceMeters)} m · ${store.coupons.length} aktív kupon`}
+            description={
+              store.coupons.length > 0
+                ? `${Math.round(distanceMeters)} m · ${store.coupons.length} aktív kupon`
+                : `${Math.round(distanceMeters)} m · mentett hűségkártya`
+            }
             pinColor={KUPONGO_THEME.colors.hotPink}
-            onPress={() => onSelectStore(store.id)}
+            onPress={() => setSelectedStoreId(store.id)}
           />
         ))}
       </MapView>
 
-      <View pointerEvents="none" style={styles.legendPill}>
-        <View style={styles.legendDot} />
-        <Text style={styles.legendText}>Kuponos üzlet</Text>
-        <View style={styles.legendUserDot} />
-        <Text style={styles.legendText}>
-          {gpsMode === "live" ? "Te" : "Példahely"}
-        </Text>
-      </View>
+      {selectedStore ? (
+        <View style={styles.storePreview}>
+          <View style={styles.previewHeader}>
+            <View style={styles.previewTitleWrap}>
+              <Text style={styles.previewName} numberOfLines={1}>
+                {selectedStore.store.name}
+              </Text>
+              <Text style={styles.previewMeta}>
+                {Math.round(selectedStore.distanceMeters)} m · {selectedStore.store.coupons.length} kupon
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.previewClose}
+              onPress={() => setSelectedStoreId(null)}
+              accessibilityLabel="Üzlet-előnézet bezárása"
+            >
+              <Text style={styles.previewCloseText}>×</Text>
+            </TouchableOpacity>
+          </View>
+          {selectedStore.store.coupons[0] ? (
+            <View style={styles.previewCouponRow}>
+              <Text style={styles.previewDiscount}>
+                {selectedStore.store.coupons[0].discountBadge}
+              </Text>
+              <Text style={styles.previewCouponTitle} numberOfLines={1}>
+                {selectedStore.store.coupons[0].title}
+              </Text>
+            </View>
+          ) : (
+            <Text style={styles.previewNoCard}>Nincs aktív kupon ehhez az üzlethez</Text>
+          )}
+          <View style={styles.previewActions}>
+            {selectedLoyaltyCard ? (
+              <TouchableOpacity
+                style={styles.previewCardButton}
+                activeOpacity={0.84}
+                onPress={() => onOpenLoyaltyCard(selectedLoyaltyCard)}
+              >
+                <Text style={styles.previewCardButtonText}>
+                  Saját {selectedLoyaltyCard.brandName} kártya
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <Text style={styles.previewNoCard}>Nincs mentett hűségkártya</Text>
+            )}
+            <TouchableOpacity
+              style={styles.previewDetailsButton}
+              activeOpacity={0.84}
+              onPress={() => onSelectStore(selectedStore.store.id)}
+            >
+              <Text style={styles.previewDetailsText}>Kuponok</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        <View pointerEvents="none" style={styles.legendPill}>
+          <View style={styles.legendDot} />
+          <Text style={styles.legendText}>Kupon / kártya · {activeStores.length}/{MAX_MAP_STORES}</Text>
+          <View style={styles.legendUserDot} />
+          <Text style={styles.legendText}>Te</Text>
+        </View>
+      )}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   mapFrame: {
-    height: 390,
+    height: 370,
     width: "100%",
     overflow: "hidden",
     borderRadius: 18,
@@ -178,6 +265,33 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     marginTop: 4,
   },
+  storePreview: {
+    position: "absolute",
+    left: 10,
+    right: 10,
+    bottom: 10,
+    padding: 12,
+    borderRadius: 15,
+    backgroundColor: "rgba(9, 8, 17, 0.96)",
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderStrong,
+    gap: 8,
+  },
+  previewHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+  previewTitleWrap: { flex: 1, minWidth: 0 },
+  previewName: { color: KUPONGO_THEME.colors.textIvory, fontSize: 13, fontWeight: "800" },
+  previewMeta: { color: KUPONGO_THEME.colors.turquoise, fontSize: 10, fontWeight: "700", marginTop: 2 },
+  previewClose: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: KUPONGO_THEME.colors.bgElevated },
+  previewCloseText: { color: KUPONGO_THEME.colors.textIvory, fontSize: 22, lineHeight: 24 },
+  previewCouponRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  previewDiscount: { color: KUPONGO_THEME.colors.hotPink, fontSize: 11, fontWeight: "900" },
+  previewCouponTitle: { flex: 1, color: KUPONGO_THEME.colors.textDusk, fontSize: 10 },
+  previewActions: { flexDirection: "row", alignItems: "center", gap: 7 },
+  previewCardButton: { flex: 1, minHeight: 36, justifyContent: "center", alignItems: "center", paddingHorizontal: 9, borderRadius: 10, backgroundColor: KUPONGO_THEME.colors.turquoise },
+  previewCardButtonText: { color: "#09120F", fontSize: 10, fontWeight: "800" },
+  previewNoCard: { flex: 1, color: KUPONGO_THEME.colors.textMuted, fontSize: 10 },
+  previewDetailsButton: { minHeight: 36, justifyContent: "center", paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: KUPONGO_THEME.colors.borderStrong },
+  previewDetailsText: { color: KUPONGO_THEME.colors.textIvory, fontSize: 10, fontWeight: "700" },
   userMarkerOuter: {
     height: 22,
     width: 22,

@@ -168,6 +168,8 @@ export type SmartArrivalVisitStatus = "outside" | "approaching" | "notified";
 
 export interface SmartArrivalVisitState {
   storeId: string;
+  storeLat?: number;
+  storeLng?: number;
   status: SmartArrivalVisitStatus;
   consecutiveInsideCount: number;
   consecutiveOutsideCount: number;

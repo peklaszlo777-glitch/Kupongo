@@ -13,7 +13,11 @@ import {
   RetailStore,
   StoreProximityResult,
 } from "../types/coupon";
-import { estimateSavingFromBadge } from "./walletService";
+import {
+  estimateSavingFromBadge,
+  findMatchingLoyaltyCardForStore,
+  loadLoyaltyCards,
+} from "./walletService";
 
 export const KUPONGO_GEOFENCE_TASK = "KUPONGO_STORE_GEOFENCE_TASK";
 export const MAX_DYNAMIC_GEOFENCES = 18;
@@ -41,8 +45,8 @@ export const DEFAULT_RADAR_SETTINGS: RadarSettings = {
   notifyWhenNoCoupon: false,
   backgroundAlertsEnabled: true,
   smartArrivalEnabled: true,
-  smartArrivalCoreRadiusMeters: 18,
-  smartArrivalMaxAccuracyMeters: 25,
+  smartArrivalCoreRadiusMeters: 10,
+  smartArrivalMaxAccuracyMeters: 15,
   smartArrivalMinConfirmations: 3,
   minTrustPercent: 75,
   cooldownHours: 12,
@@ -361,6 +365,14 @@ if (Platform.OS !== "web") {
             return;
           }
 
+          const ownCards = (await loadLoyaltyCards()).filter(
+            (card) => card.isDemo !== true
+          );
+          if (findMatchingLoyaltyCardForStore(store, ownCards)) {
+            // Saved-card stores use Smart Arrival's confirmed close-arrival alert only.
+            return;
+          }
+
           let notifyNoCoupon = true;
           let cooldownHours = DEFAULT_RADAR_SETTINGS.cooldownHours;
           try {
@@ -404,7 +416,7 @@ if (Platform.OS !== "web") {
 export interface WebPositionResult {
   lat: number;
   lng: number;
-  accuracy: number;
+  accuracy: number | null;
 }
 
 export function getWebBrowserPosition(): Promise<WebPositionResult> {
@@ -424,7 +436,7 @@ export function getWebBrowserPosition(): Promise<WebPositionResult> {
         resolve({
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
-          accuracy: pos.coords.accuracy ?? 25,
+          accuracy: pos.coords.accuracy ?? null,
         });
       },
       (err) => {
@@ -438,7 +450,7 @@ export function getWebBrowserPosition(): Promise<WebPositionResult> {
             resolve({
               lat: fallbackPos.coords.latitude,
               lng: fallbackPos.coords.longitude,
-              accuracy: fallbackPos.coords.accuracy ?? 80,
+              accuracy: fallbackPos.coords.accuracy ?? null,
             });
           },
           (fallbackErr) => {
@@ -479,7 +491,7 @@ export function watchWebBrowserPosition(
       onCoords({
         lat: pos.coords.latitude,
         lng: pos.coords.longitude,
-        accuracy: pos.coords.accuracy ?? 25,
+        accuracy: pos.coords.accuracy ?? null,
       });
     },
     () => {

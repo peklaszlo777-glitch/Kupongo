@@ -1,11 +1,11 @@
 # Kupongo
 
-Magyarországi kuponradar és hűségkártya-tárca React Native + Expo alkalmazás. Az app a meglévő pink–lila–türkiz arculatot használja, és öt fő nézetet kínál: Radar, Térkép, Online kuponok, Tárca és Profil.
+Magyarországi kuponradar és hűségkártya-tárca React Native + Expo alkalmazás. Az app a meglévő pink–lila–türkiz arculatot használja, és négy alsó navigációs nézetet kínál: Radar, Online kuponok, Tárca és Profil. A Google Maps a Radaron belül, az animált radar alternatív nézeteként érhető el.
 
 ## Fő funkciók
 
 - **Radar:** közeli, kuponnal rendelkező üzletek távolság szerinti listája, élő GPS és elkülönített demóhelyszínek.
-- **Térkép:** natív iOS/Android térkép, aktuális pozíció, kuponos üzletjelölők és az üzlet adatlapjára mutató jelölők. Élő GPS módban a Kupongo OSM/Overpass vagy a beállított backend valós koordinátáit használja; nem helyettesíti ezeket előre beégetett üzletpontokkal.
+- **Radar és Google Maps:** a natív térkép az aktuális GPS-helyzetre központosít; a kuponos üzleteket a valós koordináták és a beállított radarsugár alapján rendezi, legfeljebb tíz jelölővel jeleníti meg. A marker rövid adatlapja kuponösszefoglalót és mentett hűségkártyát nyit. Az animált radarnézet is megmarad a Radar képernyőn belüli kapcsolóval. A demókoordináták nem jelennek meg a Google Térképen.
 - **Eredeti hűségkártyák:** fénykép vagy képernyőkép kiválasztása, változatlan fájlmásolás, csere, törlés és teljes képernyős megjelenítés. A Kupongo nem rajzol új vonalkódot a kártyához. Az IndexedDB-t támogató webes böngésző a képet IndexedDB-ben tárolja.
 - **Smart Arrival:** a mentett kártyához illeszkedő, támogatott valódi üzletnél pontos GPS-méréseket, ismételt közelséget és újraaktiválási távolságot ellenőriz, majd értesítésből megnyitja a megfelelő kártyát. A fényerő emelése csak az értesítésre koppintás után történik, és a kártya bezárásakor visszaáll.
 - **Okosóra-értesítések:** a meglévő kuponértesítések és műveletek továbbra is elérhetők.

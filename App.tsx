@@ -22,7 +22,6 @@ import { LoyaltyCardModal } from "./src/components/LoyaltyCardModal";
 import { PermissionOnboardingModal } from "./src/components/PermissionOnboardingModal";
 import { StoreDetailModal } from "./src/components/StoreDetailModal";
 import { WatchPreviewModal } from "./src/components/WatchPreviewModal";
-import { MapScreen } from "./src/screens/MapScreen";
 import { ProfileScreen } from "./src/screens/ProfileScreen";
 import { HUNGARIAN_MALLS } from "./src/data/malls";
 import { VERIFIED_ONLINE_COUPONS } from "./src/data/onlineCoupons";
@@ -104,6 +103,7 @@ import {
   removeLoyaltyCardWithAsset,
   updateLoyaltyCard,
 } from "./src/services/walletService";
+import { buildRadarMapStoreCandidates } from "./src/services/storeCardMatching";
 import { GTA6_THEME } from "./src/theme/gta6Theme";
 import {
   GeofenceAlertEvent,
@@ -118,7 +118,7 @@ import {
   StoreCoupon,
 } from "./src/types/coupon";
 
-type TabKey = "radar" | "map" | "online" | "wallet" | "profile";
+type TabKey = "radar" | "online" | "wallet" | "profile";
 
 export default function App() {
   const { width: winWidth, height: winHeight } = useWindowDimensions();
@@ -142,6 +142,7 @@ export default function App() {
   const [stores, setStores] = useState<RetailStore[]>(() =>
     HUNGARIAN_STORES.filter((s) => s.coupons.length > 0)
   );
+  const [mapNearbyStores, setMapNearbyStores] = useState<RetailStore[]>([]);
   const [apiMallSummary, setApiMallSummary] = useState<MallSummary | null>(null);
   const [onlyMallFilter, setOnlyMallFilter] = useState(false);
   const [isLoadingRealStores, setIsLoadingRealStores] = useState(false);
@@ -194,9 +195,12 @@ export default function App() {
   }) => {
     if (Platform.OS === "web") return;
     const cards = options?.cards ?? loyaltyCards;
-    const candidateStores = options?.candidateStores ?? stores;
+    const candidateStores =
+      options?.candidateStores ??
+      buildRadarMapStoreCandidates(mapNearbyStores, HUNGARIAN_STORES, cards);
     const nextSettings = options?.nextSettings ?? settings;
     const live = options?.live ?? gpsMode === "live";
+    await saveSmartArrivalStores(candidateStores);
     const hasMatchingStore =
       getStoresWithMatchingLoyaltyCards(candidateStores, cards).length > 0;
 
@@ -323,9 +327,14 @@ export default function App() {
       if (!cancelled && res) {
         setStores(res.stores.filter((s) => s.coupons.length > 0));
         setApiMallSummary(res.mallSummary);
-        await saveSmartArrivalStores(res.stores);
+        const candidateStores = buildRadarMapStoreCandidates(
+          res.stores,
+          HUNGARIAN_STORES,
+          loyaltyCards
+        );
+        await saveSmartArrivalStores(candidateStores);
         await syncSmartArrivalBackgroundTracking({
-          candidateStores: res.stores,
+          candidateStores,
           live: gpsMode === "live",
         });
       }
@@ -333,11 +342,37 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [settings.apiBaseUrl, userCoords.lat, userCoords.lng, settings.radiusMeters]);
+  }, [settings.apiBaseUrl, userCoords.lat, userCoords.lng, settings.radiusMeters, loyaltyCards]);
 
   const couponOnlyStores = useMemo(
     () => stores.filter((s) => s.coupons.length > 0),
     [stores]
+  );
+
+  const realLoyaltyCards = useMemo(
+    () => loyaltyCards.filter((card) => card.isDemo !== true),
+    [loyaltyCards]
+  );
+
+  const mapRelevantStores = useMemo(
+    () =>
+      buildRadarMapStoreCandidates(
+        mapNearbyStores,
+        HUNGARIAN_STORES,
+        realLoyaltyCards
+      ),
+    [mapNearbyStores, realLoyaltyCards]
+  );
+
+  const mapProximities = useMemo(
+    () =>
+      evaluateStoreProximity(
+        userCoords.lat,
+        userCoords.lng,
+        mapRelevantStores,
+        settings.radiusMeters
+      ),
+    [userCoords.lat, userCoords.lng, mapRelevantStores, settings.radiusMeters]
   );
 
   const proximities = useMemo(
@@ -368,10 +403,21 @@ export default function App() {
     couponOnlyStores,
   ]);
 
-  // Automatikus belépési értesítés anti-spam cooldownnal (csak élő GPS módban, kuponos boltokra!)
+  // A mentett kártyás üzletek korai kupont jelző útvonalát a Smart Arrival váltja ki.
   useEffect(() => {
     if (gpsMode !== "live") return;
-    const inside = proximities.find((p) => p.insideZone && p.hasCoupons);
+    const insideCouponStores = proximities.filter(
+      (p) => p.insideZone && p.hasCoupons
+    );
+    const activeAlertMatchesCard = insideCouponStores.some(
+      (p) =>
+        p.store.id === activeAlert?.storeId &&
+        Boolean(findMatchingLoyaltyCardForStore(p.store, realLoyaltyCards))
+    );
+    if (activeAlertMatchesCard) setActiveAlert(null);
+    const inside = insideCouponStores.find(
+      (p) => !findMatchingLoyaltyCardForStore(p.store, realLoyaltyCards)
+    );
     if (!inside) return;
     if (lastCheckedZoneRef.current === inside.store.id) return;
     if (!inside.hasCoupons) return;
@@ -396,13 +442,16 @@ export default function App() {
     settings.notifyWhenNoCoupon,
     settings.cooldownHours,
     alertCooldowns,
+    activeAlert,
+    realLoyaltyCards,
   ]);
 
   const refreshRealStoresAround = async (
     lat: number,
     lng: number,
     force = false,
-    accuracy?: number
+    accuracy?: number | null,
+    cards: LoyaltyCard[] = loyaltyCards
   ): Promise<RetailStore[]> => {
     if (
       !force &&
@@ -414,41 +463,59 @@ export default function App() {
         lng
       ) < 250
     ) {
-      return stores;
+      return buildRadarMapStoreCandidates(
+        mapNearbyStores,
+        HUNGARIAN_STORES,
+        cards
+      );
     }
 
     lastOsmFetchRef.current = { lat, lng };
     setIsLoadingRealStores(true);
     try {
       const osmRes = await fetchRealNearbyStores(lat, lng, 500, force);
-      const effAcc = accuracy ?? liveGpsAccuracy;
+      const effAcc = accuracy === undefined ? liveGpsAccuracy : accuracy;
       const coordStr = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
       const accStr = effAcc ? ` (±${Math.round(effAcc)} m)` : "";
       const areaPrefix = osmRes.areaLabel ? `${osmRes.areaLabel} • ` : "";
 
       if (osmRes.stores.length > 0) {
         const liveStores = osmRes.stores.filter((s) => s.coupons.length > 0);
-        await saveSmartArrivalStores(osmRes.stores);
+        const candidateStores = buildRadarMapStoreCandidates(
+          osmRes.stores,
+          HUNGARIAN_STORES,
+          cards
+        );
+        setMapNearbyStores(osmRes.stores);
+        await saveSmartArrivalStores(candidateStores);
         setStores(liveStores);
         await syncSmartArrivalBackgroundTracking({
-          candidateStores: osmRes.stores,
+          candidateStores,
           live: true,
         });
         setGpsStatusLabel(
           `${areaPrefix}${coordStr}${accStr} • ${liveStores.length} kuponos közeli bolt`
         );
-        return osmRes.stores;
+        return candidateStores;
       } else {
-        await saveSmartArrivalStores([]);
+        const candidateStores = buildRadarMapStoreCandidates(
+          [],
+          HUNGARIAN_STORES,
+          cards
+        );
+        setMapNearbyStores([]);
+        await saveSmartArrivalStores(candidateStores);
         setStores([]);
         await syncSmartArrivalBackgroundTracking({
-          candidateStores: [],
+          candidateStores,
           live: true,
         });
         setGpsStatusLabel(
-          `${areaPrefix}Valódi GPS: ${coordStr}${accStr} • 3 km-en belül nem találtam támogatott üzletet`
+          candidateStores.length > 0
+            ? `${areaPrefix}Valódi GPS: ${coordStr}${accStr} • OSM-találat nincs; ${candidateStores.length} helyi, kártyához illeszkedő üzletet használok`
+            : `${areaPrefix}Valódi GPS: ${coordStr}${accStr} • 3 km-en belül nem találtam üzletadatot`
         );
-        return [];
+        return candidateStores;
       }
     } finally {
       setIsLoadingRealStores(false);
@@ -483,6 +550,7 @@ export default function App() {
 
     setActiveAlert(null);
     setCooldownMutedMessage(null);
+    setMapNearbyStores([]);
     setGpsErrorMessage(null);
     lastCheckedZoneRef.current = null;
     setIsLocatingGps(true);
@@ -496,17 +564,20 @@ export default function App() {
         setLiveGpsAccuracy(current.accuracy);
         setUserCoords({ lat: current.lat, lng: current.lng });
         setOnlyMallFilter(false);
+        const accuracyLabel =
+          current.accuracy === null
+            ? " (pontosság nem ismert)"
+            : ` (±${Math.round(current.accuracy)} m)`;
         setGpsStatusLabel(
-          `Valódi GPS: ${current.lat.toFixed(4)}, ${current.lng.toFixed(4)} (±${Math.round(
-            current.accuracy
-          )} m) — közeli boltok keresése...`
+          `Valódi GPS: ${current.lat.toFixed(4)}, ${current.lng.toFixed(4)}${accuracyLabel} — közeli boltok keresése...`
         );
 
         await refreshRealStoresAround(
           current.lat,
           current.lng,
           true,
-          current.accuracy
+          current.accuracy,
+          activeCards
         );
         await processSmartArrivalLocation(
           {
@@ -523,7 +594,13 @@ export default function App() {
         webWatchCleanupRef.current = watchWebBrowserPosition((loc) => {
           setLiveGpsAccuracy(loc.accuracy);
           setUserCoords({ lat: loc.lat, lng: loc.lng });
-          refreshRealStoresAround(loc.lat, loc.lng, false, loc.accuracy);
+          refreshRealStoresAround(
+            loc.lat,
+            loc.lng,
+            false,
+            loc.accuracy,
+            activeCards
+          );
           processSmartArrivalLocation(
             {
               coords: {
@@ -566,7 +643,13 @@ export default function App() {
         if (fastAcc) setLiveGpsAccuracy(fastAcc);
         setUserCoords(fastCoords);
         setOnlyMallFilter(false);
-        refreshRealStoresAround(fastCoords.lat, fastCoords.lng, false, fastAcc);
+        refreshRealStoresAround(
+          fastCoords.lat,
+          fastCoords.lng,
+          false,
+          fastAcc,
+          activeCards
+        );
       }
 
       const current = await Location.getCurrentPositionAsync({
@@ -590,7 +673,8 @@ export default function App() {
         coords.lat,
         coords.lng,
         true,
-        acc
+        acc,
+        activeCards
       );
       await syncSmartArrivalBackgroundTracking({
         cards: activeCards,
@@ -619,7 +703,8 @@ export default function App() {
             loc.coords.latitude,
             loc.coords.longitude,
             false,
-            nextAcc
+            nextAcc,
+            activeCards
           );
           if (!smartArrivalTaskActiveRef.current) {
             processSmartArrivalLocation(loc, false);
@@ -644,6 +729,7 @@ export default function App() {
       setGpsErrorMessage(errMsg);
       setGpsStatusLabel(errMsg);
       setGpsMode("demo");
+      setMapNearbyStores([]);
     } finally {
       setIsLocatingGps(false);
     }
@@ -667,6 +753,7 @@ export default function App() {
     await stopSmartArrivalBackgroundUpdates();
     await stopStoreGeofences();
     setGpsMode("demo");
+    setMapNearbyStores([]);
     setGpsErrorMessage(null);
     setGpsStatusLabel(`Belépve ide: ${store.name}`);
     lastCheckedZoneRef.current = store.id;
@@ -712,6 +799,7 @@ export default function App() {
     stopSmartArrivalBackgroundUpdates();
     stopStoreGeofences();
     saveSmartArrivalStores([]);
+    setMapNearbyStores([]);
     setStores(HUNGARIAN_STORES);
     setGpsMode("demo");
     setGpsErrorMessage(null);
@@ -895,7 +983,9 @@ export default function App() {
     };
 
     if (data.smartArrival && data.cardId) {
-      const card = loyaltyCards.find((candidate) => candidate.id === data.cardId);
+      const card = loyaltyCards.find(
+        (candidate) => candidate.id === data.cardId && candidate.isDemo !== true
+      );
       if (card) {
         setActiveTab("wallet");
         setBoostBrightnessOnCardOpen(true);
@@ -1178,6 +1268,7 @@ export default function App() {
                 isLoadingRealStores={isLoadingRealStores}
                 radiusMeters={settings.radiusMeters}
                 proximities={proximities}
+                mapProximities={mapProximities}
                 mallSummary={mallSummary}
                 onlyMallFilter={onlyMallFilter}
                 onToggleMallFilter={() => setOnlyMallFilter((p) => !p)}
@@ -1194,20 +1285,14 @@ export default function App() {
                 onOpenOnboarding={() => setShowOnboarding(true)}
                 onSimulateEnterStore={handleSimulateEnterStore}
                 onOpenStore={(id) => setSelectedStoreId(id)}
-              />
-            )}
-
-            {activeTab === "map" && (
-              <MapScreen
-                userLat={userCoords.lat}
-                userLng={userCoords.lng}
-                gpsMode={gpsMode}
-                gpsStatusLabel={gpsStatusLabel}
-                isLocatingGps={isLocatingGps}
-                radiusMeters={settings.radiusMeters}
-                proximities={proximities}
-                onUseLiveGps={handleUseLiveGps}
-                onSelectStore={(id) => setSelectedStoreId(id)}
+                getMatchingLoyaltyCard={(store) =>
+                  findMatchingLoyaltyCardForStore(store, realLoyaltyCards)
+                }
+                onOpenLoyaltyCard={(card) => {
+                  setSelectedStoreId(null);
+                  setBoostBrightnessOnCardOpen(false);
+                  setSelectedLoyaltyCard(card);
+                }}
               />
             )}
 
@@ -1280,7 +1365,6 @@ export default function App() {
           <View style={styles.tabBar}>
             {([
               { key: "radar", label: "Radar", icon: "radar" },
-              { key: "map", label: "Térkép", icon: "map" },
               { key: "online", label: "Online", icon: "online" },
               { key: "wallet", label: "Tárca", icon: "wallet" },
               { key: "profile", label: "Profil", icon: "profile" },

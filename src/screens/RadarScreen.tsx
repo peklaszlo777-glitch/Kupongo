@@ -11,12 +11,14 @@ import {
 import { AppIcon } from "../components/AppIcon";
 import { GtaRadarMap } from "../components/GtaRadarMap";
 import { MallSummaryCard } from "../components/MallSummaryCard";
+import { StoreMap } from "../components/StoreMap";
 import { HUNGARIAN_MALLS } from "../data/malls";
 import { formatDistanceHu } from "../services/nearbyOsmService";
 import { KUPONGO_THEME } from "../theme/gta6Theme";
 import {
   MallSummary,
   MallZone,
+  LoyaltyCard,
   RetailStore,
   StoreProximityResult,
 } from "../types/coupon";
@@ -31,6 +33,7 @@ interface RadarScreenProps {
   isLoadingRealStores?: boolean;
   radiusMeters: number;
   proximities: StoreProximityResult[];
+  mapProximities: StoreProximityResult[];
   mallSummary: MallSummary | null;
   onlyMallFilter: boolean;
   onToggleMallFilter: () => void;
@@ -43,6 +46,8 @@ interface RadarScreenProps {
   onOpenOnboarding: () => void;
   onSimulateEnterStore: (store: RetailStore) => void;
   onOpenStore: (storeId: string) => void;
+  getMatchingLoyaltyCard: (store: RetailStore) => LoyaltyCard | null;
+  onOpenLoyaltyCard: (card: LoyaltyCard) => void;
 }
 
 export const RadarScreen: React.FC<RadarScreenProps> = ({
@@ -55,6 +60,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
   isLoadingRealStores = false,
   radiusMeters,
   proximities,
+  mapProximities,
   mallSummary,
   onlyMallFilter,
   onToggleMallFilter,
@@ -67,8 +73,11 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
   onOpenOnboarding,
   onSimulateEnterStore,
   onOpenStore,
+  getMatchingLoyaltyCard,
+  onOpenLoyaltyCard,
 }) => {
   const [showDemoLocations, setShowDemoLocations] = useState(false);
+  const [spatialView, setSpatialView] = useState<"map" | "radar">("map");
   const couponProximities = useMemo(
     () => proximities.filter((item) => item.hasCoupons),
     [proximities]
@@ -175,13 +184,61 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
         </View>
       </View>
 
-      <GtaRadarMap
-        userLat={userLat}
-        userLng={userLng}
-        radiusMeters={radiusMeters}
-        proximities={visibleStores}
-        onSelectStore={onOpenStore}
-      />
+      <View style={styles.spatialModeRow}>
+        <TouchableOpacity
+          style={[styles.spatialModeButton, spatialView === "map" && styles.spatialModeButtonActive]}
+          activeOpacity={0.82}
+          onPress={() => setSpatialView("map")}
+          accessibilityRole="button"
+          accessibilityState={{ selected: spatialView === "map" }}
+        >
+          <AppIcon name="map" size={14} color={spatialView === "map" ? KUPONGO_THEME.colors.turquoise : KUPONGO_THEME.colors.textDusk} />
+          <Text style={[styles.spatialModeText, spatialView === "map" && styles.spatialModeTextActive]}>Google Térkép</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.spatialModeButton, spatialView === "radar" && styles.spatialModeButtonActive]}
+          activeOpacity={0.82}
+          onPress={() => setSpatialView("radar")}
+          accessibilityRole="button"
+          accessibilityState={{ selected: spatialView === "radar" }}
+        >
+          <AppIcon name="radar" size={14} color={spatialView === "radar" ? KUPONGO_THEME.colors.turquoise : KUPONGO_THEME.colors.textDusk} />
+          <Text style={[styles.spatialModeText, spatialView === "radar" && styles.spatialModeTextActive]}>Animált radar</Text>
+        </TouchableOpacity>
+      </View>
+
+      {spatialView === "map" ? (
+        gpsMode === "live" ? (
+          <StoreMap
+            userLat={userLat}
+            userLng={userLng}
+            radiusMeters={radiusMeters}
+            proximities={mapProximities}
+            onSelectStore={onOpenStore}
+            getMatchingLoyaltyCard={getMatchingLoyaltyCard}
+            onOpenLoyaltyCard={onOpenLoyaltyCard}
+          />
+        ) : (
+          <View style={styles.mapGpsNotice}>
+            <AppIcon name="location" size={20} color={KUPONGO_THEME.colors.turquoise} />
+            <View style={styles.mapGpsNoticeText}>
+              <Text style={styles.emptyTitle}>A valós térképhez élő GPS kell</Text>
+              <Text style={styles.emptyText}>Demókoordinátákat nem jelenítünk meg a Google Térképen.</Text>
+            </View>
+            <TouchableOpacity style={styles.mapGpsButton} onPress={onUseLiveGps} activeOpacity={0.82}>
+              <Text style={styles.mapGpsButtonText}>GPS indítása</Text>
+            </TouchableOpacity>
+          </View>
+        )
+      ) : (
+        <GtaRadarMap
+          userLat={userLat}
+          userLng={userLng}
+          radiusMeters={radiusMeters}
+          proximities={visibleStores}
+          onSelectStore={onOpenStore}
+        />
+      )}
 
       <View style={styles.listHeading}>
         <View style={styles.listTitleWrap}>
@@ -341,6 +398,15 @@ const styles = StyleSheet.create({
   sectionTitle: { color: KUPONGO_THEME.colors.textIvory, fontSize: 17, fontWeight: "800" },
   radarCount: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: KUPONGO_THEME.colors.bgElevated },
   radarCountText: { color: KUPONGO_THEME.colors.textDusk, fontSize: 10, fontWeight: "700" },
+  spatialModeRow: { flexDirection: "row", alignSelf: "flex-start", gap: 6, padding: 4, borderRadius: 13, backgroundColor: KUPONGO_THEME.colors.bgSurface, borderWidth: 1, borderColor: KUPONGO_THEME.colors.borderSubtle },
+  spatialModeButton: { minHeight: 34, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, borderRadius: 10 },
+  spatialModeButtonActive: { backgroundColor: KUPONGO_THEME.colors.bgElevated },
+  spatialModeText: { color: KUPONGO_THEME.colors.textDusk, fontSize: 10, fontWeight: "700" },
+  spatialModeTextActive: { color: KUPONGO_THEME.colors.textIvory },
+  mapGpsNotice: { minHeight: 92, flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 15, backgroundColor: KUPONGO_THEME.colors.bgSurface, borderWidth: 1, borderColor: KUPONGO_THEME.colors.borderSubtle },
+  mapGpsNoticeText: { flex: 1, gap: 4 },
+  mapGpsButton: { paddingHorizontal: 11, paddingVertical: 9, borderRadius: 10, backgroundColor: KUPONGO_THEME.colors.turquoise },
+  mapGpsButtonText: { color: "#09120F", fontSize: 10, fontWeight: "800" },
   listHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 5 },
   listTitleWrap: { gap: 2 },
   sectionSub: { color: KUPONGO_THEME.colors.textMuted, fontSize: 10, lineHeight: 14 },

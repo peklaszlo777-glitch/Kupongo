@@ -10,6 +10,11 @@ import {
 } from "../types/coupon";
 import { deleteStoredLoyaltyImage } from "./loyaltyImageStorage";
 
+export {
+  findMatchingLoyaltyCardForStore,
+  getStoresWithMatchingLoyaltyCards,
+} from "./storeCardMatching";
+
 export const LOYALTY_CARDS_KEY = "kupongo.loyalty.cards.v1";
 const SAVINGS_STATS_KEY = "kupongo.savings.stats.v1";
 
@@ -241,52 +246,6 @@ export async function removeLoyaltyCardWithAsset(
     }
   }
   return next;
-}
-
-export function findMatchingLoyaltyCardForStore(
-  store: RetailStore | null,
-  cards: LoyaltyCard[]
-): LoyaltyCard | null {
-  if (!store || cards.length === 0) return null;
-  const target = normalizeMatchText(store.name);
-  if (!target) return null;
-
-  const matches: LoyaltyCard[] = [];
-  for (const card of cards) {
-    const keywordMatch = card.matchKeywords.some((kw) => {
-      const cleanKw = normalizeMatchText(kw);
-      return cleanKw.length > 0 && target.includes(cleanKw);
-    });
-    const brandToken = normalizeMatchText(card.brandName.replace(/\+/g, ""));
-    const brandMatch = brandToken.length > 0 && target.includes(brandToken);
-    if (keywordMatch || brandMatch) {
-      matches.push(card);
-    }
-  }
-
-  if (matches.length === 0) return null;
-  // Prefer cards that have a real uploaded image (and non-demo cards)
-  return (
-    matches.find((c) => Boolean(c.imageUri) && !c.isDemo) ??
-    matches.find((c) => !c.isDemo) ??
-    matches[0]
-  );
-}
-
-export function getStoresWithMatchingLoyaltyCards(
-  stores: RetailStore[],
-  cards: LoyaltyCard[]
-): Array<{ store: RetailStore; card: LoyaltyCard }> {
-  const realCards = cards.filter((c) => !c.isDemo);
-  if (realCards.length === 0) return [];
-  const result: Array<{ store: RetailStore; card: LoyaltyCard }> = [];
-  for (const store of stores) {
-    const card = findMatchingLoyaltyCardForStore(store, realCards);
-    if (card) {
-      result.push({ store, card });
-    }
-  }
-  return result;
 }
 
 export async function loadSavingsStats(): Promise<SavingsStats> {
