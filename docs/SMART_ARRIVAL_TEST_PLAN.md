@@ -2,10 +2,10 @@
 
 ## Hatókör és elvárt működés
 
-- A Google Térkép legfeljebb 10, valós közeli GPS- és üzletkoordinátából számolt, kuponnal vagy valódi mentett hűségkártyával releváns üzletet mutat.
-- Demókártya és bemutató GPS-helyszín nem adhat térképes jelölőt. Élő GPS mellett, ha az OSM nem ad találatot, a helyi ismert üzletlista csak egyértelműen illeszkedő saját kártyával egészítheti ki a Radart.
-- A beállított Radar-körön kívüli közelség csak előkészítő állapot; mentett kártyás üzletnél nem indíthat korai kupont vagy Smart Arrival értesítést.
-- Smart Arrival alapértéke: 10 m célkörzet, legfeljebb 15 m jelentett GPS-pontosság és legalább 3, időben elkülönülő megerősítő mérés. A pontosságot a program nem írja át és nem lazítja automatikusan.
+- Az OpenStreetMap utcai térkép legfeljebb 12, közeli kuponnal vagy valódi mentett hűségkártyával releváns üzletet mutat (API-kulcs nélkül Androidon, iOS-en és Weben is), minden üzletnél egy koppintásos Google Maps útvonal-navigációval.
+- Demókártya nem adhat térképes jelölőt. Élő GPS mellett, ha az OSM nem ad találatot, a helyi ismert üzletlista csak egyértelműen illeszkedő saját kártyával egészítheti ki a Radart.
+- A beállított Radar-körön kívüli közelség csak előkészítő állapot; mentett kártyás üzletnél (bekapcsolt Smart Arrival mellett) nem indíthat korai kupont vagy Smart Arrival értesítést.
+- Smart Arrival alapértéke: 25 m célkörzet, legfeljebb ±35 m jelentett GPS-pontosság és legalább 2, időben elkülönülő (min. 8 mp) megerősítő mérés. A Profil fülön ezek szabadon módosíthatók.
 - Egy üzletlátogatás alatt egy Smart Arrival értesítés engedélyezett. Új értesítéshez két, legalább 3,5 másodperccel elkülönülő, megfelelő pontosságú mérés kell, amelyeknél a mért távolság és a jelentett pontosság különbsége eléri a 45 métert. Ez a jelentett GPS-bizonytalanságot konzervatívan kezeli, de nem garantál fizikai helyzetet.
 - Az értesítés megérintése a mentett kártya eredeti képét nyitja meg.
 

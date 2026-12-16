@@ -190,21 +190,25 @@ export async function loadRadarSettings(): Promise<RadarSettings> {
     const raw = await AsyncStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_RADAR_SETTINGS;
     const stored = JSON.parse(raw) as Partial<RadarSettings>;
-    const usedPreviousArrivalDefaults =
-      stored.smartArrivalCoreRadiusMeters === 18 &&
-      stored.smartArrivalMaxAccuracyMeters === 25 &&
-      stored.smartArrivalMinConfirmations === 3;
+    const usedLegacyStrictDefaults =
+      (stored.smartArrivalCoreRadiusMeters === 10 &&
+        stored.smartArrivalMaxAccuracyMeters === 15 &&
+        stored.smartArrivalMinConfirmations === 3) ||
+      (stored.smartArrivalCoreRadiusMeters === 18 &&
+        stored.smartArrivalMaxAccuracyMeters === 25 &&
+        stored.smartArrivalMinConfirmations === 3);
     const merged = {
       ...DEFAULT_RADAR_SETTINGS,
       ...stored,
-      ...(usedPreviousArrivalDefaults
+      ...(usedLegacyStrictDefaults
         ? {
-            smartArrivalCoreRadiusMeters: 10,
-            smartArrivalMaxAccuracyMeters: 15,
+            smartArrivalCoreRadiusMeters: 25,
+            smartArrivalMaxAccuracyMeters: 35,
+            smartArrivalMinConfirmations: 2,
           }
         : {}),
     };
-    if (usedPreviousArrivalDefaults) {
+    if (usedLegacyStrictDefaults) {
       await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(merged)).catch(() => {});
     }
     return merged;

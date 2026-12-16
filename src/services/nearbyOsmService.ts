@@ -1007,18 +1007,27 @@ export function matchChainCoupons(storeName: string): StoreCoupon[] {
   return [];
 }
 
-function matchesKnownLoyaltyProgram(storeName: string): boolean {
+function matchesKnownLoyaltyProgram(
+  storeName: string,
+  extraLoyaltyKeywords: string[] = []
+): boolean {
   const normalized = normalizeText(storeName);
   if (!normalized) return false;
 
+  const matchesKeyword = (keyword: string): boolean => {
+    const token = normalizeText(keyword);
+    if (!token || token.length < 2) return false;
+    return token.length <= 3
+      ? hasBrandToken(normalized, token)
+      : hasBrandToken(normalized, token) || normalized.includes(token);
+  };
+
+  if (extraLoyaltyKeywords.some(matchesKeyword)) {
+    return true;
+  }
+
   return LOYALTY_BRAND_PRESETS.some((preset) =>
-    [preset.brandName, ...preset.matchKeywords].some((keyword) => {
-      const token = normalizeText(keyword);
-      if (!token) return false;
-      return token.length <= 3
-        ? hasBrandToken(normalized, token)
-        : hasBrandToken(normalized, token) || normalized.includes(token);
-    })
+    [preset.brandName, ...preset.matchKeywords].some(matchesKeyword)
   );
 }
 
@@ -1167,7 +1176,8 @@ export function parseOsmMapElements(
   elements: OverpassElement[],
   userLat: number,
   userLng: number,
-  fallbackAreaLabel?: string | null
+  fallbackAreaLabel?: string | null,
+  extraLoyaltyKeywords: string[] = []
 ): RetailStore[] {
   const nodeMap = new Map<number, { lat: number; lon: number }>();
   for (const el of elements) {
@@ -1257,7 +1267,10 @@ export function parseOsmMapElements(
     // current Kupongo coupon. UI coupon lists still filter these stores out.
     if (
       coupons.length === 0 &&
-      !matchesKnownLoyaltyProgram(tags.brand ? `${name} ${tags.brand}` : name)
+      !matchesKnownLoyaltyProgram(
+        tags.brand ? `${name} ${tags.brand}` : name,
+        extraLoyaltyKeywords
+      )
     ) continue;
 
     parsed.push({
@@ -1541,6 +1554,7 @@ function extractTopAreaLabel(elements: OverpassElement[]): string | null {
 let cachedNearbyResult: {
   lat: number;
   lng: number;
+  keywordsKey: string;
   timestampMs: number;
   result: {
     stores: RetailStore[];
@@ -1553,15 +1567,23 @@ export async function fetchRealNearbyStores(
   lat: number,
   lng: number,
   radiusMeters = 500,
-  forceRefresh = false
+  forceRefresh = false,
+  extraLoyaltyKeywords: string[] = []
 ): Promise<{
   stores: RetailStore[];
   source: "osm-core" | "overpass" | "fallback";
   areaLabel: string | null;
 }> {
+  const keywordsKey = Array.from(
+    new Set(extraLoyaltyKeywords.map((k) => normalizeText(k)).filter(Boolean))
+  )
+    .sort()
+    .join("|");
+
   if (
     !forceRefresh &&
     cachedNearbyResult &&
+    cachedNearbyResult.keywordsKey === keywordsKey &&
     Date.now() - cachedNearbyResult.timestampMs < 600_000 &&
     haversineMeters(cachedNearbyResult.lat, cachedNearbyResult.lng, lat, lng) < 180
   ) {
@@ -1576,14 +1598,26 @@ export async function fetchRealNearbyStores(
 
     if (coreRes.elements.length > 0) {
       const areaLabel = reverseLabel || extractTopAreaLabel(coreRes.elements);
-      const stores = parseOsmMapElements(coreRes.elements, lat, lng, areaLabel);
+      const stores = parseOsmMapElements(
+        coreRes.elements,
+        lat,
+        lng,
+        areaLabel,
+        extraLoyaltyKeywords
+      );
       if (stores.length > 0) {
         const result = {
           stores,
           source: "osm-core" as const,
           areaLabel,
         };
-        cachedNearbyResult = { lat, lng, timestampMs: Date.now(), result };
+        cachedNearbyResult = {
+          lat,
+          lng,
+          keywordsKey,
+          timestampMs: Date.now(),
+          result,
+        };
         return result;
       }
     }
@@ -1595,14 +1629,26 @@ export async function fetchRealNearbyStores(
     }
     if (elements.length > 0) {
       const areaLabel = reverseLabel || extractTopAreaLabel(elements);
-      const stores = parseOsmMapElements(elements, lat, lng, areaLabel);
+      const stores = parseOsmMapElements(
+        elements,
+        lat,
+        lng,
+        areaLabel,
+        extraLoyaltyKeywords
+      );
       if (stores.length > 0) {
         const result = {
           stores,
           source: "overpass" as const,
           areaLabel,
         };
-        cachedNearbyResult = { lat, lng, timestampMs: Date.now(), result };
+        cachedNearbyResult = {
+          lat,
+          lng,
+          keywordsKey,
+          timestampMs: Date.now(),
+          result,
+        };
         return result;
       }
     }
@@ -1610,14 +1656,26 @@ export async function fetchRealNearbyStores(
     const nomElements = await fetchFromNominatimPoiSearch(lat, lng, 3200);
     if (nomElements.length > 0) {
       const areaLabel = reverseLabel || extractTopAreaLabel(nomElements);
-      const stores = parseOsmMapElements(nomElements, lat, lng, areaLabel);
+      const stores = parseOsmMapElements(
+        nomElements,
+        lat,
+        lng,
+        areaLabel,
+        extraLoyaltyKeywords
+      );
       if (stores.length > 0) {
         const result = {
           stores,
           source: "overpass" as const,
           areaLabel,
         };
-        cachedNearbyResult = { lat, lng, timestampMs: Date.now(), result };
+        cachedNearbyResult = {
+          lat,
+          lng,
+          keywordsKey,
+          timestampMs: Date.now(),
+          result,
+        };
         return result;
       }
     }

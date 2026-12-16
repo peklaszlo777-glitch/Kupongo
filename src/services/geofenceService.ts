@@ -34,6 +34,7 @@ export const WATCH_ACTION_OPEN_ONLINE = "OPEN_ONLINE";
 const SETTINGS_STORAGE_KEY = "kupongo.radar.settings.v1";
 const ALERT_COOLDOWNS_KEY = "kupongo.alert.cooldowns.v1";
 const ONBOARDING_DONE_KEY = "kupongo.onboarding.done.v1";
+const GEOFENCE_STORES_SNAPSHOT_KEY = "kupongo.geofence.stores.v1";
 
 const ENV_API_BASE_URL =
   typeof process !== "undefined" && process.env?.EXPO_PUBLIC_API_BASE_URL
@@ -45,9 +46,9 @@ export const DEFAULT_RADAR_SETTINGS: RadarSettings = {
   notifyWhenNoCoupon: false,
   backgroundAlertsEnabled: true,
   smartArrivalEnabled: true,
-  smartArrivalCoreRadiusMeters: 10,
-  smartArrivalMaxAccuracyMeters: 15,
-  smartArrivalMinConfirmations: 3,
+  smartArrivalCoreRadiusMeters: 25,
+  smartArrivalMaxAccuracyMeters: 35,
+  smartArrivalMinConfirmations: 2,
   minTrustPercent: 75,
   cooldownHours: 12,
   mallSummaryEnabled: true,
@@ -358,23 +359,30 @@ if (Platform.OS !== "web") {
             return;
           }
 
-          const store = HUNGARIAN_STORES.find(
-            (s) => s.id === data.region.identifier
-          );
+          let store: RetailStore | undefined;
+          try {
+            const snapRaw = await AsyncStorage.getItem(GEOFENCE_STORES_SNAPSHOT_KEY);
+            if (snapRaw) {
+              const snapStores = JSON.parse(snapRaw) as RetailStore[];
+              if (Array.isArray(snapStores)) {
+                store = snapStores.find((s) => s.id === data.region.identifier);
+              }
+            }
+          } catch {
+            // Fallback below
+          }
+          if (!store) {
+            store = HUNGARIAN_STORES.find(
+              (s) => s.id === data.region.identifier
+            );
+          }
           if (!store) {
             return;
           }
 
-          const ownCards = (await loadLoyaltyCards()).filter(
-            (card) => card.isDemo !== true
-          );
-          if (findMatchingLoyaltyCardForStore(store, ownCards)) {
-            // Saved-card stores use Smart Arrival's confirmed close-arrival alert only.
-            return;
-          }
-
-          let notifyNoCoupon = true;
+          let notifyNoCoupon = DEFAULT_RADAR_SETTINGS.notifyWhenNoCoupon;
           let cooldownHours = DEFAULT_RADAR_SETTINGS.cooldownHours;
+          let smartArrivalEnabled = DEFAULT_RADAR_SETTINGS.smartArrivalEnabled;
           try {
             const raw = await AsyncStorage.getItem(SETTINGS_STORAGE_KEY);
             if (raw) {
@@ -385,9 +393,22 @@ if (Platform.OS !== "web") {
               if (typeof parsed.cooldownHours === "number") {
                 cooldownHours = parsed.cooldownHours;
               }
+              if (typeof parsed.smartArrivalEnabled === "boolean") {
+                smartArrivalEnabled = parsed.smartArrivalEnabled;
+              }
             }
           } catch {
             // Fallback default
+          }
+
+          if (smartArrivalEnabled) {
+            const ownCards = (await loadLoyaltyCards()).filter(
+              (card) => card.isDemo !== true
+            );
+            if (findMatchingLoyaltyCardForStore(store, ownCards)) {
+              // Saved-card stores use Smart Arrival's confirmed close-arrival alert only.
+              return;
+            }
           }
 
           const hasCoupons = store.coupons.length > 0;
@@ -596,6 +617,15 @@ export async function syncDynamicGeofences(
   const sortedStores = evaluateStoreProximity(userLat, userLng, stores, radiusMeters)
     .slice(0, MAX_DYNAMIC_GEOFENCES)
     .map((p) => p.store);
+
+  try {
+    await AsyncStorage.setItem(
+      GEOFENCE_STORES_SNAPSHOT_KEY,
+      JSON.stringify(sortedStores)
+    );
+  } catch {
+    // Ignore storage quota issues
+  }
 
   const ok = await registerStoreGeofences(sortedStores, radiusMeters);
   return {

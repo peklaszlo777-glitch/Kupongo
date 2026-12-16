@@ -17,6 +17,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { AppIcon } from "./src/components/AppIcon";
 import { CardUploadModal } from "./src/components/CardUploadModal";
+import { GeofenceBanner } from "./src/components/GeofenceBanner";
 import { LoyaltyCardModal } from "./src/components/LoyaltyCardModal";
 import { PermissionOnboardingModal } from "./src/components/PermissionOnboardingModal";
 import { StoreDetailModal } from "./src/components/StoreDetailModal";
@@ -185,6 +186,16 @@ export default function App() {
   const lastOsmFetchRef = useRef<{ lat: number; lng: number } | null>(null);
   const backgroundPermissionGrantedRef = useRef(false);
   const smartArrivalTaskActiveRef = useRef(false);
+  const loyaltyCardsRef = useRef<LoyaltyCard[]>(loyaltyCards);
+  const settingsRef = useRef<RadarSettings>(settings);
+
+  useEffect(() => {
+    loyaltyCardsRef.current = loyaltyCards;
+  }, [loyaltyCards]);
+
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
 
   const syncSmartArrivalBackgroundTracking = async (options?: {
     cards?: LoyaltyCard[];
@@ -450,7 +461,7 @@ export default function App() {
     lng: number,
     force = false,
     accuracy?: number | null,
-    cards: LoyaltyCard[] = loyaltyCards
+    cards: LoyaltyCard[] = loyaltyCardsRef.current
   ): Promise<RetailStore[]> => {
     if (
       !force &&
@@ -472,11 +483,21 @@ export default function App() {
     lastOsmFetchRef.current = { lat, lng };
     setIsLoadingRealStores(true);
     try {
-      const osmRes = await fetchRealNearbyStores(lat, lng, 500, force);
+      const customCardKeywords = cards
+        .filter((card) => card.isDemo !== true)
+        .flatMap((card) => [card.brandName, ...card.matchKeywords]);
+      const osmRes = await fetchRealNearbyStores(
+        lat,
+        lng,
+        500,
+        force,
+        customCardKeywords
+      );
       const effAcc = accuracy === undefined ? liveGpsAccuracy : accuracy;
       const coordStr = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
       const accStr = effAcc ? ` (±${Math.round(effAcc)} m)` : "";
       const areaPrefix = osmRes.areaLabel ? `${osmRes.areaLabel} • ` : "";
+      const currentSettings = settingsRef.current;
 
       if (osmRes.stores.length > 0) {
         const liveStores = osmRes.stores.filter((s) => s.coupons.length > 0);
@@ -489,9 +510,24 @@ export default function App() {
         await saveSmartArrivalStores(candidateStores);
         setStores(liveStores);
         await syncSmartArrivalBackgroundTracking({
+          cards,
           candidateStores,
+          nextSettings: currentSettings,
           live: true,
         });
+        if (
+          Platform.OS !== "web" &&
+          backgroundPermissionGrantedRef.current &&
+          currentSettings.backgroundAlertsEnabled &&
+          liveStores.length > 0
+        ) {
+          await syncDynamicGeofences(
+            lat,
+            lng,
+            liveStores,
+            currentSettings.radiusMeters
+          );
+        }
         setGpsStatusLabel(
           `${areaPrefix}${coordStr}${accStr} • ${liveStores.length} kuponos közeli bolt`
         );
@@ -506,7 +542,9 @@ export default function App() {
         await saveSmartArrivalStores(candidateStores);
         setStores([]);
         await syncSmartArrivalBackgroundTracking({
+          cards,
           candidateStores,
+          nextSettings: currentSettings,
           live: true,
         });
         setGpsStatusLabel(
@@ -529,15 +567,16 @@ export default function App() {
     cards?: LoyaltyCard[];
     radarSettings?: RadarSettings;
   }) => {
-    const activeCards = perms.cards ?? loyaltyCards;
-    const activeSettings = perms.radarSettings ?? settings;
+    const activeCards = perms.cards ?? loyaltyCardsRef.current;
+    const activeSettings = perms.radarSettings ?? settingsRef.current;
     if (!perms.foreground) {
       backgroundPermissionGrantedRef.current = false;
       smartArrivalTaskActiveRef.current = false;
       await stopSmartArrivalBackgroundUpdates();
       await stopStoreGeofences();
       const msg = perms.errorMessage || "Helymeghatározás engedély megtagadva.";
-      setGpsStatusLabel(msg);
+      setActiveAlert(null);
+      setGpsStatusLabel("Budapest Westend környéke (alapértelmezett helyszín)");
       setGpsErrorMessage(msg);
       return;
     }
@@ -556,10 +595,10 @@ export default function App() {
     backgroundPermissionGrantedRef.current = perms.background;
 
     if (Platform.OS === "web") {
-      setGpsMode("live");
       setGpsStatusLabel("Valódi GPS koordináta lekérése...");
       try {
         const current = perms.initialCoords ?? (await getWebBrowserPosition());
+        setGpsMode("live");
         setLiveGpsAccuracy(current.accuracy);
         setUserCoords({ lat: current.lat, lng: current.lng });
         setOnlyMallFilter(false);
@@ -598,7 +637,7 @@ export default function App() {
             loc.lng,
             false,
             loc.accuracy,
-            activeCards
+            loyaltyCardsRef.current
           );
           processSmartArrivalLocation(
             {
@@ -617,8 +656,9 @@ export default function App() {
           err instanceof Error
             ? err.message
             : "Engedélyezd a helymeghatározást a böngészőben, majd nyomj újra az Élő GPS gombra!";
+        setActiveAlert(null);
         setGpsErrorMessage(msg);
-        setGpsStatusLabel(msg);
+        setGpsStatusLabel("Budapest Westend környéke (alapértelmezett helyszín)");
         setGpsMode("demo");
       } finally {
         setIsLocatingGps(false);
@@ -626,7 +666,6 @@ export default function App() {
       return;
     }
 
-    setGpsMode("live");
     setGpsStatusLabel("Élő GPS pozíció lekérése...");
 
     try {
@@ -640,6 +679,7 @@ export default function App() {
         };
         const fastAcc = lastKnown.coords.accuracy ?? undefined;
         if (fastAcc) setLiveGpsAccuracy(fastAcc);
+        setGpsMode("live");
         setUserCoords(fastCoords);
         setOnlyMallFilter(false);
         refreshRealStoresAround(
@@ -660,6 +700,7 @@ export default function App() {
       };
       const acc = current.coords.accuracy ?? undefined;
       if (acc) setLiveGpsAccuracy(acc);
+      setGpsMode("live");
       setUserCoords(coords);
       setOnlyMallFilter(false);
       setGpsStatusLabel(
@@ -703,7 +744,7 @@ export default function App() {
             loc.coords.longitude,
             false,
             nextAcc,
-            activeCards
+            loyaltyCardsRef.current
           );
           if (!smartArrivalTaskActiveRef.current) {
             processSmartArrivalLocation(loc, false);
@@ -712,12 +753,15 @@ export default function App() {
       );
 
       if (activeSettings.backgroundAlertsEnabled && perms.background) {
-        await syncDynamicGeofences(
-          coords.lat,
-          coords.lng,
-          currentNearbyStores,
-          activeSettings.radiusMeters
-        );
+        const couponStores = currentNearbyStores.filter((s) => s.coupons.length > 0);
+        if (couponStores.length > 0) {
+          await syncDynamicGeofences(
+            coords.lat,
+            coords.lng,
+            couponStores,
+            activeSettings.radiusMeters
+          );
+        }
       }
     } catch {
       const errMsg = "GPS hiba — ellenőrizd a helymeghatározás engedélyét.";
@@ -725,8 +769,9 @@ export default function App() {
       smartArrivalTaskActiveRef.current = false;
       await stopSmartArrivalBackgroundUpdates();
       await stopStoreGeofences();
+      setActiveAlert(null);
       setGpsErrorMessage(errMsg);
-      setGpsStatusLabel(errMsg);
+      setGpsStatusLabel("Budapest Westend környéke (alapértelmezett helyszín)");
       setGpsMode("demo");
       setMapNearbyStores([]);
     } finally {
@@ -799,7 +844,7 @@ export default function App() {
     stopStoreGeofences();
     saveSmartArrivalStores([]);
     setMapNearbyStores([]);
-    setStores(HUNGARIAN_STORES);
+    setStores(HUNGARIAN_STORES.filter((s) => s.coupons.length > 0));
     setGpsMode("demo");
     setGpsErrorMessage(null);
     setGpsStatusLabel(`Pláza központ: ${mall.name}`);
@@ -1077,13 +1122,25 @@ export default function App() {
       ? loyaltyCards.map((current) => (current.id === input.id ? card : current))
       : [card, ...loyaltyCards];
     setLoyaltyCards(next);
+    loyaltyCardsRef.current = next;
     await saveLoyaltyCards(next);
-    await syncSmartArrivalBackgroundTracking({ cards: next });
+    if (gpsMode === "live") {
+      await refreshRealStoresAround(
+        userCoords.lat,
+        userCoords.lng,
+        true,
+        liveGpsAccuracy,
+        next
+      );
+    } else {
+      await syncSmartArrivalBackgroundTracking({ cards: next });
+    }
   };
 
   const handleDeleteLoyaltyCard = async (cardId: string) => {
     const next = await removeLoyaltyCardWithAsset(loyaltyCards, cardId);
     setLoyaltyCards(next);
+    loyaltyCardsRef.current = next;
     if (selectedLoyaltyCard?.id === cardId) setSelectedLoyaltyCard(null);
     await syncSmartArrivalBackgroundTracking({ cards: next });
   };
@@ -1127,6 +1184,7 @@ export default function App() {
       recentRedemptions: [],
     };
     setLoyaltyCards([]);
+    loyaltyCardsRef.current = [];
     setSavedIds([]);
     setSavingsStats(emptyStats);
     setSettings(DEFAULT_RADAR_SETTINGS);
@@ -1142,8 +1200,12 @@ export default function App() {
 
   const selectedStoreObj = useMemo(() => {
     if (!selectedStoreId) return null;
-    return proximities.find((p) => p.store.id === selectedStoreId) ?? null;
-  }, [selectedStoreId, proximities]);
+    return (
+      proximities.find((p) => p.store.id === selectedStoreId) ??
+      mapProximities.find((p) => p.store.id === selectedStoreId) ??
+      null
+    );
+  }, [selectedStoreId, proximities, mapProximities]);
 
   const matchingLoyaltyCard = useMemo(
     () =>
@@ -1158,10 +1220,12 @@ export default function App() {
     if (!watchPreviewStoreId) return null;
     return (
       proximities.find((p) => p.store.id === watchPreviewStoreId)?.store ??
+      mapProximities.find((p) => p.store.id === watchPreviewStoreId)?.store ??
       proximities[0]?.store ??
+      mapProximities[0]?.store ??
       null
     );
-  }, [watchPreviewStoreId, proximities]);
+  }, [watchPreviewStoreId, proximities, mapProximities]);
 
   const watchMatchingLoyalty = useMemo(
     () => findMatchingLoyaltyCardForStore(watchStoreObj, loyaltyCards),
@@ -1244,6 +1308,14 @@ export default function App() {
               <Text style={styles.headerBadgeText}>{loyaltyCards.length}</Text>
             </TouchableOpacity>
           </View>
+
+          <GeofenceBanner
+            alert={activeAlert}
+            onPress={() => {
+              if (activeAlert) setSelectedStoreId(activeAlert.storeId);
+            }}
+            onDismiss={() => setActiveAlert(null)}
+          />
 
           {/* Aktív képernyő */}
           <View style={styles.main}>

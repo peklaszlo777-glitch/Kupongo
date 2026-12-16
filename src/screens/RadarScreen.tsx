@@ -77,7 +77,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
   onOpenLoyaltyCard,
 }) => {
   const [showDemoLocations, setShowDemoLocations] = useState(false);
-  const [spatialView, setSpatialView] = useState<"map" | "radar">("radar");
+  const [spatialView, setSpatialView] = useState<"map" | "radar">("map");
   const couponProximities = useMemo(
     () => proximities.filter((item) => item.hasCoupons),
     [proximities]
@@ -109,7 +109,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
               ]}
             />
             <Text style={styles.statusEyebrow}>
-              {gpsMode === "live" ? "ÉLŐ HELYADAT" : "PÉLDAHELYSZÍN"}
+              {gpsMode === "live" ? "v2.9 · ÉLŐ HELYADAT" : "v2.9 · PÉLDAHELYSZÍN"}
             </Text>
             {cooldownHours > 0 ? (
               <Text style={styles.cooldownLabel}>ÚJRAJELZÉS {cooldownHours}ó</Text>
@@ -183,6 +183,16 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
 
       <View style={styles.spatialModeRow}>
         <TouchableOpacity
+          style={[styles.spatialModeButton, spatialView === "map" && styles.spatialModeButtonActive]}
+          activeOpacity={0.82}
+          onPress={() => setSpatialView("map")}
+          accessibilityRole="button"
+          accessibilityState={{ selected: spatialView === "map" }}
+        >
+          <AppIcon name="map" size={14} color={spatialView === "map" ? KUPONGO_THEME.colors.turquoise : KUPONGO_THEME.colors.textDusk} />
+          <Text style={[styles.spatialModeText, spatialView === "map" && styles.spatialModeTextActive]}>Térkép</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
           style={[styles.spatialModeButton, spatialView === "radar" && styles.spatialModeButtonActive]}
           activeOpacity={0.82}
           onPress={() => setSpatialView("radar")}
@@ -192,41 +202,19 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
           <AppIcon name="radar" size={14} color={spatialView === "radar" ? KUPONGO_THEME.colors.turquoise : KUPONGO_THEME.colors.textDusk} />
           <Text style={[styles.spatialModeText, spatialView === "radar" && styles.spatialModeTextActive]}>Animált radar</Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.spatialModeButton, spatialView === "map" && styles.spatialModeButtonActive]}
-          activeOpacity={0.82}
-          onPress={() => setSpatialView("map")}
-          accessibilityRole="button"
-          accessibilityState={{ selected: spatialView === "map" }}
-        >
-          <AppIcon name="map" size={14} color={spatialView === "map" ? KUPONGO_THEME.colors.turquoise : KUPONGO_THEME.colors.textDusk} />
-          <Text style={[styles.spatialModeText, spatialView === "map" && styles.spatialModeTextActive]}>Google Térkép</Text>
-        </TouchableOpacity>
       </View>
 
       {spatialView === "map" ? (
-        gpsMode === "live" ? (
-          <StoreMap
-            userLat={userLat}
-            userLng={userLng}
-            radiusMeters={radiusMeters}
-            proximities={mapProximities}
-            onSelectStore={onOpenStore}
-            getMatchingLoyaltyCard={getMatchingLoyaltyCard}
-            onOpenLoyaltyCard={onOpenLoyaltyCard}
-          />
-        ) : (
-          <View style={styles.mapGpsNotice}>
-            <AppIcon name="location" size={20} color={KUPONGO_THEME.colors.turquoise} />
-            <View style={styles.mapGpsNoticeText}>
-              <Text style={styles.emptyTitle}>A valós térképhez élő GPS kell</Text>
-              <Text style={styles.emptyText}>Demókoordinátákat nem jelenítünk meg a Google Térképen.</Text>
-            </View>
-            <TouchableOpacity style={styles.mapGpsButton} onPress={onUseLiveGps} activeOpacity={0.82}>
-              <Text style={styles.mapGpsButtonText}>GPS indítása</Text>
-            </TouchableOpacity>
-          </View>
-        )
+        <StoreMap
+          userLat={userLat}
+          userLng={userLng}
+          radiusMeters={radiusMeters}
+          gpsMode={gpsMode}
+          proximities={gpsMode === "live" ? mapProximities : visibleStores}
+          onSelectStore={onOpenStore}
+          getMatchingLoyaltyCard={getMatchingLoyaltyCard}
+          onOpenLoyaltyCard={onOpenLoyaltyCard}
+        />
       ) : (
         <GtaRadarMap
           userLat={userLat}

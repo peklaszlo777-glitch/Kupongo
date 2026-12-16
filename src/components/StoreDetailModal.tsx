@@ -8,6 +8,8 @@ import {
   View,
 } from "react-native";
 
+import { AppIcon } from "./AppIcon";
+import { buildGoogleMapsDirectionsUrl } from "./StoreMap";
 import {
   inferLoyaltyPresetForStore,
   isDemoLoyaltyCard,
@@ -150,6 +152,20 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
                 )}
               </View>
             )}
+
+            <TouchableOpacity
+              style={styles.mapsNavButton}
+              activeOpacity={0.84}
+              onPress={() =>
+                openExternalTarget(buildGoogleMapsDirectionsUrl(store.lat, store.lng))
+              }
+              accessibilityRole="link"
+              accessibilityLabel={`Google Maps útvonal ide: ${store.name}`}
+            >
+              <AppIcon name="navigate" size={16} color={GTA6_THEME.colors.turquoise} />
+              <Text style={styles.mapsNavText}>Google Maps útvonal megnyitása</Text>
+              <Text style={styles.mapsNavArrow}>↗</Text>
+            </TouchableOpacity>
 
             {store.coupons.length > 0 ? (
               <View style={styles.couponSection}>
@@ -417,5 +433,28 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: GTA6_THEME.colors.borderSubtle,
+  },
+  mapsNavButton: {
+    minHeight: 44,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: GTA6_THEME.colors.bgSurface,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderTurquoise,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  mapsNavText: {
+    flex: 1,
+    color: GTA6_THEME.colors.textIvory,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  mapsNavArrow: {
+    color: GTA6_THEME.colors.turquoise,
+    fontSize: 15,
+    fontWeight: "900",
   },
 });

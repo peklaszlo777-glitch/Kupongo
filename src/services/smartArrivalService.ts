@@ -45,9 +45,9 @@ type SmartArrivalSettings = Pick<
 const DEFAULT_SMART_ARRIVAL_SETTINGS: SmartArrivalSettings = {
   backgroundAlertsEnabled: true,
   smartArrivalEnabled: true,
-  smartArrivalCoreRadiusMeters: 10,
-  smartArrivalMaxAccuracyMeters: 15,
-  smartArrivalMinConfirmations: 3,
+  smartArrivalCoreRadiusMeters: 25,
+  smartArrivalMaxAccuracyMeters: 35,
+  smartArrivalMinConfirmations: 2,
 };
 
 export async function saveSmartArrivalStores(stores: RetailStore[]): Promise<void> {
@@ -75,17 +75,21 @@ async function loadSmartArrivalSettings(): Promise<
     const raw = await AsyncStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return DEFAULT_SMART_ARRIVAL_SETTINGS;
     const stored = JSON.parse(raw) as Partial<RadarSettings>;
-    const usedPreviousArrivalDefaults =
-      stored.smartArrivalCoreRadiusMeters === 18 &&
-      stored.smartArrivalMaxAccuracyMeters === 25 &&
-      stored.smartArrivalMinConfirmations === 3;
+    const usedLegacyStrictDefaults =
+      (stored.smartArrivalCoreRadiusMeters === 10 &&
+        stored.smartArrivalMaxAccuracyMeters === 15 &&
+        stored.smartArrivalMinConfirmations === 3) ||
+      (stored.smartArrivalCoreRadiusMeters === 18 &&
+        stored.smartArrivalMaxAccuracyMeters === 25 &&
+        stored.smartArrivalMinConfirmations === 3);
     return {
       ...DEFAULT_SMART_ARRIVAL_SETTINGS,
       ...stored,
-      ...(usedPreviousArrivalDefaults
+      ...(usedLegacyStrictDefaults
         ? {
-            smartArrivalCoreRadiusMeters: 10,
-            smartArrivalMaxAccuracyMeters: 15,
+            smartArrivalCoreRadiusMeters: 25,
+            smartArrivalMaxAccuracyMeters: 35,
+            smartArrivalMinConfirmations: 2,
           }
         : {}),
     };
@@ -168,7 +172,7 @@ async function scheduleArrivalNotification(
     await Notifications.scheduleNotificationAsync({
       content: {
         title: `Kupongo · ${store.name}`,
-        body: `Megérkeztél a közelben. Koppints ide a saját ${card.brandName} kártyád megnyitásához.`,
+        body: `Megérkeztél a közelébe! Koppints ide a saját ${card.brandName} kártyád megnyitásához.`,
         data: {
           smartArrival: true,
           storeId: store.id,
@@ -301,9 +305,9 @@ export async function startSmartArrivalBackgroundUpdates(): Promise<boolean> {
     const running = await Location.hasStartedLocationUpdatesAsync(SMART_ARRIVAL_TASK);
     if (!running) {
       await Location.startLocationUpdatesAsync(SMART_ARRIVAL_TASK, {
-        accuracy: Location.Accuracy.High,
-        timeInterval: 10_000,
-        distanceInterval: 10,
+        accuracy: Location.Accuracy.Balanced,
+        timeInterval: 20_000,
+        distanceInterval: 15,
         deferredUpdatesInterval: 0,
         deferredUpdatesDistance: 0,
         pausesUpdatesAutomatically: false,
