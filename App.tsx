@@ -17,7 +17,6 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { AppIcon } from "./src/components/AppIcon";
 import { CardUploadModal } from "./src/components/CardUploadModal";
-import { GeofenceBanner } from "./src/components/GeofenceBanner";
 import { LoyaltyCardModal } from "./src/components/LoyaltyCardModal";
 import { PermissionOnboardingModal } from "./src/components/PermissionOnboardingModal";
 import { StoreDetailModal } from "./src/components/StoreDetailModal";
@@ -1308,14 +1307,6 @@ export default function App() {
               <Text style={styles.headerBadgeText}>{loyaltyCards.length}</Text>
             </TouchableOpacity>
           </View>
-
-          <GeofenceBanner
-            alert={activeAlert}
-            onPress={() => {
-              if (activeAlert) setSelectedStoreId(activeAlert.storeId);
-            }}
-            onDismiss={() => setActiveAlert(null)}
-          />
 
           {/* Aktív képernyő */}
           <View style={styles.main}>

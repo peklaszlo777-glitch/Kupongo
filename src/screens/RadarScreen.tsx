@@ -77,7 +77,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
   onOpenLoyaltyCard,
 }) => {
   const [showDemoLocations, setShowDemoLocations] = useState(false);
-  const [spatialView, setSpatialView] = useState<"map" | "radar">("map");
+  const [spatialView, setSpatialView] = useState<"map" | "radar">("radar");
   const couponProximities = useMemo(
     () => proximities.filter((item) => item.hasCoupons),
     [proximities]
@@ -183,16 +183,6 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
 
       <View style={styles.spatialModeRow}>
         <TouchableOpacity
-          style={[styles.spatialModeButton, spatialView === "map" && styles.spatialModeButtonActive]}
-          activeOpacity={0.82}
-          onPress={() => setSpatialView("map")}
-          accessibilityRole="button"
-          accessibilityState={{ selected: spatialView === "map" }}
-        >
-          <AppIcon name="map" size={14} color={spatialView === "map" ? KUPONGO_THEME.colors.turquoise : KUPONGO_THEME.colors.textDusk} />
-          <Text style={[styles.spatialModeText, spatialView === "map" && styles.spatialModeTextActive]}>Térkép</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
           style={[styles.spatialModeButton, spatialView === "radar" && styles.spatialModeButtonActive]}
           activeOpacity={0.82}
           onPress={() => setSpatialView("radar")}
@@ -201,6 +191,16 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({
         >
           <AppIcon name="radar" size={14} color={spatialView === "radar" ? KUPONGO_THEME.colors.turquoise : KUPONGO_THEME.colors.textDusk} />
           <Text style={[styles.spatialModeText, spatialView === "radar" && styles.spatialModeTextActive]}>Animált radar</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.spatialModeButton, spatialView === "map" && styles.spatialModeButtonActive]}
+          activeOpacity={0.82}
+          onPress={() => setSpatialView("map")}
+          accessibilityRole="button"
+          accessibilityState={{ selected: spatialView === "map" }}
+        >
+          <AppIcon name="map" size={14} color={spatialView === "map" ? KUPONGO_THEME.colors.turquoise : KUPONGO_THEME.colors.textDusk} />
+          <Text style={[styles.spatialModeText, spatialView === "map" && styles.spatialModeTextActive]}>OpenStreetMap</Text>
         </TouchableOpacity>
       </View>
 
