@@ -83,7 +83,8 @@
           "microphonePermission": false
         }
       ],
-      "./plugins/withAndroidAppQueries.js"
+      "./plugins/withAndroidAppQueries.js",
+      "./plugins/withAndroidReleaseSigning.js"
     ],
     "extra": {
       "eas": {

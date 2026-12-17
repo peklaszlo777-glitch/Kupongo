@@ -1,0 +1,110 @@
+name: Build Google Play AAB
+
+on:
+  workflow_dispatch:
+    inputs:
+      form_factor:
+        description: "Kiadási cél (phone = telefonos Play Áruház AAB, wearos = önálló Wear OS AAB)"
+        required: true
+        default: "phone"
+        type: choice
+        options:
+          - phone
+          - wearos
+
+permissions:
+  contents: read
+
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Verify Google Play upload keystore secrets
+        env:
+          KUPONGO_KEYSTORE_B64: ${{ secrets.KUPONGO_KEYSTORE_B64 }}
+          KUPONGO_KEYSTORE_PASSWORD: ${{ secrets.KUPONGO_KEYSTORE_PASSWORD }}
+          KUPONGO_KEY_ALIAS: ${{ secrets.KUPONGO_KEY_ALIAS }}
+          KUPONGO_KEY_PASSWORD: ${{ secrets.KUPONGO_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -z "$KUPONGO_KEYSTORE_B64" ] && missing="$missing KUPONGO_KEYSTORE_B64"
+          [ -z "$KUPONGO_KEYSTORE_PASSWORD" ] && missing="$missing KUPONGO_KEYSTORE_PASSWORD"
+          [ -z "$KUPONGO_KEY_ALIAS" ] && missing="$missing KUPONGO_KEY_ALIAS"
+          [ -z "$KUPONGO_KEY_PASSWORD" ] && missing="$missing KUPONGO_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Hiányzó GitHub Actions Secret(ek):$missing"
+            echo "Állítsd be őket a GitHub repóban: Settings -> Secrets and variables -> Actions -> New repository secret."
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Decode upload keystore
+        env:
+          KUPONGO_KEYSTORE_B64: ${{ secrets.KUPONGO_KEYSTORE_B64 }}
+        run: |
+          printf '%s' "$KUPONGO_KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "$RUNNER_TEMP/kupongo-upload.jks"
+          test -s "$RUNNER_TEMP/kupongo-upload.jks"
+
+      - name: Install, verify, and prebuild signed Android project
+        env:
+          KUPONGO_WEAR_OS: ${{ inputs.form_factor == 'wearos' && '1' || '0' }}
+          KUPONGO_UPLOAD_STORE_FILE: ${{ runner.temp }}/kupongo-upload.jks
+          KUPONGO_UPLOAD_STORE_PASSWORD: ${{ secrets.KUPONGO_KEYSTORE_PASSWORD }}
+          KUPONGO_UPLOAD_KEY_ALIAS: ${{ secrets.KUPONGO_KEY_ALIAS }}
+          KUPONGO_UPLOAD_KEY_PASSWORD: ${{ secrets.KUPONGO_KEY_PASSWORD }}
+        run: |
+          npm install --legacy-peer-deps
+          npm run typecheck
+          node scripts/targeted-regression-checks.cjs
+          npx expo prebuild --platform android --no-install
+
+      - name: Build signed Google Play App Bundle (.aab)
+        env:
+          KUPONGO_WEAR_OS: ${{ inputs.form_factor == 'wearos' && '1' || '0' }}
+          KUPONGO_UPLOAD_STORE_FILE: ${{ runner.temp }}/kupongo-upload.jks
+          KUPONGO_UPLOAD_STORE_PASSWORD: ${{ secrets.KUPONGO_KEYSTORE_PASSWORD }}
+          KUPONGO_UPLOAD_KEY_ALIAS: ${{ secrets.KUPONGO_KEY_ALIAS }}
+          KUPONGO_UPLOAD_KEY_PASSWORD: ${{ secrets.KUPONGO_KEY_PASSWORD }}
+        run: |
+          cd android
+          ./gradlew bundleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon -Dorg.gradle.jvmargs=-Xmx4096m
+
+      - name: Verify release signature & package artifact
+        env:
+          KUPONGO_WEAR_OS: ${{ inputs.form_factor == 'wearos' && '1' || '0' }}
+        run: |
+          VERSION_CODE="$(node -e 'console.log(require("./app.config.js")().android.versionCode)')"
+          OUT_NAME="Kupongo-play-${{ inputs.form_factor }}-v${VERSION_CODE}.aab"
+          cp android/app/build/outputs/bundle/release/app-release.aab "$OUT_NAME"
+          CERT_OUT="$(jarsigner -verify -verbose -certs "$OUT_NAME")"
+          echo "$CERT_OUT" | grep -E "jar verified|X\.509|SHA-256|CN=" | head -n 20
+          if echo "$CERT_OUT" | grep -qi "CN=Android Debug"; then
+            echo "::error::Az AAB debug kulccsal lett aláírva — a Google Play elutasítaná!"
+            exit 1
+          fi
+          echo "AAB_FILE=$OUT_NAME" >> "$GITHUB_ENV"
+          ls -lh "$OUT_NAME"
+
+      - name: Cleanup keystore from runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/kupongo-upload.jks"
+
+      - name: Upload signed Google Play AAB artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: kupongo-google-play-aab-${{ inputs.form_factor }}
+          path: ${{ env.AAB_FILE }}
+          retention-days: 30
