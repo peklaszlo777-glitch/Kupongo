@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   ActivityIndicator,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -11,16 +12,22 @@ import {
 
 import { AppIcon } from "../components/AppIcon";
 import { PressableScale } from "../components/AppleUI";
-import { hapticSelection, hapticWarning } from "../services/hapticsService";
+import {
+  hapticSelection,
+  hapticSuccess,
+  hapticWarning,
+} from "../services/hapticsService";
 import type {
   WalletBackupExportResult,
   WalletBackupImportResult,
 } from "../services/walletBackupService";
 import { KUPONGO_THEME } from "../theme/gta6Theme";
-import { RadarSettings } from "../types/coupon";
+import { LoyaltyCard, RadarSettings } from "../types/coupon";
 
 const PRIVACY_POLICY_URL =
   "https://peklaszlo777-glitch.github.io/Kupongo/privacy.html";
+const FEEDBACK_ISSUE_BASE_URL =
+  "https://github.com/peklaszlo777-glitch/Kupongo/issues/new";
 const COOLDOWN_CHOICES = [
   { hours: 0, label: "Ki" },
   { hours: 4, label: "4 óra" },
@@ -40,9 +47,11 @@ const CONFIRMATION_CHOICES = [2, 3, 4];
 interface ProfileScreenProps {
   settings: RadarSettings;
   loyaltyCardCount: number;
+  firstLoyaltyCard?: LoyaltyCard | null;
   onUpdateSettings: (next: RadarSettings) => void;
   onOpenOnboarding: () => void;
   onClearCooldowns: () => void;
+  onTestSmartArrivalCard?: (card: LoyaltyCard) => Promise<boolean>;
   onExportWalletBackup: () => Promise<WalletBackupExportResult>;
   onImportWalletBackup: () => Promise<WalletBackupImportResult>;
   onClearAllLocalData: () => Promise<void> | void;
@@ -108,15 +117,21 @@ const SettingSwitch: React.FC<{
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   settings,
   loyaltyCardCount,
+  firstLoyaltyCard = null,
   onUpdateSettings,
   onOpenOnboarding,
   onClearCooldowns,
+  onTestSmartArrivalCard,
   onExportWalletBackup,
   onImportWalletBackup,
   onClearAllLocalData,
 }) => {
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearedMessage, setClearedMessage] = useState("");
+  const [testFeedback, setTestFeedback] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
   const [backupBusy, setBackupBusy] = useState<"export" | "import" | null>(null);
   const [backupMessage, setBackupMessage] = useState<{
     kind: "success" | "error";
@@ -125,6 +140,52 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   const update = (patch: Partial<RadarSettings>) =>
     onUpdateSettings({ ...settings, ...patch });
+
+  const handleTestCardArrival = async () => {
+    if (!firstLoyaltyCard) {
+      setTestFeedback({
+        kind: "error",
+        text: "Előbb tölts fel legalább egy hűségkártyát a Tárca fülön.",
+      });
+      return;
+    }
+    if (!onTestSmartArrivalCard) return;
+    const ok = await onTestSmartArrivalCard(firstLoyaltyCard);
+    if (ok) {
+      hapticSuccess();
+      setTestFeedback({
+        kind: "success",
+        text: `5 mp múlva érkezik a ${firstLoyaltyCard.brandName} teszt — zárd le a képernyőt, hogy az órán is rezegjen, majd koppints rá a kártya megnyitásához!`,
+      });
+    } else {
+      setTestFeedback({
+        kind: "error",
+        text:
+          Platform.OS === "web"
+            ? "A kártyaértesítés teszt Android/iOS telefonon működik."
+            : "Engedélyezd az értesítéseket a fenti Helymeghatározási engedélyek menüben.",
+      });
+    }
+  };
+
+  const handleOpenFeedback = () => {
+    const title = encodeURIComponent("Kupongo visszajelzés / hibás vagy hiányzó üzlet");
+    const body = encodeURIComponent(
+      [
+        "### Mi történt / melyik üzlet vagy kártya hiányzik?",
+        "- Üzlet neve és városa: ",
+        "- Hűségkártya neve (ha releváns): ",
+        "- Tapasztalat (pl. nem jelzett, tévesen jelzett, kártya megnyitása): ",
+        "",
+        "---",
+        `Platform: ${Platform.OS}`,
+        `Tartózkodási idő: ${settings.dwellSeconds} mp · Smart Arrival cél: ${settings.smartArrivalCoreRadiusMeters} m`,
+      ].join("\n")
+    );
+    Linking.openURL(`${FEEDBACK_ISSUE_BASE_URL}?title=${title}&body=${body}`).catch(
+      () => {}
+    );
+  };
 
   const handleExportBackup = async () => {
     if (backupBusy) return;
@@ -394,9 +455,51 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             title="Háttérben működés"
             description="Zárt alkalmazásnál is figyelheti a közeli kártyás boltokat."
             value={settings.backgroundAlertsEnabled}
-            isLast
             onValueChange={(value) => update({ backgroundAlertsEnabled: value })}
           />
+
+          <PressableScale
+            haptic="light"
+            scaleTo={0.99}
+            onPress={handleTestCardArrival}
+            contentStyle={styles.actionRow}
+          >
+            <View style={[styles.actionIcon, styles.iconBgTurquoise]}>
+              <AppIcon
+                name="card"
+                size={16}
+                color={KUPONGO_THEME.colors.turquoise}
+              />
+            </View>
+            <View style={styles.actionText}>
+              <Text style={styles.actionTitle}>
+                Kártyaérkezés tesztelése (5 mp)
+              </Text>
+              <Text style={styles.actionDescription}>
+                {firstLoyaltyCard
+                  ? `Próbaértesítés: ${firstLoyaltyCard.brandName} · zárd le a képernyőt`
+                  : "Tölts fel előbb egy hűségkártyát a Tárcába"}
+              </Text>
+            </View>
+            <AppIcon
+              name="chevron-right"
+              size={17}
+              color={KUPONGO_THEME.colors.textMuted}
+            />
+          </PressableScale>
+
+          {testFeedback ? (
+            <View style={styles.feedbackWrap}>
+              <Text
+                style={[
+                  styles.backupFeedback,
+                  testFeedback.kind === "error" && styles.backupFeedbackError,
+                ]}
+              >
+                {testFeedback.text}
+              </Text>
+            </View>
+          ) : null}
         </View>
       </View>
 
@@ -466,10 +569,40 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </View>
       </View>
 
-      {/* 4. Csoport: Adatvédelem és adatok */}
+      {/* 4. Csoport: Adatvédelem és visszajelzés */}
       <View style={styles.groupBlock}>
-        <Text style={styles.groupHeader}>Adatvédelem</Text>
+        <Text style={styles.groupHeader}>Adatvédelem és visszajelzés</Text>
         <View style={styles.groupedPanel}>
+          <PressableScale
+            haptic="selection"
+            scaleTo={0.99}
+            onPress={handleOpenFeedback}
+            contentStyle={styles.actionRow}
+          >
+            <View style={[styles.actionIcon, styles.iconBgGold]}>
+              <AppIcon
+                name="info"
+                size={16}
+                color={KUPONGO_THEME.colors.gold}
+              />
+            </View>
+            <View style={styles.actionText}>
+              <Text style={styles.actionTitle}>
+                Visszajelzés vagy hibás üzlet jelzése
+              </Text>
+              <Text style={styles.actionDescription}>
+                Hiányzó kártya, téves jelzés vagy ötlet beküldése
+              </Text>
+            </View>
+            <AppIcon
+              name="external"
+              size={15}
+              color={KUPONGO_THEME.colors.textMuted}
+            />
+          </PressableScale>
+
+          <View style={styles.insetDivider} />
+
           <PressableScale
             haptic="selection"
             scaleTo={0.99}

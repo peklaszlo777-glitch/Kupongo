@@ -104,6 +104,7 @@ export const CHAIN_REDIRECT_REGISTRY: ChainRedirectTarget[] = [
     appName: "Yves Rocher Törzsvásárló",
     officialUrl: "https://www.yves-rocher.hu/torzsvasarloi-szabalyzat",
     playStoreUrl: "https://play.google.com/store/apps/details?id=com.yvesrocher",
+    loyaltyPresetName: "Yves Rocher",
     keywords: ["yves rocher", "yvesrocher"],
   },
   {
@@ -136,6 +137,7 @@ export const CHAIN_REDIRECT_REGISTRY: ChainRedirectTarget[] = [
     chainId: "unipatika",
     appName: "Unipatika Hűségkártya",
     officialUrl: "https://unipatika.hu/digitalis-husegkartya",
+    loyaltyPresetName: "Unipatika Hűség",
     keywords: ["unipatika"],
   },
 
@@ -269,6 +271,7 @@ export const CHAIN_REDIRECT_REGISTRY: ChainRedirectTarget[] = [
     officialUrl: "https://www2.hm.com/hu_hu/index.html",
     playStoreUrl: "https://play.google.com/store/apps/details?id=com.hm.goe",
     appStoreUrl: "https://apps.apple.com/hu/app/h-m/id834465911",
+    loyaltyPresetName: "H&M Member",
     keywords: ["h&m", "hm"],
   },
   {
@@ -286,6 +289,7 @@ export const CHAIN_REDIRECT_REGISTRY: ChainRedirectTarget[] = [
     officialUrl: "https://www.hervis.hu/",
     playStoreUrl: "https://play.google.com/store/apps/details?id=com.hervis.sports",
     appStoreUrl: "https://apps.apple.com/hu/app/hervis-sports/id1634158949",
+    loyaltyPresetName: "Hervis SportsClub",
     keywords: ["hervis"],
   },
   {
@@ -339,6 +343,7 @@ export const CHAIN_REDIRECT_REGISTRY: ChainRedirectTarget[] = [
     playStoreUrl: "https://play.google.com/store/apps/details?id=com.lppsa.app.sinsay",
     appStoreUrl:
       "https://apps.apple.com/hu/app/sinsay-divat-%C3%A9s-v%C3%A1s%C3%A1rl%C3%A1s/id1576646753",
+    loyaltyPresetName: "Sinsay Club",
     keywords: ["sinsay"],
   },
   {
@@ -387,6 +392,7 @@ export const CHAIN_REDIRECT_REGISTRY: ChainRedirectTarget[] = [
     officialUrl: "https://www.deichmann.com/hu-hu/",
     playStoreUrl: "https://play.google.com/store/apps/details?id=com.deichmann.deichmannapp",
     appStoreUrl: "https://apps.apple.com/hu/app/deichmann-footwear/id634957574",
+    loyaltyPresetName: "Deichmann Plus",
     keywords: ["deichmann"],
   },
 
@@ -416,6 +422,7 @@ export const CHAIN_REDIRECT_REGISTRY: ChainRedirectTarget[] = [
     officialUrl: "https://www.praktiker.hu/",
     playStoreUrl: "https://play.google.com/store/apps/details?id=hu.praktiker",
     appStoreUrl: "https://apps.apple.com/hu/app/praktiker-magyarorsz%C3%A1g/id1351274504",
+    loyaltyPresetName: "Praktiker Plusz",
     keywords: ["praktiker"],
   },
   {
@@ -446,6 +453,7 @@ export const CHAIN_REDIRECT_REGISTRY: ChainRedirectTarget[] = [
     officialUrl: "https://www.fressnapf.hu/",
     playStoreUrl: "https://play.google.com/store/apps/details?id=com.appsy.fressnapf",
     appStoreUrl: "https://apps.apple.com/hu/app/fressnapf/id6747644109",
+    loyaltyPresetName: "Fressnapf Friends",
     keywords: ["fressnapf"],
   },
   {

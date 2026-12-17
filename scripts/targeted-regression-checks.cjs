@@ -292,6 +292,24 @@ assert.equal(
   null
 );
 
+const superShopCard = {
+  ...dmCard,
+  id: "card-supershop",
+  brandName: "SuperShop",
+  matchKeywords: ["spar", "interspar", "supershop", "omv", "myspar"],
+};
+assert.equal(
+  findMatchingLoyaltyCardForStore({ ...store, name: "INTERSPAR Hipermarket" }, [superShopCard])?.id,
+  superShopCard.id
+);
+assert.equal(
+  findMatchingLoyaltyCardForStore(
+    { ...store, name: "Rossmann Drogéria" },
+    [{ ...dmCard, matchKeywords: ["dm", "active beauty"] }]
+  ),
+  null
+);
+
 // If OSM returns no stores, a real saved card still matches the local branch
 // catalog. Demo cards alone never make local stores appear.
 assert.deepEqual(

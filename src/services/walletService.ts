@@ -128,18 +128,36 @@ function normalizeLoadedCard(raw: Partial<LoyaltyCard>, idx: number): LoyaltyCar
   const isLegacyCbaPrima =
     normalizeMatchText(rawBrandName) === "pontmaster cba prima";
   const brandName = isLegacyCbaPrima ? "PontMaster (Príma)" : rawBrandName;
+  const normalizedBrand = normalizeMatchText(brandName);
   const meta = deriveBrandMeta(brandName, raw.accentHex, raw.note);
   const existingKeywords = Array.isArray(raw.matchKeywords)
     ? raw.matchKeywords
         .filter((k): k is string => typeof k === "string" && k.trim().length > 0)
         .filter((k) => {
-          if (!isLegacyCbaPrima && !normalizeMatchText(brandName).includes("prima") && !normalizeMatchText(brandName).includes("pontmaster")) {
-            return true;
-          }
           const norm = normalizeMatchText(k);
-          return norm !== "cba" && norm !== "pontmaster cba prima";
+          if (
+            (isLegacyCbaPrima ||
+              normalizedBrand.includes("prima") ||
+              normalizedBrand.includes("pontmaster")) &&
+            (norm === "cba" || norm === "pontmaster cba prima")
+          ) {
+            return false;
+          }
+          if (normalizedBrand.includes("dm") && norm === "drogeria") {
+            return false;
+          }
+          return true;
         })
     : [];
+
+  if (
+    existingKeywords.length > 0 &&
+    (normalizedBrand.includes("supershop") ||
+      existingKeywords.some((k) => normalizeMatchText(k) === "spar")) &&
+    !existingKeywords.some((k) => normalizeMatchText(k) === "interspar")
+  ) {
+    existingKeywords.push("interspar");
+  }
 
   return {
     id: raw.id || `lc-migrated-${idx}-${Date.now()}`,

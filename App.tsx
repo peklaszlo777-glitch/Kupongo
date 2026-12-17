@@ -82,6 +82,7 @@ import {
   clearSmartArrivalData,
   processSmartArrivalLocation,
   saveSmartArrivalStores,
+  sendSmartArrivalCardTestNotification,
   startSmartArrivalBackgroundUpdates,
   stopSmartArrivalBackgroundUpdates,
 } from "./src/services/smartArrivalService";
@@ -1074,6 +1075,23 @@ export default function App() {
         actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) &&
       data.storeId
     ) {
+      if (actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) {
+        const targetStore =
+          stores.find((s) => s.id === data.storeId) ??
+          mapRelevantStores.find((s) => s.id === data.storeId) ??
+          HUNGARIAN_STORES.find((s) => s.id === data.storeId) ??
+          null;
+        const matchedCard = findMatchingLoyaltyCardForStore(
+          targetStore,
+          realLoyaltyCards
+        );
+        if (matchedCard) {
+          setActiveTab("wallet");
+          setBoostBrightnessOnCardOpen(true);
+          setSelectedLoyaltyCard(matchedCard);
+          return;
+        }
+      }
       setActiveTab("radar");
       setSelectedStoreId(data.storeId);
     }
@@ -1457,9 +1475,13 @@ export default function App() {
               <ProfileScreen
                 settings={settings}
                 loyaltyCardCount={realLoyaltyCards.length}
+                firstLoyaltyCard={realLoyaltyCards[0] ?? null}
                 onUpdateSettings={handleUpdateSettings}
                 onOpenOnboarding={() => setShowOnboarding(true)}
                 onClearCooldowns={handleClearCooldowns}
+                onTestSmartArrivalCard={(card) =>
+                  sendSmartArrivalCardTestNotification(card, 5)
+                }
                 onExportWalletBackup={handleExportWalletBackup}
                 onImportWalletBackup={handleImportWalletBackup}
                 onClearAllLocalData={handleClearAllLocalData}

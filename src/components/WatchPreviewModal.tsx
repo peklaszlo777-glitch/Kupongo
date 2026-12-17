@@ -12,9 +12,13 @@ import {
   openExternalTarget,
   resolveRedirectDestination,
 } from "../services/appRedirectService";
-import { sendWatchTestNotification } from "../services/geofenceService";
+import {
+  scheduleGeofenceNotification,
+  sendWatchTestNotification,
+} from "../services/geofenceService";
 import { hapticSuccess } from "../services/hapticsService";
 import { resolveLoyaltyImageUri } from "../services/loyaltyImageStorage";
+import { sendSmartArrivalCardTestNotification } from "../services/smartArrivalService";
 import {
   buildAppleWalletPass,
   buildGoogleWalletPass,
@@ -85,14 +89,37 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
     ? resolveRedirectDestination(topCoupon, store.name)
     : null;
 
-  const handleTestWatchPush = async () => {
-    const ok = await sendWatchTestNotification(store);
+  const handleTestWatchPush = async (delaySeconds = 0) => {
+    const ok =
+      hasRealLoyaltyCard && matchingLoyaltyCard
+        ? await sendSmartArrivalCardTestNotification(
+            matchingLoyaltyCard,
+            delaySeconds,
+            store
+          )
+        : delaySeconds > 0
+          ? Boolean(await scheduleGeofenceNotification(store, delaySeconds))
+          : await sendWatchTestNotification(store);
     if (ok) hapticSuccess();
-    setWatchNotice(
-      ok
-        ? "Értesítés elküldve. Apple Watch és Wear OS órádon akciókkal jelenik meg."
-        : "Valódi push értesítés iOS / Android telefonon fog megjelenni."
-    );
+    if (!ok) {
+      setWatchNotice(
+        "Valódi push értesítés iOS / Android telefonon fog megjelenni (ellenőrizd az értesítési engedélyt)."
+      );
+      return;
+    }
+    if (delaySeconds > 0) {
+      setWatchNotice(
+        hasRealLoyaltyCard && matchingLoyaltyCard
+          ? `5 mp múlva érkezik a ${matchingLoyaltyCard.brandName} kártyaértesítés — zárd le a képernyőt, hogy az órán is rezegjen!`
+          : "5 mp múlva érkezik a tesztértesítés — zárd le a képernyőt, hogy az órán is biztosan rezegjen!"
+      );
+    } else {
+      setWatchNotice(
+        hasRealLoyaltyCard && matchingLoyaltyCard
+          ? `Elküldve! Az értesítésre koppintva egyből megnyílik a ${matchingLoyaltyCard.brandName} kártyád.`
+          : "Értesítés elküldve telefonra és párosított okosórára."
+      );
+    }
   };
 
   return (
@@ -279,12 +306,29 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
         <View style={styles.actionsStack}>
           <PressableScale
             haptic="light"
-            onPress={handleTestWatchPush}
+            onPress={() => handleTestWatchPush(0)}
             contentStyle={styles.testPushBtn}
           >
             <AppIcon name="bell" size={16} color={KUPONGO_THEME.colors.textIvory} />
             <Text style={styles.testPushText}>
-              Teszt értesítés küldése órára
+              {hasRealLoyaltyCard && matchingLoyaltyCard
+                ? `Teszt kártyaértesítés (${matchingLoyaltyCard.brandName})`
+                : "Teszt értesítés küldése órára"}
+            </Text>
+          </PressableScale>
+
+          <PressableScale
+            haptic="selection"
+            onPress={() => handleTestWatchPush(5)}
+            contentStyle={styles.delayedTestBtn}
+          >
+            <AppIcon
+              name="clock"
+              size={15}
+              color={KUPONGO_THEME.colors.textIvory}
+            />
+            <Text style={styles.delayedTestText}>
+              Teszt 5 mp múlva (lezárt képernyőhöz)
             </Text>
           </PressableScale>
 
@@ -549,6 +593,23 @@ const styles = StyleSheet.create({
     color: KUPONGO_THEME.colors.textIvory,
     fontSize: 14,
     fontWeight: "700",
+  },
+  delayedTestBtn: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: KUPONGO_THEME.colors.bgElevated,
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderStrong,
+    borderRadius: KUPONGO_THEME.radii.md,
+    paddingVertical: 12,
+  },
+  delayedTestText: {
+    color: KUPONGO_THEME.colors.textIvory,
+    fontSize: 13,
+    fontWeight: "600",
   },
   wearModeBtn: {
     width: "100%",

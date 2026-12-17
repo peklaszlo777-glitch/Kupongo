@@ -23,7 +23,10 @@ import {
   clampDwellSeconds,
   DEFAULT_NOTIFICATION_DWELL_SECONDS,
 } from "./dwellGuard";
-import { reconcilePendingGeofenceDwells } from "./geofenceService";
+import {
+  reconcilePendingGeofenceDwells,
+  setupWatchNotificationCategories,
+} from "./geofenceService";
 
 export const SMART_ARRIVAL_TASK = "KUPONGO_SMART_ARRIVAL_LOCATION_TASK";
 export const SMART_ARRIVAL_STORES_KEY = "kupongo.smart-arrival.stores.v1";
@@ -193,6 +196,56 @@ async function scheduleArrivalNotification(
         Platform.OS === "android"
           ? { channelId: ARRIVAL_CHANNEL_ID }
           : null,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function sendSmartArrivalCardTestNotification(
+  card: LoyaltyCard,
+  delaySeconds = 5,
+  store?: RetailStore | null
+): Promise<boolean> {
+  if (Platform.OS === "web") return false;
+  try {
+    let permission = await Notifications.getPermissionsAsync();
+    if (permission.status !== "granted") {
+      permission = await Notifications.requestPermissionsAsync();
+    }
+    if (permission.status !== "granted") return false;
+
+    await setupWatchNotificationCategories();
+    const cleanDelay = Math.max(0, Math.round(delaySeconds));
+    const storeLabel = store?.name || card.brandName;
+    const trigger: Notifications.NotificationTriggerInput =
+      cleanDelay > 0
+        ? {
+            type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+            seconds: cleanDelay,
+            repeats: false,
+            ...(Platform.OS === "android"
+              ? { channelId: ARRIVAL_CHANNEL_ID }
+              : {}),
+          }
+        : Platform.OS === "android"
+          ? { channelId: ARRIVAL_CHANNEL_ID }
+          : null;
+
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: `Kupongo · ${storeLabel}`,
+        body: `Teszt: koppints ide a saját ${card.brandName} kártyád azonnali megnyitásához!`,
+        data: {
+          smartArrival: true,
+          storeId: store?.id ?? "",
+          storeName: storeLabel,
+          cardId: card.id,
+        },
+        sound: true,
+      },
+      trigger,
     });
     return true;
   } catch {
