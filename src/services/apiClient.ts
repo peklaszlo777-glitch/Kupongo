@@ -258,6 +258,7 @@ export async function postVoteToApi(
       `${base}/api/v1/online-coupons/${encodeURIComponent(couponId)}/vote`,
       {
         method: "POST",
+        headers: deviceId ? { "X-Device-Id": deviceId } : undefined,
         body: JSON.stringify({ worked, device_id: deviceId }),
       }
     );
@@ -287,6 +288,7 @@ export async function postCouponToApi(
   try {
     const res = await fetchWithTimeout(`${base}/api/v1/online-coupons`, {
       method: "POST",
+      headers: payload.deviceId ? { "X-Device-Id": payload.deviceId } : undefined,
       body: JSON.stringify({
         store_name: payload.storeName,
         category: payload.category,
@@ -321,6 +323,7 @@ export async function postRedemptionToApi(
   try {
     const res = await fetchWithTimeout(`${base}/api/v1/redemptions`, {
       method: "POST",
+      headers: payload.deviceId ? { "X-Device-Id": payload.deviceId } : undefined,
       body: JSON.stringify({
         device_id: payload.deviceId,
         coupon_id: payload.couponId,

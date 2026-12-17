@@ -42,7 +42,14 @@ export type AppIconName =
   | "warning"
   | "info"
   | "sparkles"
-  | "layers";
+  | "layers"
+  | "download"
+  | "upload"
+  | "globe"
+  | "tag"
+  | "lock"
+  | "phone"
+  | "clock";
 
 interface AppIconProps {
   name: AppIconName;
@@ -56,7 +63,7 @@ const IONICON_MAP: Record<
   React.ComponentProps<typeof Ionicons>["name"]
 > = {
   map: "map-outline",
-  online: "flash-outline",
+  online: "pricetag-outline",
   wallet: "wallet-outline",
   profile: "person-circle-outline",
   location: "location",
@@ -92,12 +99,19 @@ const IONICON_MAP: Record<
   info: "information-circle-outline",
   sparkles: "sparkles-outline",
   layers: "layers-outline",
+  download: "download-outline",
+  upload: "cloud-upload-outline",
+  globe: "globe-outline",
+  tag: "pricetag-outline",
+  lock: "lock-closed-outline",
+  phone: "phone-portrait-outline",
+  clock: "time-outline",
 };
 
 export const AppIcon: React.FC<AppIconProps> = ({
   name,
   size = 18,
-  color = "#F6F4FA",
+  color = "#F5F5F9",
   style,
 }) => {
   if (name === "radar") {

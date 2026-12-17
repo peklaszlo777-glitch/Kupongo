@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
+import { LinearGradient } from "expo-linear-gradient";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
@@ -9,13 +10,13 @@ import {
   Platform,
   StyleSheet,
   Text,
-  TouchableOpacity,
   useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { AppIcon } from "./src/components/AppIcon";
+import { LiquidGlassView, PressableScale } from "./src/components/AppleUI";
 import { CardUploadModal } from "./src/components/CardUploadModal";
 import { LoyaltyCardModal } from "./src/components/LoyaltyCardModal";
 import { PermissionOnboardingModal } from "./src/components/PermissionOnboardingModal";
@@ -62,6 +63,7 @@ import {
   getWebBrowserPosition,
   loadAlertCooldowns,
   loadOnboardingDone,
+  reconcilePendingGeofenceDwells,
   recordStoreAlert,
   requestGeofencePermissions,
   saveAlertCooldowns,
@@ -87,6 +89,10 @@ import {
   fetchRealNearbyStores,
 } from "./src/services/nearbyOsmService";
 import { deleteStoredLoyaltyImage } from "./src/services/loyaltyImageStorage";
+import {
+  exportWalletBackupToFile,
+  importWalletBackupFromFile,
+} from "./src/services/walletBackupService";
 import {
   awardXpLocally,
   createLoyaltyCard,
@@ -728,8 +734,8 @@ export default function App() {
       locationSubRef.current = await Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.High,
-          distanceInterval: 10,
-          timeInterval: 8_000,
+          distanceInterval: 0,
+          timeInterval: 10_000,
         },
         (loc) => {
           const nextAcc = loc.coords.accuracy ?? undefined;
@@ -738,6 +744,11 @@ export default function App() {
             lat: loc.coords.latitude,
             lng: loc.coords.longitude,
           });
+          reconcilePendingGeofenceDwells(
+            loc.coords.latitude,
+            loc.coords.longitude,
+            loc.timestamp
+          );
           refreshRealStoresAround(
             loc.coords.latitude,
             loc.coords.longitude,
@@ -1152,6 +1163,37 @@ export default function App() {
     });
   };
 
+  const handleExportWalletBackup = async () => {
+    return await exportWalletBackupToFile(loyaltyCardsRef.current, savedIds);
+  };
+
+  const handleImportWalletBackup = async () => {
+    const result = await importWalletBackupFromFile(
+      loyaltyCardsRef.current,
+      savedIds
+    );
+    if (result.status !== "imported") {
+      return result;
+    }
+    setLoyaltyCards(result.cards);
+    loyaltyCardsRef.current = result.cards;
+    setSavedIds(result.savedCouponIds);
+    await saveLoyaltyCards(result.cards);
+    await saveSavedCouponIds(result.savedCouponIds);
+    if (gpsMode === "live") {
+      await refreshRealStoresAround(
+        userCoords.lat,
+        userCoords.lng,
+        true,
+        liveGpsAccuracy,
+        result.cards
+      );
+    } else {
+      await syncSmartArrivalBackgroundTracking({ cards: result.cards });
+    }
+    return result;
+  };
+
   const handleClearAllLocalData = async () => {
     await Promise.all(
       loyaltyCards.map((card) => deleteStoredLoyaltyImage(card.imageUri))
@@ -1283,29 +1325,37 @@ export default function App() {
             <>
           <View style={styles.header}>
             <View style={styles.headerBrand}>
+              <View style={styles.brandMark}>
+                <View style={styles.brandDotPink} />
+                <View style={styles.brandDotTurquoise} />
+              </View>
               <Text
                 style={[
                   styles.brandTitle,
-                  winWidth < 380 && styles.brandTitleCompact,
+                  winWidth < 360 && styles.brandTitleCompact,
                 ]}
                 numberOfLines={1}
               >
-                KUPONGO
+                Kupongo
               </Text>
-              <View style={styles.brandSubRow}>
-                <Text style={styles.brandSub} numberOfLines={1}>
-                  KÖZELI KUPONOK ÉS HŰSÉGKÁRTYÁK
-                </Text>
-              </View>
             </View>
-            <TouchableOpacity
-              activeOpacity={0.88}
-              style={styles.headerBadge}
+
+            <PressableScale
+              haptic="selection"
               onPress={() => setActiveTab("wallet")}
+              accessibilityLabel={`Mentett hűségkártyák: ${loyaltyCards.length}`}
+              contentStyle={styles.headerBadge}
             >
-              <AppIcon name="wallet" size={18} color={GTA6_THEME.colors.turquoise} />
-              <Text style={styles.headerBadgeText}>{loyaltyCards.length}</Text>
-            </TouchableOpacity>
+              <AppIcon name="card" size={16} color={GTA6_THEME.colors.turquoise} />
+              <Text
+                style={[
+                  styles.headerBadgeText,
+                  GTA6_THEME.typography.tabular,
+                ]}
+              >
+                {loyaltyCards.length}
+              </Text>
+            </PressableScale>
           </View>
 
           {/* Aktív képernyő */}
@@ -1406,50 +1456,72 @@ export default function App() {
             {activeTab === "profile" && (
               <ProfileScreen
                 settings={settings}
-                loyaltyCardCount={loyaltyCards.length}
+                loyaltyCardCount={realLoyaltyCards.length}
                 onUpdateSettings={handleUpdateSettings}
                 onOpenOnboarding={() => setShowOnboarding(true)}
                 onClearCooldowns={handleClearCooldowns}
+                onExportWalletBackup={handleExportWalletBackup}
+                onImportWalletBackup={handleImportWalletBackup}
                 onClearAllLocalData={handleClearAllLocalData}
               />
             )}
-          </View>
 
-          <View style={styles.tabBar}>
-            {([
-              { key: "radar", label: "Radar", icon: "radar" },
-              { key: "online", label: "Online", icon: "online" },
-              { key: "wallet", label: "Tárca", icon: "wallet" },
-              { key: "profile", label: "Profil", icon: "profile" },
-            ] as const).map((item) => {
-              const active = activeTab === item.key;
-              return (
-                <TouchableOpacity
-                  key={item.key}
-                  style={styles.tabBtn}
-                  activeOpacity={0.82}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  accessibilityLabel={item.label}
-                  onPress={() => setActiveTab(item.key)}
-                >
-                  <View style={[styles.tabBtnInner, active && styles.tabBtnInnerActive]}>
-                    <AppIcon
-                      name={item.icon}
-                      size={18}
-                      color={active ? GTA6_THEME.colors.turquoise : GTA6_THEME.colors.textDusk}
-                    />
-                    <Text
-                      style={[styles.tabLabel, active && styles.tabLabelActive]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
+            {/* Finom alsó scroll-edge átmenet a lebegő Liquid Glass navigáció mögött */}
+            <LinearGradient
+              pointerEvents="none"
+              colors={GTA6_THEME.gradients.scrollEdgeBottom}
+              style={styles.bottomEdgeFade}
+            />
+
+            {/* Lebegő Liquid Glass alsó navigációs dokk */}
+            <View style={styles.tabDockWrap} pointerEvents="box-none">
+              <LiquidGlassView variant="nav" style={styles.tabDock}>
+                {([
+                  { key: "radar", label: "Radar", icon: "radar" },
+                  { key: "online", label: "Online", icon: "online" },
+                  { key: "wallet", label: "Tárca", icon: "wallet" },
+                  { key: "profile", label: "Profil", icon: "profile" },
+                ] as const).map((item) => {
+                  const active = activeTab === item.key;
+                  return (
+                    <PressableScale
+                      key={item.key}
+                      style={styles.tabBtn}
+                      scaleTo={0.94}
+                      haptic="selection"
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      accessibilityLabel={item.label}
+                      onPress={() => setActiveTab(item.key)}
+                      contentStyle={[
+                        styles.tabBtnInner,
+                        active && styles.tabBtnInnerActive,
+                      ]}
                     >
-                      {item.label}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
+                      <AppIcon
+                        name={item.icon}
+                        size={19}
+                        color={
+                          active
+                            ? GTA6_THEME.colors.turquoise
+                            : GTA6_THEME.colors.textDusk
+                        }
+                      />
+                      <Text
+                        style={[
+                          styles.tabLabel,
+                          active && styles.tabLabelActive,
+                        ]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
+                        {item.label}
+                      </Text>
+                    </PressableScale>
+                  );
+                })}
+              </LiquidGlassView>
+            </View>
           </View>
 
           {/* Üzlet részletező modal */}
@@ -1561,7 +1633,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   webBackdropDesktop: {
-    backgroundColor: "#04030A",
+    backgroundColor: "#040409",
     alignItems: "center",
   },
   safeArea: {
@@ -1575,45 +1647,60 @@ const styles = StyleSheet.create({
     maxWidth: 460,
     borderLeftWidth: 1,
     borderRightWidth: 1,
-    borderColor: GTA6_THEME.colors.borderPink,
+    borderColor: GTA6_THEME.colors.borderSubtle,
   },
   header: {
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingTop: 10,
+    paddingBottom: 10,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    gap: 8,
+    gap: 10,
     backgroundColor: GTA6_THEME.colors.bgMidnight,
     borderBottomWidth: 1,
     borderBottomColor: GTA6_THEME.colors.borderSubtle,
   },
   headerBrand: {
     flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
     minWidth: 0,
+  },
+  brandMark: {
+    flexDirection: "row",
+    alignItems: "center",
+    width: 22,
+    height: 22,
+    borderRadius: 7,
+    backgroundColor: GTA6_THEME.colors.bgElevated,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderSubtle,
+    justifyContent: "center",
+    gap: 2.5,
+    flexShrink: 0,
+  },
+  brandDotPink: {
+    width: 5.5,
+    height: 5.5,
+    borderRadius: 3,
+    backgroundColor: GTA6_THEME.colors.hotPink,
+  },
+  brandDotTurquoise: {
+    width: 5.5,
+    height: 5.5,
+    borderRadius: 3,
+    backgroundColor: GTA6_THEME.colors.turquoise,
   },
   brandTitle: {
     color: GTA6_THEME.colors.textIvory,
-    fontSize: 21,
-    fontWeight: "800",
-    letterSpacing: 1.1,
+    fontSize: 18,
+    fontWeight: "700",
+    letterSpacing: -0.35,
   },
   brandTitleCompact: {
-    fontSize: 20,
-    letterSpacing: 1,
-  },
-  brandSubRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    marginTop: 2,
-  },
-  brandSub: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 9,
-    fontWeight: "700",
-    letterSpacing: 0.45,
-    flexShrink: 1,
+    fontSize: 17,
   },
   headerBadge: {
     flexDirection: "row",
@@ -1624,54 +1711,71 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GTA6_THEME.colors.borderSubtle,
     paddingHorizontal: 11,
-    paddingVertical: 8,
-    borderRadius: 12,
+    paddingVertical: 7,
+    borderRadius: GTA6_THEME.radii.pill,
   },
   headerBadgeText: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 11,
-    fontWeight: "900",
+    color: GTA6_THEME.colors.textIvory,
+    fontSize: 12,
+    fontWeight: "700",
   },
   main: {
     flex: 1,
     width: "100%",
     minWidth: 0,
     overflow: "hidden",
+    position: "relative",
   },
-  tabBar: {
+  bottomEdgeFade: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 92,
+  },
+  tabDockWrap: {
+    position: "absolute",
+    left: 14,
+    right: 14,
+    bottom: Platform.OS === "web" ? 12 : 10,
+    alignItems: "center",
+  },
+  tabDock: {
+    width: "100%",
+    maxWidth: 420,
     flexDirection: "row",
-    backgroundColor: GTA6_THEME.colors.bgMidnight,
-    borderTopWidth: 1,
-    borderTopColor: GTA6_THEME.colors.borderSubtle,
-    paddingHorizontal: 4,
-    paddingTop: 6,
-    paddingBottom: Platform.OS === "web" ? 6 : 3,
-    gap: 2,
+    alignItems: "center",
+    borderRadius: GTA6_THEME.radii.dock,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+    gap: 4,
   },
   tabBtn: {
     flex: 1,
-    borderRadius: 12,
-    overflow: "hidden",
+    minWidth: 0,
   },
   tabBtnInner: {
     minHeight: 50,
     paddingVertical: 6,
-    paddingHorizontal: 2,
-    borderRadius: 12,
+    paddingHorizontal: 4,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
     gap: 3,
   },
   tabBtnInnerActive: {
-    backgroundColor: GTA6_THEME.colors.bgElevated,
+    backgroundColor: GTA6_THEME.colors.neutralFillStrong,
+    borderWidth: 1,
+    borderColor: GTA6_THEME.colors.borderSubtle,
   },
   tabLabel: {
     color: GTA6_THEME.colors.textDusk,
-    fontSize: 9,
-    fontWeight: "700",
+    fontSize: 10,
+    fontWeight: "600",
+    letterSpacing: 0.05,
   },
   tabLabelActive: {
     color: GTA6_THEME.colors.turquoise,
-    fontWeight: "800",
+    fontWeight: "700",
   },
 });

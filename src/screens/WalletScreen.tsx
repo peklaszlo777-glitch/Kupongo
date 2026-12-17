@@ -5,15 +5,16 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 
 import { AppIcon } from "../components/AppIcon";
+import { PressableScale } from "../components/AppleUI";
 import { OnlineCouponCard } from "../components/OnlineCouponCard";
 import { SavingsRankCard } from "../components/SavingsRankCard";
+import { hapticSuccess } from "../services/hapticsService";
 import { resolveLoyaltyImageUri } from "../services/loyaltyImageStorage";
-import { GTA6_THEME } from "../theme/gta6Theme";
+import { KUPONGO_THEME } from "../theme/gta6Theme";
 import {
   LoyaltyCard,
   OnlineCategory,
@@ -53,10 +54,11 @@ const SUBMIT_CATS: OnlineCategory[] = [
   "Utazás",
 ];
 
-const LoyaltyCardTile: React.FC<{
+const LoyaltyCardRow: React.FC<{
   card: LoyaltyCard;
+  isLast: boolean;
   onPress: () => void;
-}> = ({ card, onPress }) => {
+}> = ({ card, isLast, onPress }) => {
   const [imageUri, setImageUri] = useState<string | null>(null);
 
   useEffect(() => {
@@ -74,31 +76,62 @@ const LoyaltyCardTile: React.FC<{
   }, [card.imageUri]);
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.84}
-      style={[styles.loyaltyTile, { borderColor: card.accentHex }]}
-      onPress={onPress}
-    >
-      <View style={styles.tilePreview}>
-        {imageUri ? (
-          <Image source={{ uri: imageUri }} style={styles.tilePreviewImage} resizeMode="contain" />
-        ) : (
-          <View style={styles.tilePreviewEmpty}>
-            <AppIcon name="image" size={22} color={GTA6_THEME.colors.textMuted} />
-            <Text style={styles.tilePreviewEmptyText}>Kép hozzáadása</Text>
-          </View>
-        )}
-      </View>
-      <View style={styles.tileBrandRow}>
-        <View style={[styles.tileAvatar, { backgroundColor: card.accentHex }]}>
-          <Text style={styles.tileAvatarText}>{card.brandShort}</Text>
+    <View>
+      <PressableScale
+        haptic="light"
+        scaleTo={0.985}
+        onPress={onPress}
+        accessibilityLabel={`${card.brandName} hűségkártya megnyitása`}
+        contentStyle={styles.cardRow}
+      >
+        <View style={[styles.cardAccentBar, { backgroundColor: card.accentHex }]} />
+
+        {/* Változatlan eredeti kártyakép előnézet — soha nincs szintetikus vonalkód */}
+        <View style={[styles.cardThumb, !imageUri && styles.cardThumbEmpty]}>
+          {imageUri ? (
+            <Image
+              source={{ uri: imageUri }}
+              style={styles.cardThumbImg}
+              resizeMode="contain"
+            />
+          ) : (
+            <View
+              style={[
+                styles.cardThumbFallback,
+                { backgroundColor: card.accentHex },
+              ]}
+            >
+              <Text style={styles.cardThumbMonogram}>{card.brandShort}</Text>
+            </View>
+          )}
         </View>
-        <Text style={styles.tileBrand} numberOfLines={1}>{card.brandName}</Text>
-      </View>
-      <Text style={styles.tileHint} numberOfLines={1}>
-        {imageUri ? "Eredeti kártyakép megnyitása" : "Koppints a kép feltöltéséhez"}
-      </Text>
-    </TouchableOpacity>
+
+        <View style={styles.cardInfo}>
+          <Text style={styles.cardBrand} numberOfLines={1}>
+            {card.brandName}
+          </Text>
+          <Text style={styles.cardSub} numberOfLines={1}>
+            {imageUri
+              ? card.note || "Eredeti kártyakép · 1 koppintás a kasszánál"
+              : "Koppints az eredeti kártyakép feltöltéséhez"}
+          </Text>
+        </View>
+
+        <View style={styles.cardTrailing}>
+          {imageUri ? (
+            <View style={styles.originalBadge}>
+              <Text style={styles.originalBadgeText}>Kép</Text>
+            </View>
+          ) : null}
+          <AppIcon
+            name="chevron-right"
+            size={17}
+            color={KUPONGO_THEME.colors.textMuted}
+          />
+        </View>
+      </PressableScale>
+      {!isLast ? <View style={styles.rowSeparator} /> : null}
+    </View>
   );
 };
 
@@ -110,24 +143,31 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
   copiedCode,
   onOpenLoyaltyCard,
   onRequestCardUpload,
-  onDeleteLoyaltyCard,
+  onDeleteLoyaltyCard: _onDeleteLoyaltyCard,
   onCopyCode,
   onToggleSave,
   onVote,
   onRedeemOnlineCoupon,
   onSubmitCoupon,
 }) => {
-  // Közösségi kupon beküldő
+  // Közösségi kupon beküldő (összecsukható, hogy a tárca letisztult maradjon)
+  const [showSubmitForm, setShowSubmitForm] = useState(false);
   const [storeName, setStoreName] = useState("");
   const [discountLabel, setDiscountLabel] = useState("-15%");
   const [title, setTitle] = useState("");
   const [code, setCode] = useState("");
   const [category, setCategory] = useState<OnlineCategory>("Elektronika");
-  const [submitNote, setSubmitNote] = useState("");
+  const [submitNote, setSubmitNote] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const handleSubmit = () => {
     if (!storeName.trim() || !title.trim() || !code.trim()) {
-      setSubmitNote("Töltsd ki a bolt nevét, leírást és kuponkódot!");
+      setSubmitNote({
+        kind: "error",
+        text: "Add meg az üzlet nevét, a kedvezmény leírását és a kuponkódot.",
+      });
       return;
     }
     onSubmitCoupon({
@@ -138,140 +178,270 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
       code,
       minSpendHuf: 0,
     });
+    hapticSuccess();
     setStoreName("");
     setTitle("");
     setCode("");
-    setSubmitNote("Beküldve és hozzáadva az Ellenőrzött Online listához! ✓");
+    setSubmitNote({
+      kind: "success",
+      text: "Beküldve és hozzáadva az Online kuponok közé.",
+    });
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Törzsvásárlói Tárca Összesítő */}
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Apple Large Title fejléc + gyors kártyafeltöltés */}
+      <View style={styles.headerRow}>
+        <View style={styles.headerText}>
+          <Text style={styles.eyebrow}>DIGITÁLIS TÁRCA</Text>
+          <Text style={styles.pageTitle}>Tárca</Text>
+        </View>
+        <PressableScale
+          haptic="light"
+          onPress={() => onRequestCardUpload()}
+          accessibilityLabel="Új hűségkártya hozzáadása"
+          contentStyle={styles.addCardBtn}
+        >
+          <AppIcon name="add" size={17} color="#09090F" />
+          <Text style={styles.addCardBtnText}>Új kártya</Text>
+        </PressableScale>
+      </View>
+
+      {/* Nyugodt összegző sáv */}
       <SavingsRankCard
         stats={stats}
         cardsCount={loyaltyCards.length}
         savedCouponsCount={savedCoupons.length}
       />
 
-      {/* Törzsvásárlói Kártya Tárca */}
-      <View style={styles.sectionHeaderRow}>
-        <Text style={[styles.sectionTitle, styles.sectionHeaderTitle]}>
-          Törzsvásárlói Kártyáim ({loyaltyCards.length})
-        </Text>
-        <View style={styles.cardActionsRow}>
-          <TouchableOpacity
-            style={styles.smallActionBtn}
-            onPress={() => onRequestCardUpload()}
-          >
-            <AppIcon name="add" size={17} color="#090714" />
-            <Text style={styles.smallActionText}>Új kártya</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <ScrollView
-        horizontal
-        nestedScrollEnabled
-        showsHorizontalScrollIndicator={false}
-        style={styles.horizontalScroll}
-        contentContainerStyle={styles.cardsCarousel}
-      >
-        {loyaltyCards.map((card) => (
-          <LoyaltyCardTile
-            key={card.id}
-            card={card}
-            onPress={() => onOpenLoyaltyCard(card)}
-          />
-        ))}
-      </ScrollView>
-
-      {/* Mentett kuponok */}
-      <Text style={[styles.sectionTitle, { marginTop: 18 }]}>
-        Mentett Kuponjaim ({savedCoupons.length})
-      </Text>
-      {savedCoupons.length === 0 ? (
-        <View style={styles.panel}>
-          <Text style={styles.emptyText}>
-            Még nincs mentett kuponod. Az Online fülön a ☆ Ment gombbal tehetsz ide kódokat.
+      {/* 1. Szekció: Saját hűségkártyák (eredeti fotók, elkülönítve a promóciós kuponoktól) */}
+      <View style={styles.sectionBlock}>
+        <View style={styles.sectionHeader}>
+          <View style={styles.sectionTitleRow}>
+            <View style={styles.sectionBadgeTurquoise}>
+              <AppIcon
+                name="card"
+                size={14}
+                color={KUPONGO_THEME.colors.turquoise}
+              />
+            </View>
+            <View>
+              <Text style={styles.sectionTitle}>Hűségkártyák</Text>
+              <Text style={styles.sectionSub}>
+                Saját eredeti kártyaképeid · helyben tárolva
+              </Text>
+            </View>
+          </View>
+          <Text style={[styles.sectionCount, KUPONGO_THEME.typography.tabular]}>
+            {loyaltyCards.length}
           </Text>
         </View>
-      ) : (
-        savedCoupons.map((c) => (
-          <OnlineCouponCard
-            key={c.id}
-            coupon={c}
-            isSaved={savedIds.includes(c.id)}
-            isCopied={copiedCode === c.code}
-            onCopyCode={onCopyCode}
-            onToggleSave={onToggleSave}
-            onVote={onVote}
-            onRedeem={onRedeemOnlineCoupon}
-          />
-        ))
-      )}
 
-      {/* Közösségi kupon beküldése */}
-      <Text style={[styles.sectionTitle, { marginTop: 18 }]}>
-        Új Kupon Beküldése
-      </Text>
-      <View style={styles.panel}>
-        <TextInput
-          value={storeName}
-          onChangeText={setStoreName}
-          placeholder="Üzlet vagy webáruház neve (pl. Müller, eMAG)"
-          placeholderTextColor={GTA6_THEME.colors.textMuted}
-          style={styles.input}
-        />
-        <View style={styles.twoCol}>
-          <TextInput
-            value={discountLabel}
-            onChangeText={setDiscountLabel}
-            placeholder="Kedvezmény (-20%)"
-            placeholderTextColor={GTA6_THEME.colors.textMuted}
-            style={[styles.input, { flex: 1, minWidth: 0 }]}
-          />
-          <TextInput
-            value={code}
-            onChangeText={setCode}
-            autoCapitalize="characters"
-            placeholder="Kuponkód"
-            placeholderTextColor={GTA6_THEME.colors.textMuted}
-            style={[styles.input, { flex: 1, minWidth: 0 }]}
-          />
-        </View>
-        <TextInput
-          value={title}
-          onChangeText={setTitle}
-          placeholder="Rövid leírás (pl. 15% minden parfümre)"
-          placeholderTextColor={GTA6_THEME.colors.textMuted}
-          style={styles.input}
-        />
-        <ScrollView
-          horizontal
-          nestedScrollEnabled
-          showsHorizontalScrollIndicator={false}
-          style={styles.horizontalScroll}
-          contentContainerStyle={styles.catPickRow}
-        >
-          {SUBMIT_CATS.map((cat) => (
-            <TouchableOpacity
-              key={cat}
-              style={[styles.radBtn, category === cat && styles.radBtnActive]}
-              onPress={() => setCategory(cat)}
+        {loyaltyCards.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIconCircle}>
+              <AppIcon
+                name="card"
+                size={22}
+                color={KUPONGO_THEME.colors.turquoise}
+              />
+            </View>
+            <Text style={styles.emptyTitle}>Nincs még hűségkártyád</Text>
+            <Text style={styles.emptyDesc}>
+              Töltsd fel a klubkártyád eredeti fotóját vagy képernyőképét — a pénztárnál teljes képernyőn, egy koppintással nyitható.
+            </Text>
+            <PressableScale
+              haptic="light"
+              onPress={() => onRequestCardUpload()}
+              contentStyle={styles.emptyPrimaryBtn}
             >
-              <Text style={[styles.radText, category === cat && styles.radTextActive]}>
-                {cat}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit}>
-          <Text style={styles.submitBtnText}>+ Kupon beküldése</Text>
-        </TouchableOpacity>
-        {Boolean(submitNote) && <Text style={styles.noteText}>{submitNote}</Text>}
+              <AppIcon name="add" size={16} color="#09090F" />
+              <Text style={styles.emptyPrimaryBtnText}>Hűségkártya hozzáadása</Text>
+            </PressableScale>
+          </View>
+        ) : (
+          <View style={styles.groupedSurface}>
+            {loyaltyCards.map((card, index) => (
+              <LoyaltyCardRow
+                key={card.id}
+                card={card}
+                isLast={index === loyaltyCards.length - 1}
+                onPress={() => onOpenLoyaltyCard(card)}
+              />
+            ))}
+          </View>
+        )}
       </View>
 
+      {/* 2. Szekció: Mentett promóciós kuponok */}
+      <View style={styles.sectionBlock}>
+        <View style={styles.sectionHeader}>
+          <View style={styles.sectionTitleRow}>
+            <View style={styles.sectionBadgePink}>
+              <AppIcon
+                name="tag"
+                size={14}
+                color={KUPONGO_THEME.colors.hotPink}
+              />
+            </View>
+            <View>
+              <Text style={styles.sectionTitle}>Mentett kuponok</Text>
+              <Text style={styles.sectionSub}>
+                Promóciós kedvezmények és kuponkódok
+              </Text>
+            </View>
+          </View>
+          <Text style={[styles.sectionCount, KUPONGO_THEME.typography.tabular]}>
+            {savedCoupons.length}
+          </Text>
+        </View>
+
+        {savedCoupons.length === 0 ? (
+          <View style={styles.emptyCompact}>
+            <Text style={styles.emptyCompactText}>
+              Még nincs mentett kuponod. Az Online fülön a könyvjelző ikonnal tehetsz ide ajánlatokat.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.couponStack}>
+            {savedCoupons.map((c) => (
+              <OnlineCouponCard
+                key={c.id}
+                coupon={c}
+                isSaved={savedIds.includes(c.id)}
+                isCopied={copiedCode === c.code}
+                onCopyCode={onCopyCode}
+                onToggleSave={onToggleSave}
+                onVote={onVote}
+                onRedeem={onRedeemOnlineCoupon}
+              />
+            ))}
+          </View>
+        )}
+      </View>
+
+      {/* 3. Szekció: Közösségi kupon beküldése (összecsukható disclosure sor) */}
+      <View style={styles.sectionBlock}>
+        <View style={styles.groupedSurface}>
+          <PressableScale
+            haptic="selection"
+            scaleTo={0.99}
+            onPress={() => setShowSubmitForm((prev) => !prev)}
+            accessibilityLabel="Új kupon beküldése"
+            contentStyle={styles.disclosureRow}
+          >
+            <View style={styles.disclosureIcon}>
+              <AppIcon
+                name="sparkles"
+                size={16}
+                color={KUPONGO_THEME.colors.gold}
+              />
+            </View>
+            <View style={styles.disclosureTextCol}>
+              <Text style={styles.disclosureTitle}>Új kupon beküldése</Text>
+              <Text style={styles.disclosureSub}>
+                Találtál működő kedvezménykódot? Add hozzá a listához.
+              </Text>
+            </View>
+            <AppIcon
+              name={showSubmitForm ? "chevron-up" : "chevron-down"}
+              size={17}
+              color={KUPONGO_THEME.colors.textMuted}
+            />
+          </PressableScale>
+
+          {showSubmitForm ? (
+            <View style={styles.formBody}>
+              <TextInput
+                value={storeName}
+                onChangeText={setStoreName}
+                placeholder="Üzlet vagy webáruház neve (pl. Müller, eMAG)"
+                placeholderTextColor={KUPONGO_THEME.colors.textMuted}
+                style={styles.input}
+              />
+              <View style={styles.twoCol}>
+                <TextInput
+                  value={discountLabel}
+                  onChangeText={setDiscountLabel}
+                  placeholder="Kedvezmény (-20%)"
+                  placeholderTextColor={KUPONGO_THEME.colors.textMuted}
+                  style={[styles.input, styles.flexInput]}
+                />
+                <TextInput
+                  value={code}
+                  onChangeText={setCode}
+                  autoCapitalize="characters"
+                  placeholder="Kuponkód"
+                  placeholderTextColor={KUPONGO_THEME.colors.textMuted}
+                  style={[styles.input, styles.flexInput]}
+                />
+              </View>
+              <TextInput
+                value={title}
+                onChangeText={setTitle}
+                placeholder="Rövid leírás (pl. 15% minden parfümre)"
+                placeholderTextColor={KUPONGO_THEME.colors.textMuted}
+                style={styles.input}
+              />
+              <ScrollView
+                horizontal
+                nestedScrollEnabled
+                showsHorizontalScrollIndicator={false}
+                style={styles.horizontalScroll}
+                contentContainerStyle={styles.catPickRow}
+              >
+                {SUBMIT_CATS.map((cat) => {
+                  const selected = category === cat;
+                  return (
+                    <PressableScale
+                      key={cat}
+                      haptic="selection"
+                      onPress={() => setCategory(cat)}
+                      contentStyle={[
+                        styles.catChip,
+                        selected && styles.catChipActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.catChipText,
+                          selected && styles.catChipTextActive,
+                        ]}
+                      >
+                        {cat}
+                      </Text>
+                    </PressableScale>
+                  );
+                })}
+              </ScrollView>
+
+              <PressableScale
+                haptic="light"
+                onPress={handleSubmit}
+                contentStyle={styles.submitBtn}
+              >
+                <AppIcon name="add" size={16} color="#09090F" />
+                <Text style={styles.submitBtnText}>Kupon beküldése</Text>
+              </PressableScale>
+
+              {submitNote ? (
+                <Text
+                  style={[
+                    styles.noteText,
+                    submitNote.kind === "error" && styles.noteError,
+                  ]}
+                >
+                  {submitNote.text}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+      </View>
     </ScrollView>
   );
 };
@@ -281,187 +451,343 @@ const styles = StyleSheet.create({
     flex: 1,
     width: "100%",
     minWidth: 0,
-    backgroundColor: GTA6_THEME.colors.bgMidnight,
+    backgroundColor: KUPONGO_THEME.colors.bgMidnight,
   },
   content: {
-    padding: 14,
-    paddingBottom: 34,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 112,
+    gap: 18,
     width: "100%",
+  },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  headerText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  eyebrow: {
+    ...KUPONGO_THEME.typography.eyebrow,
+    color: KUPONGO_THEME.colors.turquoise,
+  },
+  pageTitle: {
+    ...KUPONGO_THEME.typography.largeTitle,
+    color: KUPONGO_THEME.colors.textIvory,
+    marginTop: 2,
+  },
+  addCardBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: KUPONGO_THEME.colors.turquoise,
+    borderRadius: KUPONGO_THEME.radii.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  addCardBtnText: {
+    color: "#09090F",
+    fontSize: 13,
+    fontWeight: "700",
+    letterSpacing: -0.1,
+  },
+  sectionBlock: {
+    gap: 10,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    paddingHorizontal: 2,
+  },
+  sectionTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flex: 1,
+    minWidth: 0,
+  },
+  sectionBadgeTurquoise: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: KUPONGO_THEME.colors.successBg,
+  },
+  sectionBadgePink: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: KUPONGO_THEME.colors.dangerBg,
+  },
+  sectionTitle: {
+    ...KUPONGO_THEME.typography.sectionTitle,
+    color: KUPONGO_THEME.colors.textIvory,
+  },
+  sectionSub: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textMuted,
+    marginTop: 1,
+  },
+  sectionCount: {
+    ...KUPONGO_THEME.typography.subhead,
+    color: KUPONGO_THEME.colors.textMuted,
+    fontWeight: "600",
+  },
+  groupedSurface: {
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
+    borderRadius: KUPONGO_THEME.radii.lg,
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    overflow: "hidden",
+  },
+  cardRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    paddingRight: 14,
+    paddingLeft: 12,
+  },
+  cardAccentBar: {
+    width: 3.5,
+    height: 44,
+    borderRadius: 999,
+    flexShrink: 0,
+  },
+  cardThumb: {
+    width: 72,
+    height: 48,
+    borderRadius: 10,
+    backgroundColor: "#FFFFFF",
+    padding: 4,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+    flexShrink: 0,
+  },
+  cardThumbEmpty: {
+    backgroundColor: KUPONGO_THEME.colors.bgElevated,
+    padding: 0,
+  },
+  cardThumbImg: {
+    width: "100%",
+    height: "100%",
+  },
+  cardThumbFallback: {
+    width: "100%",
+    height: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cardThumbMonogram: {
+    color: "#09090F",
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  cardInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  cardBrand: {
+    ...KUPONGO_THEME.typography.cardTitle,
+    color: KUPONGO_THEME.colors.textIvory,
+  },
+  cardSub: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textDusk,
+    marginTop: 2,
+  },
+  cardTrailing: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 0,
+  },
+  originalBadge: {
+    backgroundColor: KUPONGO_THEME.colors.successBg,
+    borderRadius: KUPONGO_THEME.radii.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  originalBadgeText: {
+    ...KUPONGO_THEME.typography.caption,
+    color: KUPONGO_THEME.colors.turquoise,
+  },
+  rowSeparator: {
+    height: 1,
+    marginLeft: 99,
+    backgroundColor: KUPONGO_THEME.colors.borderSubtle,
+  },
+  emptyCard: {
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
+    borderRadius: KUPONGO_THEME.radii.lg,
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    padding: 20,
+    alignItems: "center",
+    gap: 8,
+  },
+  emptyIconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: KUPONGO_THEME.colors.successBg,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 2,
+  },
+  emptyTitle: {
+    ...KUPONGO_THEME.typography.cardTitle,
+    color: KUPONGO_THEME.colors.textIvory,
+    textAlign: "center",
+  },
+  emptyDesc: {
+    ...KUPONGO_THEME.typography.subhead,
+    color: KUPONGO_THEME.colors.textDusk,
+    textAlign: "center",
+    maxWidth: 300,
+  },
+  emptyPrimaryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: KUPONGO_THEME.colors.turquoise,
+    borderRadius: KUPONGO_THEME.radii.pill,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    marginTop: 6,
+  },
+  emptyPrimaryBtnText: {
+    color: "#09090F",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  emptyCompact: {
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
+    borderRadius: KUPONGO_THEME.radii.lg,
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    padding: 15,
+  },
+  emptyCompactText: {
+    ...KUPONGO_THEME.typography.subhead,
+    color: KUPONGO_THEME.colors.textMuted,
+    lineHeight: 19,
+  },
+  couponStack: {
+    gap: 10,
+  },
+  disclosureRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+  },
+  disclosureIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: KUPONGO_THEME.colors.warningBg,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  disclosureTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  disclosureTitle: {
+    ...KUPONGO_THEME.typography.cardTitle,
+    color: KUPONGO_THEME.colors.textIvory,
+  },
+  disclosureSub: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textMuted,
+    marginTop: 2,
+  },
+  formBody: {
+    borderTopWidth: 1,
+    borderTopColor: KUPONGO_THEME.colors.borderSubtle,
+    padding: 14,
+    gap: 10,
+  },
+  twoCol: {
+    flexDirection: "row",
+    gap: 8,
+    width: "100%",
+    minWidth: 0,
+  },
+  flexInput: {
+    flex: 1,
+    minWidth: 0,
+  },
+  input: {
+    minWidth: 0,
+    backgroundColor: KUPONGO_THEME.colors.bgInset,
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    borderRadius: KUPONGO_THEME.radii.md,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    color: KUPONGO_THEME.colors.textIvory,
+    fontSize: 14,
   },
   horizontalScroll: {
     width: "100%",
     maxWidth: "100%",
   },
-  sectionHeaderRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 10,
-    rowGap: 8,
-    gap: 8,
+  catPickRow: {
+    gap: 7,
   },
-  sectionHeaderTitle: {
-    marginBottom: 0,
-    flexShrink: 1,
-  },
-  cardActionsRow: {
-    flexDirection: "row",
-    flexShrink: 0,
-    gap: 6,
-  },
-  sectionTitle: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 16,
-    fontWeight: "800",
-    marginBottom: 8,
-  },
-  smallActionBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: GTA6_THEME.colors.hotPink,
-    borderRadius: 11,
-    paddingHorizontal: 11,
-    paddingVertical: 9,
-  },
-  smallActionText: {
-    color: "#090714",
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  cardsCarousel: {
-    gap: 10,
-    paddingBottom: 4,
-  },
-  loyaltyTile: {
-    width: 196,
-    backgroundColor: GTA6_THEME.colors.bgSurface,
+  catChip: {
+    backgroundColor: KUPONGO_THEME.colors.bgElevated,
     borderWidth: 1,
-    borderRadius: 16,
-    padding: 10,
-  },
-  tilePreview: {
-    height: 92,
-    width: "100%",
-    borderRadius: 10,
-    backgroundColor: "#08070D",
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tilePreviewImage: { width: "100%", height: "100%" },
-  tilePreviewEmpty: { alignItems: "center", gap: 5 },
-  tilePreviewEmptyText: { color: GTA6_THEME.colors.textMuted, fontSize: 10 },
-  tileBrandRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10 },
-  tileAvatar: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  tileAvatarText: {
-    color: "#090714",
-    fontSize: 12,
-    fontWeight: "900",
-  },
-  tileBrand: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 13,
-    fontWeight: "800",
-    flex: 1,
-  },
-  tileHint: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 10,
-    fontWeight: "700",
-    marginTop: 8,
-  },
-  radBtn: {
-    backgroundColor: GTA6_THEME.colors.bgElevated,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
-    borderRadius: 9,
-    paddingHorizontal: 10,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    borderRadius: KUPONGO_THEME.radii.pill,
+    paddingHorizontal: 12,
     paddingVertical: 7,
   },
-  radBtnActive: {
-    backgroundColor: GTA6_THEME.colors.hotPink,
-    borderColor: GTA6_THEME.colors.hotPink,
+  catChipActive: {
+    backgroundColor: KUPONGO_THEME.colors.hotPink,
+    borderColor: KUPONGO_THEME.colors.hotPink,
   },
-  radText: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 11,
-    fontWeight: "700",
+  catChipText: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textDusk,
+    fontWeight: "600",
   },
-  radTextActive: {
-    color: GTA6_THEME.colors.textIvory,
-  },
-  panel: {
-    backgroundColor: GTA6_THEME.colors.bgTwilight,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
-    borderRadius: GTA6_THEME.radii.md,
-    padding: 14,
-    gap: 10,
-  },
-  label: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  emptyText: {
-    color: GTA6_THEME.colors.textMuted,
-    fontSize: 13,
-  },
-  twoCol: {
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    width: "100%",
-    minWidth: 0,
-  },
-  input: {
-    minWidth: 0,
-    backgroundColor: GTA6_THEME.colors.bgInset,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 13,
-  },
-  apiTestBtn: {
-    backgroundColor: GTA6_THEME.colors.turquoise,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  apiTestBtnText: {
-    color: "#090714",
-    fontSize: 12,
-    fontWeight: "900",
-  },
-  catPickRow: {
-    gap: 6,
+  catChipTextActive: {
+    color: KUPONGO_THEME.colors.textIvory,
   },
   submitBtn: {
-    backgroundColor: GTA6_THEME.colors.turquoise,
-    borderRadius: 10,
-    paddingVertical: 11,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: KUPONGO_THEME.colors.turquoise,
+    borderRadius: KUPONGO_THEME.radii.md,
+    paddingVertical: 12,
+    marginTop: 2,
   },
   submitBtnText: {
-    color: "#090714",
-    fontSize: 13,
-    fontWeight: "900",
+    color: "#09090F",
+    fontSize: 14,
+    fontWeight: "700",
   },
   noteText: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 12,
-    fontWeight: "700",
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.turquoise,
+  },
+  noteError: {
+    color: KUPONGO_THEME.colors.hotPink,
   },
 });

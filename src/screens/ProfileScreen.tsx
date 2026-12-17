@@ -1,15 +1,21 @@
 import React, { useState } from "react";
 import {
+  ActivityIndicator,
   Linking,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 
 import { AppIcon } from "../components/AppIcon";
+import { PressableScale } from "../components/AppleUI";
+import { hapticSelection, hapticWarning } from "../services/hapticsService";
+import type {
+  WalletBackupExportResult,
+  WalletBackupImportResult,
+} from "../services/walletBackupService";
 import { KUPONGO_THEME } from "../theme/gta6Theme";
 import { RadarSettings } from "../types/coupon";
 
@@ -21,6 +27,12 @@ const COOLDOWN_CHOICES = [
   { hours: 12, label: "12 óra" },
   { hours: 24, label: "24 óra" },
 ];
+const DWELL_CHOICES = [
+  { seconds: 30, label: "30 mp" },
+  { seconds: 60, label: "1 perc" },
+  { seconds: 90, label: "90 mp" },
+  { seconds: 120, label: "2 perc" },
+];
 const ARRIVAL_RADIUS_CHOICES = [10, 15, 18, 25, 30];
 const ACCURACY_CHOICES = [15, 25, 35, 50];
 const CONFIRMATION_CHOICES = [2, 3, 4];
@@ -31,6 +43,8 @@ interface ProfileScreenProps {
   onUpdateSettings: (next: RadarSettings) => void;
   onOpenOnboarding: () => void;
   onClearCooldowns: () => void;
+  onExportWalletBackup: () => Promise<WalletBackupExportResult>;
+  onImportWalletBackup: () => Promise<WalletBackupImportResult>;
   onClearAllLocalData: () => Promise<void> | void;
 }
 
@@ -43,16 +57,22 @@ const ChoiceRow: React.FC<{
     {choices.map((choice) => {
       const active = value === choice.value;
       return (
-        <TouchableOpacity
+        <PressableScale
           key={choice.value}
-          style={[styles.choice, active && styles.choiceActive]}
+          haptic="selection"
           onPress={() => onSelect(choice.value)}
-          activeOpacity={0.82}
+          contentStyle={[styles.choice, active && styles.choiceActive]}
         >
-          <Text style={[styles.choiceText, active && styles.choiceTextActive]}>
+          <Text
+            style={[
+              styles.choiceText,
+              KUPONGO_THEME.typography.tabular,
+              active && styles.choiceTextActive,
+            ]}
+          >
             {choice.label}
           </Text>
-        </TouchableOpacity>
+        </PressableScale>
       );
     })}
   </View>
@@ -62,17 +82,24 @@ const SettingSwitch: React.FC<{
   title: string;
   description: string;
   value: boolean;
+  isLast?: boolean;
   onValueChange: (value: boolean) => void;
-}> = ({ title, description, value, onValueChange }) => (
-  <View style={styles.switchRow}>
+}> = ({ title, description, value, isLast = false, onValueChange }) => (
+  <View style={[styles.switchRow, isLast && styles.switchRowLast]}>
     <View style={styles.switchText}>
       <Text style={styles.switchTitle}>{title}</Text>
       <Text style={styles.switchDescription}>{description}</Text>
     </View>
     <Switch
       value={value}
-      onValueChange={onValueChange}
-      trackColor={{ false: "#353248", true: KUPONGO_THEME.colors.turquoise }}
+      onValueChange={(next) => {
+        hapticSelection();
+        onValueChange(next);
+      }}
+      trackColor={{
+        false: "rgba(255, 255, 255, 0.14)",
+        true: KUPONGO_THEME.colors.turquoise,
+      }}
       thumbColor={KUPONGO_THEME.colors.textIvory}
     />
   </View>
@@ -84,236 +111,679 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onUpdateSettings,
   onOpenOnboarding,
   onClearCooldowns,
+  onExportWalletBackup,
+  onImportWalletBackup,
   onClearAllLocalData,
 }) => {
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearedMessage, setClearedMessage] = useState("");
+  const [backupBusy, setBackupBusy] = useState<"export" | "import" | null>(null);
+  const [backupMessage, setBackupMessage] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const update = (patch: Partial<RadarSettings>) =>
     onUpdateSettings({ ...settings, ...patch });
 
+  const handleExportBackup = async () => {
+    if (backupBusy) return;
+    setBackupBusy("export");
+    setBackupMessage(null);
+    try {
+      const res = await onExportWalletBackup();
+      if (res.status === "exported") {
+        setBackupMessage({
+          kind: "success",
+          text: `Mentés kész (${res.fileName}): ${res.cardCount} hűségkártya, ${res.imageCount} fotó elmentve.`,
+        });
+      } else if (res.status === "error") {
+        setBackupMessage({ kind: "error", text: res.message });
+      }
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleImportBackup = async () => {
+    if (backupBusy) return;
+    setBackupBusy("import");
+    setBackupMessage(null);
+    try {
+      const res = await onImportWalletBackup();
+      if (res.status === "imported") {
+        const total = res.addedCount + res.updatedCount;
+        setBackupMessage({
+          kind: "success",
+          text: `Visszaállítás kész: ${total} kártya betöltve (${res.addedCount} új, ${res.updatedCount} frissítve, ${res.restoredImageCount} fotó).`,
+        });
+      } else if (res.status === "error") {
+        setBackupMessage({ kind: "error", text: res.message });
+      }
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
   const handleClearAll = async () => {
     if (!confirmClear) {
+      hapticWarning();
       setConfirmClear(true);
       setClearedMessage("");
       return;
     }
+    hapticWarning();
     setConfirmClear(false);
     await onClearAllLocalData();
     setClearedMessage("A készüléken tárolt Kupongo-adatok törlődtek.");
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Apple Large Title fejléc */}
       <View style={styles.heading}>
         <Text style={styles.eyebrow}>BEÁLLÍTÁSOK</Text>
         <Text style={styles.title}>Profil</Text>
       </View>
 
+      {/* Helyi profil összegző kártya */}
       <View style={styles.profileCard}>
         <View style={styles.profileIcon}>
-          <AppIcon name="profile" size={27} color={KUPONGO_THEME.colors.turquoise} />
+          <AppIcon
+            name="profile"
+            size={24}
+            color={KUPONGO_THEME.colors.turquoise}
+          />
         </View>
         <View style={styles.profileText}>
           <Text style={styles.profileTitle}>Helyi profil</Text>
           <Text style={styles.profileDescription}>
-            Nincs regisztráció. {loyaltyCardCount} hűségkártya és a mentett adatok ezen a készüléken maradnak.
+            Nincs regisztráció · {loyaltyCardCount} hűségkártya és minden beállítás ezen a készüléken marad.
           </Text>
         </View>
       </View>
 
-      <View style={styles.sectionHeading}>
-        <View style={styles.sectionIcon}>
-          <AppIcon name="location" size={16} color={KUPONGO_THEME.colors.turquoise} />
-        </View>
-        <Text style={styles.sectionTitle}>Smart Arrival</Text>
-      </View>
-      <View style={styles.panel}>
-        <SettingSwitch
-          title="Értesítés hűségkártyás üzletnél"
-          description="Kártyához illeszkedő, valós üzletadatoknál kér több pontos GPS-mérést, mielőtt jelez."
-          value={settings.smartArrivalEnabled}
-          onValueChange={(value) => update({ smartArrivalEnabled: value })}
-        />
+      {/* 1. Csoport: Biztonsági mentés és visszaállítás */}
+      <View style={styles.groupBlock}>
+        <Text style={styles.groupHeader}>Biztonsági mentés és visszaállítás</Text>
+        <View style={styles.groupedPanel}>
+          <PressableScale
+            haptic="light"
+            scaleTo={0.99}
+            onPress={handleExportBackup}
+            disabled={backupBusy !== null}
+            contentStyle={styles.actionRow}
+          >
+            <View style={[styles.actionIcon, styles.iconBgTurquoise]}>
+              {backupBusy === "export" ? (
+                <ActivityIndicator
+                  size="small"
+                  color={KUPONGO_THEME.colors.turquoise}
+                />
+              ) : (
+                <AppIcon
+                  name="download"
+                  size={16}
+                  color={KUPONGO_THEME.colors.turquoise}
+                />
+              )}
+            </View>
+            <View style={styles.actionText}>
+              <Text style={styles.actionTitle}>Kártyatárca mentése fájlba</Text>
+              <Text style={styles.actionDescription}>
+                JSON mentés ({loyaltyCardCount} kártya és eredeti fotók)
+              </Text>
+            </View>
+            <AppIcon
+              name="chevron-right"
+              size={17}
+              color={KUPONGO_THEME.colors.textMuted}
+            />
+          </PressableScale>
 
-        {settings.smartArrivalEnabled && (
-          <>
-            <Text style={styles.label}>Közelségi cél</Text>
+          <View style={styles.insetDivider} />
+
+          <PressableScale
+            haptic="light"
+            scaleTo={0.99}
+            onPress={handleImportBackup}
+            disabled={backupBusy !== null}
+            contentStyle={styles.actionRow}
+          >
+            <View style={[styles.actionIcon, styles.iconBgGold]}>
+              {backupBusy === "import" ? (
+                <ActivityIndicator
+                  size="small"
+                  color={KUPONGO_THEME.colors.gold}
+                />
+              ) : (
+                <AppIcon
+                  name="upload"
+                  size={16}
+                  color={KUPONGO_THEME.colors.gold}
+                />
+              )}
+            </View>
+            <View style={styles.actionText}>
+              <Text style={styles.actionTitle}>Mentés visszaállítása fájlból</Text>
+              <Text style={styles.actionDescription}>
+                Korábbi Kupongo-mentés betöltése új telefonon
+              </Text>
+            </View>
+            <AppIcon
+              name="chevron-right"
+              size={17}
+              color={KUPONGO_THEME.colors.textMuted}
+            />
+          </PressableScale>
+
+          {backupMessage ? (
+            <View style={styles.feedbackWrap}>
+              <Text
+                style={[
+                  styles.backupFeedback,
+                  backupMessage.kind === "error" && styles.backupFeedbackError,
+                ]}
+              >
+                {backupMessage.text}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <Text style={styles.groupFooter}>
+          A mentés az eredeti kártyaképeket egyetlen helyi fájlba gyűjti telefonváltáshoz vagy újratelepítéshez.
+        </Text>
+      </View>
+
+      {/* 2. Csoport: Smart Arrival */}
+      <View style={styles.groupBlock}>
+        <Text style={styles.groupHeader}>Smart Arrival</Text>
+        <View style={styles.groupedPanel}>
+          <SettingSwitch
+            title="Értesítés hűségkártyás üzletnél"
+            description="Több pontos GPS-mérés és tartózkodási idő után készíti elő a megfelelő kártyát."
+            value={settings.smartArrivalEnabled}
+            onValueChange={(value) => update({ smartArrivalEnabled: value })}
+          />
+
+          {settings.smartArrivalEnabled ? (
+            <View style={styles.controlsSection}>
+              <Text style={styles.label}>Közelségi cél</Text>
+              <ChoiceRow
+                value={settings.smartArrivalCoreRadiusMeters}
+                choices={ARRIVAL_RADIUS_CHOICES.map((meters) => ({
+                  value: meters,
+                  label: `${meters} m`,
+                }))}
+                onSelect={(value) =>
+                  update({ smartArrivalCoreRadiusMeters: value })
+                }
+              />
+              <Text style={styles.fieldHint}>
+                Becsült távolság az üzlet koordinátáig; beltérben a GPS pontossága változhat.
+              </Text>
+
+              <Text style={[styles.label, styles.spacedLabel]}>
+                Elfogadott GPS-pontosság
+              </Text>
+              <ChoiceRow
+                value={settings.smartArrivalMaxAccuracyMeters}
+                choices={ACCURACY_CHOICES.map((meters) => ({
+                  value: meters,
+                  label: `±${meters} m`,
+                }))}
+                onSelect={(value) =>
+                  update({ smartArrivalMaxAccuracyMeters: value })
+                }
+              />
+              <Text style={styles.fieldHint}>
+                {settings.smartArrivalMinConfirmations} elkülönülő mérés és legalább {settings.dwellSeconds} mp tartózkodás szükséges az értesítéshez.
+              </Text>
+
+              <Text style={[styles.label, styles.spacedLabel]}>
+                Szükséges megerősítések
+              </Text>
+              <ChoiceRow
+                value={settings.smartArrivalMinConfirmations}
+                choices={CONFIRMATION_CHOICES.map((count) => ({
+                  value: count,
+                  label: `${count} mérés`,
+                }))}
+                onSelect={(value) =>
+                  update({ smartArrivalMinConfirmations: value })
+                }
+              />
+            </View>
+          ) : null}
+
+          <View style={styles.fullDivider} />
+
+          <PressableScale
+            haptic="selection"
+            scaleTo={0.99}
+            onPress={onOpenOnboarding}
+            contentStyle={styles.actionRow}
+          >
+            <View style={styles.actionIcon}>
+              <AppIcon
+                name="sliders"
+                size={16}
+                color={KUPONGO_THEME.colors.textIvory}
+              />
+            </View>
+            <View style={styles.actionText}>
+              <Text style={styles.actionTitle}>Helymeghatározási engedélyek</Text>
+              <Text style={styles.actionDescription}>
+                Előtér, háttér és értesítések kezelése
+              </Text>
+            </View>
+            <AppIcon
+              name="chevron-right"
+              size={17}
+              color={KUPONGO_THEME.colors.textMuted}
+            />
+          </PressableScale>
+
+          <View style={styles.insetDivider} />
+
+          <SettingSwitch
+            title="Háttérben működés"
+            description="Zárt alkalmazásnál is figyelheti a közeli kártyás boltokat."
+            value={settings.backgroundAlertsEnabled}
+            isLast
+            onValueChange={(value) => update({ backgroundAlertsEnabled: value })}
+          />
+        </View>
+      </View>
+
+      {/* 3. Csoport: Radar és értesítések */}
+      <View style={styles.groupBlock}>
+        <Text style={styles.groupHeader}>Radar és értesítések</Text>
+        <View style={styles.groupedPanel}>
+          <View style={styles.controlsSection}>
+            <Text style={styles.label}>
+              Minimum tartózkodási idő értesítés előtt
+            </Text>
             <ChoiceRow
-              value={settings.smartArrivalCoreRadiusMeters}
-              choices={ARRIVAL_RADIUS_CHOICES.map((meters) => ({
+              value={settings.dwellSeconds}
+              choices={DWELL_CHOICES.map((choice) => ({
+                value: choice.seconds,
+                label: choice.label,
+              }))}
+              onSelect={(value) => update({ dwellSeconds: value })}
+            />
+            <Text style={styles.fieldHint}>
+              Csak akkor jelez, ha legalább ennyi ideig az üzlet közelében maradsz — puszta elhaladáskor nem értesít.
+            </Text>
+
+            <Text style={[styles.label, styles.spacedLabel]}>
+              Kuponfigyelési zóna
+            </Text>
+            <ChoiceRow
+              value={settings.radiusMeters}
+              choices={[50, 100, 150, 250, 300].map((meters) => ({
                 value: meters,
                 label: `${meters} m`,
               }))}
-              onSelect={(value) => update({ smartArrivalCoreRadiusMeters: value })}
+              onSelect={(value) => update({ radiusMeters: value })}
             />
-            <Text style={styles.fieldHint}>
-              Ez a becsült távolság a bolti koordinátáig, nem a bejárat vagy a GPS pontosság garanciája.
-            </Text>
 
-            <Text style={[styles.label, styles.spacedLabel]}>Elfogadott GPS-pontosság</Text>
+            <View style={styles.cooldownHeader}>
+              <Text style={styles.label}>
+                Ismételt értesítés ugyanannál az üzletnél
+              </Text>
+              <PressableScale
+                haptic="selection"
+                onPress={onClearCooldowns}
+                hitSlop={8}
+              >
+                <Text style={styles.clearLink}>Előzmények törlése</Text>
+              </PressableScale>
+            </View>
             <ChoiceRow
-              value={settings.smartArrivalMaxAccuracyMeters}
-              choices={ACCURACY_CHOICES.map((meters) => ({
-                value: meters,
-                label: `±${meters} m`,
+              value={settings.cooldownHours}
+              choices={COOLDOWN_CHOICES.map((choice) => ({
+                value: choice.hours,
+                label: choice.label,
               }))}
-              onSelect={(value) => update({ smartArrivalMaxAccuracyMeters: value })}
+              onSelect={(value) => update({ cooldownHours: value })}
             />
-            <Text style={styles.fieldHint}>
-              Pontatlan méréseknél az értesítés késik vagy elmaradhat. A rendszer {settings.smartArrivalMinConfirmations} időben elkülönülő, megfelelő pontosságú mérést ellenőriz.
-            </Text>
-
-            <Text style={[styles.label, styles.spacedLabel]}>Szükséges megerősítések</Text>
-            <ChoiceRow
-              value={settings.smartArrivalMinConfirmations}
-              choices={CONFIRMATION_CHOICES.map((count) => ({
-                value: count,
-                label: `${count} mérés`,
-              }))}
-              onSelect={(value) => update({ smartArrivalMinConfirmations: value })}
-            />
-          </>
-        )}
-
-        <View style={styles.divider} />
-        <TouchableOpacity style={styles.actionRow} onPress={onOpenOnboarding} activeOpacity={0.82}>
-          <View style={styles.actionIcon}>
-            <AppIcon name="sliders" size={17} color={KUPONGO_THEME.colors.textIvory} />
           </View>
-          <View style={styles.actionText}>
-            <Text style={styles.actionTitle}>Helymeghatározási engedélyek</Text>
-            <Text style={styles.actionDescription}>Előtér, háttér és értesítések kezelése</Text>
-          </View>
-          <AppIcon name="chevron-right" size={18} color={KUPONGO_THEME.colors.textMuted} />
-        </TouchableOpacity>
 
-        <SettingSwitch
-          title="Háttérben működés"
-          description="A Smart Arrival háttérfrissítéseket kérhet; ez több akkumulátort használhat."
-          value={settings.backgroundAlertsEnabled}
-          onValueChange={(value) => update({ backgroundAlertsEnabled: value })}
-        />
+          <View style={styles.fullDivider} />
+
+          <SettingSwitch
+            title="Pláza összefoglaló"
+            description="Összesített kuponszám a támogatott bevásárlóközpontoknál."
+            value={settings.mallSummaryEnabled}
+            isLast
+            onValueChange={(value) => update({ mallSummaryEnabled: value })}
+          />
+        </View>
       </View>
 
-      <View style={styles.sectionHeading}>
-        <View style={styles.sectionIconPink}>
-          <AppIcon name="bell" size={16} color={KUPONGO_THEME.colors.hotPink} />
+      {/* 4. Csoport: Adatvédelem és adatok */}
+      <View style={styles.groupBlock}>
+        <Text style={styles.groupHeader}>Adatvédelem</Text>
+        <View style={styles.groupedPanel}>
+          <PressableScale
+            haptic="selection"
+            scaleTo={0.99}
+            onPress={() => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {})}
+            contentStyle={styles.actionRow}
+          >
+            <View style={[styles.actionIcon, styles.iconBgTurquoise]}>
+              <AppIcon
+                name="shield"
+                size={16}
+                color={KUPONGO_THEME.colors.turquoise}
+              />
+            </View>
+            <View style={styles.actionText}>
+              <Text style={styles.actionTitle}>Adatvédelmi tájékoztató</Text>
+              <Text style={styles.actionDescription}>
+                Részletes adatkezelési információk
+              </Text>
+            </View>
+            <AppIcon
+              name="external"
+              size={15}
+              color={KUPONGO_THEME.colors.textMuted}
+            />
+          </PressableScale>
+
+          <View style={styles.insetDivider} />
+
+          <PressableScale
+            scaleTo={0.99}
+            onPress={handleClearAll}
+            contentStyle={[
+              styles.actionRow,
+              confirmClear && styles.deleteRowConfirm,
+            ]}
+          >
+            <View
+              style={[
+                styles.actionIcon,
+                confirmClear && styles.iconBgPink,
+              ]}
+            >
+              <AppIcon
+                name="trash"
+                size={16}
+                color={
+                  confirmClear
+                    ? KUPONGO_THEME.colors.hotPink
+                    : KUPONGO_THEME.colors.textDusk
+                }
+              />
+            </View>
+            <View style={styles.actionText}>
+              <Text
+                style={[
+                  styles.actionTitle,
+                  confirmClear && styles.deleteTitleConfirm,
+                ]}
+              >
+                {confirmClear
+                  ? "Koppints újra az összes adat törléséhez"
+                  : "Helyi Kupongo-adatok törlése"}
+              </Text>
+              <Text style={styles.actionDescription}>
+                Kártyák, mentések és beállítások eltávolítása a készülékről
+              </Text>
+            </View>
+          </PressableScale>
+
+          {clearedMessage ? (
+            <View style={styles.feedbackWrap}>
+              <Text style={styles.backupFeedback}>{clearedMessage}</Text>
+            </View>
+          ) : null}
         </View>
-        <Text style={styles.sectionTitle}>Radar és értesítések</Text>
-      </View>
-      <View style={styles.panel}>
-        <Text style={styles.label}>Kuponfigyelési zóna</Text>
-        <ChoiceRow
-          value={settings.radiusMeters}
-          choices={[50, 100, 150, 250, 300].map((meters) => ({
-            value: meters,
-            label: `${meters} m`,
-          }))}
-          onSelect={(value) => update({ radiusMeters: value })}
-        />
-
-        <View style={styles.cooldownHeader}>
-          <Text style={styles.label}>Ismételt értesítés ugyanannál az üzletnél</Text>
-          <TouchableOpacity onPress={onClearCooldowns}>
-            <Text style={styles.clearLink}>Előzmények törlése</Text>
-          </TouchableOpacity>
-        </View>
-        <ChoiceRow
-          value={settings.cooldownHours}
-          choices={COOLDOWN_CHOICES.map((choice) => ({
-            value: choice.hours,
-            label: choice.label,
-          }))}
-          onSelect={(value) => update({ cooldownHours: value })}
-        />
-
-        <SettingSwitch
-          title="Pláza összefoglaló"
-          description="Összesített kuponszámot mutat a támogatott bevásárlóközpontoknál."
-          value={settings.mallSummaryEnabled}
-          onValueChange={(value) => update({ mallSummaryEnabled: value })}
-        />
-
-        <View style={styles.divider} />
-        <Text style={styles.privacyText}>
-          A hűségkártya képe, a mentett kuponok és az értesítési beállítások helyben tárolódnak. A GPS-adatot a közeli üzletek megjelenítésére és a bekapcsolt érkezési értesítéshez használja az app.
+        <Text style={styles.groupFooter}>
+          A hűségkártya képek, mentett kuponok és beállítások kizárólag ezen a készüléken tárolódnak. A GPS-adatot csak a közeli üzletek megjelenítéséhez és az érkezési értesítéshez használja az app.
         </Text>
-        <TouchableOpacity
-          style={styles.actionRow}
-          onPress={() => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {})}
-          activeOpacity={0.82}
-        >
-          <View style={styles.actionIcon}>
-            <AppIcon name="shield" size={17} color={KUPONGO_THEME.colors.turquoise} />
-          </View>
-          <View style={styles.actionText}>
-            <Text style={styles.actionTitle}>Adatvédelmi tájékoztató</Text>
-            <Text style={styles.actionDescription}>Részletes adatkezelési információk</Text>
-          </View>
-          <AppIcon name="external" size={16} color={KUPONGO_THEME.colors.textMuted} />
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.deleteButton, confirmClear && styles.deleteButtonConfirm]}
-          onPress={handleClearAll}
-          activeOpacity={0.82}
-        >
-          <AppIcon name="trash" size={17} color={confirmClear ? "#FF8DAC" : KUPONGO_THEME.colors.textDusk} />
-          <Text style={[styles.deleteText, confirmClear && { color: "#FF8DAC" }]}>
-            {confirmClear ? "Koppints újra az összes adat törléséhez" : "Helyi Kupongo-adatok törlése"}
-          </Text>
-        </TouchableOpacity>
-        {clearedMessage ? <Text style={styles.confirmation}>{clearedMessage}</Text> : null}
       </View>
-
-      <Text style={styles.versionNote}>
-        Az üzletkoordináta nem feltétlenül jelöli a bejáratot; beltérben a GPS pontossága romolhat. Ilyenkor az értesítés késhet vagy kimaradhat.
-      </Text>
     </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: KUPONGO_THEME.colors.bgMidnight },
-  content: { padding: 16, paddingBottom: 32, gap: 12 },
-  heading: { marginBottom: 2 },
-  eyebrow: { color: KUPONGO_THEME.colors.turquoise, fontSize: 10, fontWeight: "800", letterSpacing: 1 },
-  title: { color: KUPONGO_THEME.colors.textIvory, fontSize: 26, fontWeight: "800", marginTop: 3 },
-  profileCard: { flexDirection: "row", alignItems: "center", gap: 12, padding: 15, borderRadius: 16, backgroundColor: KUPONGO_THEME.colors.bgSurface, borderWidth: 1, borderColor: KUPONGO_THEME.colors.borderSubtle },
-  profileIcon: { width: 48, height: 48, alignItems: "center", justifyContent: "center", borderRadius: 15, backgroundColor: KUPONGO_THEME.colors.successBg },
-  profileText: { flex: 1 },
-  profileTitle: { color: KUPONGO_THEME.colors.textIvory, fontSize: 15, fontWeight: "800" },
-  profileDescription: { color: KUPONGO_THEME.colors.textDusk, fontSize: 12, lineHeight: 17, marginTop: 4 },
-  sectionHeading: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 7 },
-  sectionIcon: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: 9, backgroundColor: KUPONGO_THEME.colors.successBg },
-  sectionIconPink: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: 9, backgroundColor: KUPONGO_THEME.colors.dangerBg },
-  sectionTitle: { color: KUPONGO_THEME.colors.textIvory, fontSize: 16, fontWeight: "800" },
-  panel: { padding: 14, borderRadius: 16, backgroundColor: KUPONGO_THEME.colors.bgSurface, borderWidth: 1, borderColor: KUPONGO_THEME.colors.borderSubtle },
-  switchRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: KUPONGO_THEME.colors.borderSubtle },
-  switchText: { flex: 1 },
-  switchTitle: { color: KUPONGO_THEME.colors.textIvory, fontSize: 13, fontWeight: "700" },
-  switchDescription: { color: KUPONGO_THEME.colors.textDusk, fontSize: 11, lineHeight: 16, marginTop: 3 },
-  label: { color: KUPONGO_THEME.colors.textDusk, fontSize: 11, fontWeight: "700", marginBottom: 8 },
-  choiceRow: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  choice: { minHeight: 34, justifyContent: "center", paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: KUPONGO_THEME.colors.borderStrong, backgroundColor: KUPONGO_THEME.colors.bgElevated },
-  choiceActive: { backgroundColor: KUPONGO_THEME.colors.successBg, borderColor: KUPONGO_THEME.colors.turquoise },
-  choiceText: { color: KUPONGO_THEME.colors.textDusk, fontSize: 11, fontWeight: "700" },
-  choiceTextActive: { color: KUPONGO_THEME.colors.turquoise },
-  fieldHint: { color: KUPONGO_THEME.colors.textMuted, fontSize: 10, lineHeight: 15, marginTop: 7 },
-  spacedLabel: { marginTop: 17 },
-  divider: { height: 1, backgroundColor: KUPONGO_THEME.colors.borderSubtle, marginVertical: 12 },
-  actionRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10 },
-  actionIcon: { width: 34, height: 34, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: KUPONGO_THEME.colors.bgElevated },
-  actionText: { flex: 1 },
-  actionTitle: { color: KUPONGO_THEME.colors.textIvory, fontSize: 12, fontWeight: "700" },
-  actionDescription: { color: KUPONGO_THEME.colors.textDusk, fontSize: 10, marginTop: 3 },
-  cooldownHeader: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 6, marginTop: 16 },
-  clearLink: { color: KUPONGO_THEME.colors.turquoise, fontSize: 10, fontWeight: "700" },
-  privacyText: { color: KUPONGO_THEME.colors.textDusk, fontSize: 11, lineHeight: 17, marginBottom: 4 },
-  deleteButton: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 42, paddingHorizontal: 10, borderRadius: 11, backgroundColor: KUPONGO_THEME.colors.bgElevated, marginTop: 8 },
-  deleteButtonConfirm: { backgroundColor: KUPONGO_THEME.colors.dangerBg },
-  deleteText: { flex: 1, color: KUPONGO_THEME.colors.textDusk, fontSize: 11, fontWeight: "700" },
-  confirmation: { color: KUPONGO_THEME.colors.turquoise, fontSize: 11, marginTop: 8 },
-  versionNote: { color: KUPONGO_THEME.colors.textMuted, fontSize: 10, lineHeight: 15, paddingHorizontal: 3 },
+  container: {
+    flex: 1,
+    backgroundColor: KUPONGO_THEME.colors.bgMidnight,
+  },
+  content: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 112,
+    gap: 20,
+  },
+  heading: {
+    gap: 2,
+  },
+  eyebrow: {
+    ...KUPONGO_THEME.typography.eyebrow,
+    color: KUPONGO_THEME.colors.turquoise,
+  },
+  title: {
+    ...KUPONGO_THEME.typography.largeTitle,
+    color: KUPONGO_THEME.colors.textIvory,
+  },
+  profileCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 13,
+    padding: 15,
+    borderRadius: KUPONGO_THEME.radii.lg,
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+  },
+  profileIcon: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 14,
+    backgroundColor: KUPONGO_THEME.colors.successBg,
+    flexShrink: 0,
+  },
+  profileText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  profileTitle: {
+    ...KUPONGO_THEME.typography.cardTitle,
+    color: KUPONGO_THEME.colors.textIvory,
+  },
+  profileDescription: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textDusk,
+    lineHeight: 17,
+    marginTop: 2,
+  },
+  groupBlock: {
+    gap: 8,
+  },
+  groupHeader: {
+    ...KUPONGO_THEME.typography.subhead,
+    color: KUPONGO_THEME.colors.textDusk,
+    fontWeight: "600",
+    paddingHorizontal: 6,
+  },
+  groupedPanel: {
+    borderRadius: KUPONGO_THEME.radii.lg,
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    overflow: "hidden",
+  },
+  groupFooter: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textMuted,
+    lineHeight: 17,
+    paddingHorizontal: 6,
+  },
+  controlsSection: {
+    paddingHorizontal: 15,
+    paddingVertical: 14,
+  },
+  switchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 15,
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: KUPONGO_THEME.colors.borderSubtle,
+  },
+  switchRowLast: {
+    borderBottomWidth: 0,
+  },
+  switchText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  switchTitle: {
+    ...KUPONGO_THEME.typography.cardTitle,
+    color: KUPONGO_THEME.colors.textIvory,
+    fontSize: 14,
+  },
+  switchDescription: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textDusk,
+    lineHeight: 17,
+    marginTop: 2,
+  },
+  label: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textDusk,
+    fontWeight: "600",
+    marginBottom: 8,
+  },
+  spacedLabel: {
+    marginTop: 16,
+  },
+  choiceRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 7,
+  },
+  choice: {
+    minHeight: 34,
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    borderRadius: KUPONGO_THEME.radii.pill,
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    backgroundColor: KUPONGO_THEME.colors.bgElevated,
+  },
+  choiceActive: {
+    backgroundColor: KUPONGO_THEME.colors.successBg,
+    borderColor: KUPONGO_THEME.colors.borderTurquoise,
+  },
+  choiceText: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textDusk,
+    fontWeight: "600",
+  },
+  choiceTextActive: {
+    color: KUPONGO_THEME.colors.turquoise,
+    fontWeight: "700",
+  },
+  fieldHint: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textMuted,
+    lineHeight: 16,
+    marginTop: 7,
+  },
+  fullDivider: {
+    height: 1,
+    backgroundColor: KUPONGO_THEME.colors.borderSubtle,
+  },
+  insetDivider: {
+    height: 1,
+    marginLeft: 58,
+    backgroundColor: KUPONGO_THEME.colors.borderSubtle,
+  },
+  actionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  actionIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: KUPONGO_THEME.colors.bgElevated,
+    flexShrink: 0,
+  },
+  iconBgTurquoise: {
+    backgroundColor: KUPONGO_THEME.colors.successBg,
+  },
+  iconBgGold: {
+    backgroundColor: KUPONGO_THEME.colors.warningBg,
+  },
+  iconBgPink: {
+    backgroundColor: KUPONGO_THEME.colors.dangerBg,
+  },
+  actionText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  actionTitle: {
+    ...KUPONGO_THEME.typography.cardTitle,
+    color: KUPONGO_THEME.colors.textIvory,
+    fontSize: 14,
+  },
+  actionDescription: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textMuted,
+    marginTop: 2,
+  },
+  feedbackWrap: {
+    borderTopWidth: 1,
+    borderTopColor: KUPONGO_THEME.colors.borderSubtle,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+  },
+  backupFeedback: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.turquoise,
+    lineHeight: 17,
+    fontWeight: "600",
+  },
+  backupFeedbackError: {
+    color: KUPONGO_THEME.colors.hotPink,
+  },
+  cooldownHeader: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 16,
+  },
+  clearLink: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.turquoise,
+    fontWeight: "600",
+    marginBottom: 8,
+  },
+  deleteRowConfirm: {
+    backgroundColor: KUPONGO_THEME.colors.dangerBg,
+  },
+  deleteTitleConfirm: {
+    color: KUPONGO_THEME.colors.hotPink,
+  },
 });

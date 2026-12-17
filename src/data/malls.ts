@@ -182,11 +182,11 @@ export const LOYALTY_BRAND_PRESETS: LoyaltyBrandPreset[] = [
     defaultNote: "COOP Klub törzsvásárlói árakhoz és digitális kuponokhoz.",
   },
   {
-    brandName: "PontMaster (CBA/Príma)",
+    brandName: "PontMaster (Príma)",
     brandShort: "PM",
     accentHex: "#D9B166",
-    matchKeywords: ["cba", "prima", "príma", "pontmaster"],
-    defaultNote: "Príma és CBA PontMaster digitális kártya (1 pont = 1 Ft).",
+    matchKeywords: ["prima", "príma", "pontmaster"],
+    defaultNote: "Príma PontMaster digitális hűségkártya (1 pont = 1 Ft).",
   },
   {
     brandName: "ORLEN",

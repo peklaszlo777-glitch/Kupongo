@@ -32,6 +32,11 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
+      - name: Typecheck & regression checks
+        run: |
+          npm run typecheck
+          node scripts/targeted-regression-checks.cjs
+
       - name: Build Expo Web PWA
         env:
           EXPO_BASE_URL: /Kupongo

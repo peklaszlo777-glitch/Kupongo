@@ -176,6 +176,84 @@ export async function resolveLoyaltyImageUri(
   return storedUri;
 }
 
+function inferMimeFromUri(uri: string, mimeType?: string): string {
+  if (mimeType && mimeType.startsWith("image/")) {
+    return mimeType;
+  }
+  const clean = uri.split("?")[0].split("#")[0].toLowerCase();
+  if (clean.endsWith(".jpg") || clean.endsWith(".jpeg")) return "image/jpeg";
+  if (clean.endsWith(".webp")) return "image/webp";
+  if (clean.endsWith(".heic")) return "image/heic";
+  return "image/png";
+}
+
+/**
+ * Exports a stored loyalty card image as a self-contained data URL for backup files.
+ */
+export async function exportStoredLoyaltyImageAsDataUrl(
+  storedUri?: string | null,
+  mimeType?: string
+): Promise<string | null> {
+  if (!storedUri) return null;
+
+  try {
+    if (storedUri.startsWith("data:image/")) {
+      return storedUri;
+    }
+
+    if (Platform.OS === "web") {
+      if (storedUri.startsWith(WEB_IDB_PREFIX)) {
+        const key = storedUri.slice(WEB_IDB_PREFIX.length);
+        return await getWebImageDataUrl(key);
+      }
+      return await sourceUriToDataUrl(storedUri);
+    }
+
+    const file = new File(storedUri);
+    if (!file.exists) {
+      return null;
+    }
+    const base64 = await file.base64();
+    if (!base64) {
+      return null;
+    }
+    const mime = inferMimeFromUri(storedUri, mimeType);
+    return `data:${mime};base64,${base64}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Restores a loyalty card image from a backup data URL into Kupongo's persistent storage.
+ */
+export async function restoreLoyaltyImageFromDataUrl(
+  dataUrl: string,
+  cardId: string,
+  mimeType?: string
+): Promise<string> {
+  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) {
+    throw new Error("Érvénytelen mentett kártyakép formátum.");
+  }
+  const detectedMime = mimeType && mimeType.startsWith("image/") ? mimeType : match[1];
+  const base64Payload = match[2];
+
+  if (Platform.OS === "web") {
+    return await persistOriginalLoyaltyImage(dataUrl, cardId, detectedMime);
+  }
+
+  const cardsDir = new Directory(Paths.document, CARD_DIR_NAME);
+  cardsDir.create({ intermediates: true, idempotent: true });
+
+  const ext = inferExtension("", detectedMime);
+  const destName = `${cardId}-${Date.now()}${ext}`;
+  const destFile = new File(cardsDir, destName);
+  destFile.create({ intermediates: true, overwrite: true });
+  await destFile.write(base64Payload, { encoding: "base64" });
+  return destFile.uri;
+}
+
 /**
  * Deletes only images owned by Kupongo's persistent loyalty storage.
  */

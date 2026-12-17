@@ -5,7 +5,6 @@ import {
   Platform,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 
@@ -14,6 +13,7 @@ import { formatDistanceHu } from "../services/nearbyOsmService";
 import { KUPONGO_THEME } from "../theme/gta6Theme";
 import { LoyaltyCard, RetailStore, StoreProximityResult } from "../types/coupon";
 import { AppIcon } from "./AppIcon";
+import { LiquidGlassView, PressableScale } from "./AppleUI";
 
 export interface StoreMapProps {
   userLat: number;
@@ -30,9 +30,9 @@ const TILE_SIZE = 256;
 const MIN_ZOOM = 13;
 const MAX_ZOOM = 18;
 const MAX_MAP_STORES = 12;
-const MAP_HEIGHT = 360;
+const MAP_HEIGHT = 344;
 const OSM_USER_AGENT =
-  "Kupongo/2.9 (+https://peklaszlo777-glitch.github.io/Kupongo)";
+  "Kupongo/2.10 (+https://peklaszlo777-glitch.github.io/Kupongo)";
 
 const TILE_PROVIDERS = [
   (z: number, x: number, y: number) =>
@@ -156,7 +156,6 @@ export const StoreMap: React.FC<StoreMapProps> = ({
     [proximities, searchRadiusMeters, getMatchingLoyaltyCard]
   );
 
-  // Automatikusan igazítsa a kiinduló nagyítást, amikor a felhasználó pozíciója változik
   useEffect(() => {
     setFocusCoords(null);
     const nearestDist = activeStores[0]?.distanceMeters ?? radiusMeters;
@@ -232,15 +231,15 @@ export const StoreMap: React.FC<StoreMapProps> = ({
         const y = pt.y - originY;
         const card = getMatchingLoyaltyCard(item.store);
         const hasRealCard = Boolean(card && card.isDemo !== true);
+        const kind: "both" | "card" | "coupon" =
+          item.hasCoupons && hasRealCard
+            ? "both"
+            : hasRealCard
+              ? "card"
+              : "coupon";
         const visible =
           x >= -24 && x <= mapWidth + 24 && y >= -24 && y <= MAP_HEIGHT + 24;
-        return {
-          item,
-          x,
-          y,
-          hasRealCard,
-          visible,
-        };
+        return { item, x, y, kind, visible };
       })
       .filter((entry) => entry.visible);
   }, [activeStores, zoom, originX, originY, mapWidth, getMatchingLoyaltyCard]);
@@ -268,7 +267,6 @@ export const StoreMap: React.FC<StoreMapProps> = ({
 
   return (
     <View style={styles.mapFrame} onLayout={handleLayout}>
-      {/* OpenStreetMap utcai csemperács */}
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         {tiles.map((tile) => (
           <OsmTile
@@ -280,11 +278,9 @@ export const StoreMap: React.FC<StoreMapProps> = ({
             top={tile.top}
           />
         ))}
-        {/* Finom sötét kontraszt-fátyol, hogy a Kupongo jelölők tisztán kiemelkedjenek */}
         <View style={styles.mapContrastTint} />
       </View>
 
-      {/* Felhasználói figyelési zóna köre */}
       <View
         pointerEvents="none"
         style={[
@@ -299,7 +295,6 @@ export const StoreMap: React.FC<StoreMapProps> = ({
         ]}
       />
 
-      {/* Felhasználó kék GPS-pontja */}
       <View
         pointerEvents="none"
         style={[
@@ -313,98 +308,103 @@ export const StoreMap: React.FC<StoreMapProps> = ({
         <View style={styles.userDot} />
       </View>
 
-      {/* Közeli kuponos / saját hűségkártyás üzlet jelölők */}
-      {markerItems.map(({ item, x, y, hasRealCard }) => {
+      {markerItems.map(({ item, x, y, kind }) => {
         const isSelected = item.store.id === selectedStoreId;
-        const isCardOnly = !item.hasCoupons && hasRealCard;
+        const darkText = kind === "card" || kind === "both";
         return (
-          <TouchableOpacity
+          <PressableScale
             key={item.store.id}
-            activeOpacity={0.86}
+            haptic="selection"
+            scaleTo={0.9}
             onPress={() => handleSelectMarker(item)}
-            accessibilityRole="button"
             accessibilityLabel={`${item.store.name}, ${formatDistanceHu(item.distanceMeters)}`}
             style={[
-              styles.storePin,
-              isCardOnly ? styles.storePinCardOnly : styles.storePinCoupon,
-              isSelected && styles.storePinSelected,
+              styles.storePinWrap,
               {
-                left: x - 18,
-                top: y - 18,
-                zIndex: isSelected ? 20 : 10,
+                left: x - 17,
+                top: y - 17,
+                zIndex: isSelected ? 22 : 10,
               },
+            ]}
+            contentStyle={[
+              styles.storePin,
+              kind === "both"
+                ? styles.storePinBoth
+                : kind === "card"
+                  ? styles.storePinCardOnly
+                  : styles.storePinCoupon,
+              isSelected && styles.storePinSelected,
             ]}
           >
             <Text
-              style={[
-                styles.storePinText,
-                isCardOnly && styles.storePinTextDark,
-              ]}
+              style={[styles.storePinText, darkText && styles.storePinTextDark]}
               numberOfLines={1}
             >
               {item.store.brandShort}
             </Text>
-          </TouchableOpacity>
+          </PressableScale>
         );
       })}
 
-      {/* Felső információs sáv */}
-      <View pointerEvents="none" style={styles.topBadge}>
+      {/* Floating Liquid Glass status capsule */}
+      <LiquidGlassView pointerEvents="none" variant="control" style={styles.topBadge}>
         <View
           style={[
             styles.topBadgeDot,
             gpsMode === "live" ? styles.topBadgeDotLive : styles.topBadgeDotDemo,
           ]}
         />
-        <Text style={styles.topBadgeText}>
-          {gpsMode === "live" ? "Utcai térkép" : "Példahelyszín"} · {markerItems.length}/{activeStores.length} bolt
+        <Text style={[styles.topBadgeText, KUPONGO_THEME.typography.tabular]}>
+          {gpsMode === "live" ? "Utcai térkép" : "Példahelyszín"} · {markerItems.length}/{activeStores.length}
         </Text>
-      </View>
+      </LiquidGlassView>
 
-      {/* Jobb felső zoom + középre gombok */}
-      <View style={styles.controlsCol}>
-        <TouchableOpacity
-          style={styles.controlBtn}
-          activeOpacity={0.82}
+      {/* Floating Liquid Glass zoom + recenter stack */}
+      <LiquidGlassView variant="control" style={styles.controlsCluster}>
+        <PressableScale
+          haptic="selection"
+          scaleTo={0.92}
           onPress={() => setZoom((z) => Math.min(MAX_ZOOM, z + 1))}
-          accessibilityRole="button"
           accessibilityLabel="Térkép nagyítása"
+          contentStyle={styles.controlBtn}
         >
           <Text style={styles.controlBtnText}>+</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.controlBtn}
-          activeOpacity={0.82}
+        </PressableScale>
+        <View style={styles.controlDivider} />
+        <PressableScale
+          haptic="selection"
+          scaleTo={0.92}
           onPress={() => setZoom((z) => Math.max(MIN_ZOOM, z - 1))}
-          accessibilityRole="button"
           accessibilityLabel="Térkép kicsinyítése"
+          contentStyle={styles.controlBtn}
         >
           <Text style={styles.controlBtnText}>−</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.controlBtn, focusCoords && styles.controlBtnHighlight]}
-          activeOpacity={0.82}
+        </PressableScale>
+        <View style={styles.controlDivider} />
+        <PressableScale
+          haptic="selection"
+          scaleTo={0.92}
           onPress={handleRecenter}
-          accessibilityRole="button"
           accessibilityLabel="Vissza a saját pozícióra"
+          contentStyle={[styles.controlBtn, focusCoords && styles.controlBtnHighlight]}
         >
           <AppIcon
             name="navigate"
             size={15}
-            color={focusCoords ? "#09120F" : KUPONGO_THEME.colors.turquoise}
+            color={focusCoords ? "#09090F" : KUPONGO_THEME.colors.turquoise}
           />
-        </TouchableOpacity>
-      </View>
+        </PressableScale>
+      </LiquidGlassView>
 
-      {/* Kiválasztott bolt előnézeti kártyája vagy jelmagyarázat */}
+      {/* Floating Liquid Glass selected store preview or legend */}
       {selectedStore ? (
-        <View style={styles.storePreview}>
+        <LiquidGlassView variant="nav" style={styles.storePreview}>
           <View style={styles.previewHeader}>
             <View style={styles.previewTitleWrap}>
               <Text style={styles.previewName} numberOfLines={1}>
                 {selectedStore.store.name}
               </Text>
-              <Text style={styles.previewMeta} numberOfLines={1}>
+              <Text style={[styles.previewMeta, KUPONGO_THEME.typography.tabular]} numberOfLines={1}>
                 {formatDistanceHu(selectedStore.distanceMeters)} ·{" "}
                 {selectedStore.store.coupons.length > 0
                   ? `${selectedStore.store.coupons.length} aktív kupon`
@@ -413,19 +413,20 @@ export const StoreMap: React.FC<StoreMapProps> = ({
                     : "Közeli üzlet"}
               </Text>
             </View>
-            <TouchableOpacity
-              style={styles.previewClose}
+            <PressableScale
+              haptic="light"
+              scaleTo={0.9}
               onPress={() => setSelectedStoreId(null)}
-              accessibilityRole="button"
               accessibilityLabel="Üzlet-előnézet bezárása"
+              contentStyle={styles.previewClose}
             >
-              <AppIcon name="close" size={16} color={KUPONGO_THEME.colors.textIvory} />
-            </TouchableOpacity>
+              <AppIcon name="close" size={15} color={KUPONGO_THEME.colors.textIvory} />
+            </PressableScale>
           </View>
 
           {selectedStore.store.coupons[0] ? (
             <View style={styles.previewCouponRow}>
-              <Text style={styles.previewDiscount}>
+              <Text style={[styles.previewDiscount, KUPONGO_THEME.typography.tabular]}>
                 {selectedStore.store.coupons[0].discountBadge}
               </Text>
               <Text style={styles.previewCouponTitle} numberOfLines={1}>
@@ -436,53 +437,54 @@ export const StoreMap: React.FC<StoreMapProps> = ({
 
           <View style={styles.previewActions}>
             {selectedLoyaltyCard ? (
-              <TouchableOpacity
-                style={styles.previewCardButton}
-                activeOpacity={0.84}
+              <PressableScale
+                haptic="light"
                 onPress={() => onOpenLoyaltyCard(selectedLoyaltyCard)}
+                style={{ flexGrow: 1 }}
+                contentStyle={styles.previewCardButton}
               >
-                <AppIcon name="card" size={13} color="#09120F" />
+                <AppIcon name="card" size={14} color="#09090F" />
                 <Text style={styles.previewCardButtonText} numberOfLines={1}>
                   {selectedLoyaltyCard.brandName}
                 </Text>
-              </TouchableOpacity>
+              </PressableScale>
             ) : null}
 
-            <TouchableOpacity
-              style={styles.previewDetailsButton}
-              activeOpacity={0.84}
+            <PressableScale
+              haptic="light"
               onPress={() => onSelectStore(selectedStore.store.id)}
+              contentStyle={styles.previewDetailsButton}
             >
               <Text style={styles.previewDetailsText}>
                 {selectedStore.store.coupons.length > 0 ? "Kuponok" : "Adatlap"}
               </Text>
-            </TouchableOpacity>
+            </PressableScale>
 
-            <TouchableOpacity
-              style={styles.previewMapsButton}
-              activeOpacity={0.84}
+            <PressableScale
+              haptic="light"
               onPress={() => openDirections(selectedStore.store)}
               accessibilityRole="link"
               accessibilityLabel={`Google Maps útvonal: ${selectedStore.store.name}`}
+              contentStyle={styles.previewMapsButton}
             >
               <AppIcon name="navigate" size={13} color={KUPONGO_THEME.colors.turquoise} />
-              <Text style={styles.previewMapsText}>Google Maps ↗</Text>
-            </TouchableOpacity>
+              <Text style={styles.previewMapsText}>Útvonal</Text>
+            </PressableScale>
           </View>
-        </View>
+        </LiquidGlassView>
       ) : (
         <View pointerEvents="none" style={styles.bottomBar}>
-          <View style={styles.legendPill}>
+          <LiquidGlassView variant="control" style={styles.legendPill}>
             <View style={styles.legendCouponDot} />
             <Text style={styles.legendText}>Kupon</Text>
             <View style={styles.legendCardDot} />
             <Text style={styles.legendText}>Kártya</Text>
-            <View style={styles.legendUserDot} />
-            <Text style={styles.legendText}>Te</Text>
-          </View>
-          <View style={styles.attributionPill}>
+            <View style={styles.legendBothDot} />
+            <Text style={styles.legendText}>Mindkettő</Text>
+          </LiquidGlassView>
+          <LiquidGlassView variant="control" style={styles.attributionPill}>
             <Text style={styles.attributionText}>© OpenStreetMap közreműködők</Text>
-          </View>
+          </LiquidGlassView>
         </View>
       )}
     </View>
@@ -494,18 +496,16 @@ const styles = StyleSheet.create({
     height: MAP_HEIGHT,
     width: "100%",
     overflow: "hidden",
-    borderRadius: 18,
-    backgroundColor: "#141624",
+    borderRadius: KUPONGO_THEME.radii.lg,
+    backgroundColor: "#141620",
     borderWidth: 1,
-    borderColor: KUPONGO_THEME.colors.borderStrong,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
     position: "relative",
   },
-  tileImage: {
-    position: "absolute",
-  },
+  tileImage: { position: "absolute" },
   tileFallback: {
     position: "absolute",
-    backgroundColor: "#1B1E2E",
+    backgroundColor: "#191B26",
     borderWidth: 0.5,
     borderColor: "rgba(255,255,255,0.04)",
   },
@@ -515,13 +515,13 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: "rgba(10, 12, 22, 0.14)",
+    backgroundColor: "rgba(9, 9, 15, 0.16)",
   },
   zoneCircle: {
     position: "absolute",
     borderWidth: 1.5,
-    borderColor: "rgba(63, 208, 184, 0.72)",
-    backgroundColor: "rgba(63, 208, 184, 0.14)",
+    borderColor: "rgba(54, 213, 190, 0.72)",
+    backgroundColor: "rgba(54, 213, 190, 0.12)",
     zIndex: 4,
   },
   userHalo: {
@@ -529,7 +529,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "rgba(37, 99, 235, 0.28)",
+    backgroundColor: "rgba(10, 132, 255, 0.25)",
     alignItems: "center",
     justifyContent: "center",
     zIndex: 15,
@@ -538,45 +538,48 @@ const styles = StyleSheet.create({
     width: 14,
     height: 14,
     borderRadius: 7,
-    backgroundColor: "#2563EB",
+    backgroundColor: "#0A84FF",
     borderWidth: 2.5,
     borderColor: "#FFFFFF",
   },
-  storePin: {
+  storePinWrap: {
     position: "absolute",
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  },
+  storePin: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
+    borderColor: "#FFFFFF",
     shadowColor: "#000000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.35,
-    shadowRadius: 4,
+    shadowRadius: 5,
     elevation: 5,
   },
   storePinCoupon: {
     backgroundColor: KUPONGO_THEME.colors.hotPink,
-    borderColor: "#FFFFFF",
   },
   storePinCardOnly: {
     backgroundColor: KUPONGO_THEME.colors.turquoise,
-    borderColor: "#FFFFFF",
+  },
+  storePinBoth: {
+    backgroundColor: KUPONGO_THEME.colors.gold,
   },
   storePinSelected: {
-    borderColor: KUPONGO_THEME.colors.gold,
-    borderWidth: 3,
-    transform: [{ scale: 1.14 }],
+    transform: [{ scale: 1.15 }],
+    borderWidth: 2.5,
   },
   storePinText: {
     color: "#FFFFFF",
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 0.2,
+    fontSize: 9.5,
+    fontWeight: "800",
+    letterSpacing: 0.15,
   },
   storePinTextDark: {
-    color: "#09120F",
+    color: "#09090F",
   },
   topBadge: {
     position: "absolute",
@@ -586,54 +589,47 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: "rgba(9, 8, 17, 0.88)",
-    borderWidth: 1,
-    borderColor: KUPONGO_THEME.colors.borderStrong,
+    borderRadius: KUPONGO_THEME.radii.pill,
   },
   topBadgeDot: {
     width: 7,
     height: 7,
     borderRadius: 4,
   },
-  topBadgeDotLive: {
-    backgroundColor: KUPONGO_THEME.colors.turquoise,
-  },
-  topBadgeDotDemo: {
-    backgroundColor: KUPONGO_THEME.colors.gold,
-  },
+  topBadgeDotLive: { backgroundColor: KUPONGO_THEME.colors.turquoise },
+  topBadgeDotDemo: { backgroundColor: KUPONGO_THEME.colors.gold },
   topBadgeText: {
     color: KUPONGO_THEME.colors.textIvory,
-    fontSize: 10,
-    fontWeight: "800",
+    fontSize: 11,
+    fontWeight: "600",
   },
-  controlsCol: {
+  controlsCluster: {
     position: "absolute",
     top: 10,
     right: 10,
     zIndex: 25,
-    gap: 6,
+    borderRadius: 14,
+    overflow: "hidden",
   },
   controlBtn: {
-    width: 34,
+    width: 36,
     height: 34,
-    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(9, 8, 17, 0.90)",
-    borderWidth: 1,
-    borderColor: KUPONGO_THEME.colors.borderStrong,
+  },
+  controlDivider: {
+    height: 1,
+    backgroundColor: KUPONGO_THEME.colors.borderSubtle,
   },
   controlBtnHighlight: {
     backgroundColor: KUPONGO_THEME.colors.turquoise,
-    borderColor: KUPONGO_THEME.colors.turquoise,
   },
   controlBtnText: {
     color: KUPONGO_THEME.colors.textIvory,
     fontSize: 18,
-    fontWeight: "800",
+    fontWeight: "600",
     lineHeight: 20,
   },
   storePreview: {
@@ -642,31 +638,23 @@ const styles = StyleSheet.create({
     right: 10,
     bottom: 10,
     zIndex: 30,
-    padding: 12,
-    borderRadius: 15,
-    backgroundColor: "rgba(9, 8, 17, 0.95)",
-    borderWidth: 1,
-    borderColor: KUPONGO_THEME.colors.borderStrong,
-    gap: 8,
+    padding: 13,
+    borderRadius: 18,
+    gap: 9,
   },
   previewHeader: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
-  previewTitleWrap: {
-    flex: 1,
-    minWidth: 0,
-  },
+  previewTitleWrap: { flex: 1, minWidth: 0 },
   previewName: {
     color: KUPONGO_THEME.colors.textIvory,
-    fontSize: 13,
-    fontWeight: "800",
+    ...KUPONGO_THEME.typography.cardTitle,
   },
   previewMeta: {
     color: KUPONGO_THEME.colors.turquoise,
-    fontSize: 10,
-    fontWeight: "700",
+    ...KUPONGO_THEME.typography.footnote,
     marginTop: 2,
   },
   previewClose: {
@@ -674,8 +662,8 @@ const styles = StyleSheet.create({
     height: 28,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 9,
-    backgroundColor: KUPONGO_THEME.colors.bgElevated,
+    borderRadius: 14,
+    backgroundColor: KUPONGO_THEME.colors.neutralFillStrong,
   },
   previewCouponRow: {
     flexDirection: "row",
@@ -684,71 +672,68 @@ const styles = StyleSheet.create({
   },
   previewDiscount: {
     color: KUPONGO_THEME.colors.hotPink,
-    fontSize: 11,
-    fontWeight: "900",
+    fontSize: 13,
+    fontWeight: "700",
   },
   previewCouponTitle: {
     flex: 1,
     color: KUPONGO_THEME.colors.textDusk,
-    fontSize: 10,
+    ...KUPONGO_THEME.typography.footnote,
   },
   previewActions: {
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
-    gap: 6,
+    gap: 7,
   },
   previewCardButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 5,
-    minHeight: 34,
-    paddingHorizontal: 10,
-    borderRadius: 10,
+    minHeight: 36,
+    paddingHorizontal: 11,
+    borderRadius: 11,
     backgroundColor: KUPONGO_THEME.colors.turquoise,
-    flexGrow: 1,
   },
   previewCardButtonText: {
-    color: "#09120F",
-    fontSize: 10,
-    fontWeight: "800",
+    color: "#09090F",
+    fontSize: 12,
+    fontWeight: "700",
   },
   previewDetailsButton: {
-    minHeight: 34,
+    minHeight: 36,
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: 12,
-    borderRadius: 10,
+    paddingHorizontal: 13,
+    borderRadius: 11,
     backgroundColor: KUPONGO_THEME.colors.hotPink,
   },
   previewDetailsText: {
-    color: KUPONGO_THEME.colors.textIvory,
-    fontSize: 10,
-    fontWeight: "800",
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "700",
   },
   previewMapsButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
-    minHeight: 34,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    backgroundColor: KUPONGO_THEME.colors.bgElevated,
-    borderWidth: 1,
-    borderColor: KUPONGO_THEME.colors.borderTurquoise,
+    gap: 5,
+    minHeight: 36,
+    paddingHorizontal: 11,
+    borderRadius: 11,
+    backgroundColor: KUPONGO_THEME.colors.neutralFillStrong,
   },
   previewMapsText: {
-    color: KUPONGO_THEME.colors.turquoise,
-    fontSize: 10,
-    fontWeight: "800",
+    color: KUPONGO_THEME.colors.textIvory,
+    fontSize: 12,
+    fontWeight: "600",
   },
   bottomBar: {
     position: "absolute",
-    left: 8,
-    right: 8,
-    bottom: 8,
+    left: 10,
+    right: 10,
+    bottom: 10,
     zIndex: 25,
     flexDirection: "row",
     flexWrap: "wrap",
@@ -760,49 +745,43 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: "rgba(9, 8, 17, 0.88)",
-    borderWidth: 1,
-    borderColor: KUPONGO_THEME.colors.borderStrong,
+    borderRadius: KUPONGO_THEME.radii.pill,
   },
   legendCouponDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
     backgroundColor: KUPONGO_THEME.colors.hotPink,
   },
   legendCardDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
     backgroundColor: KUPONGO_THEME.colors.turquoise,
-    marginLeft: 4,
+    marginLeft: 5,
   },
-  legendUserDot: {
-    width: 8,
-    height: 8,
+  legendBothDot: {
+    width: 7,
+    height: 7,
     borderRadius: 4,
-    backgroundColor: "#2563EB",
-    borderWidth: 1,
-    borderColor: "#FFFFFF",
-    marginLeft: 4,
+    backgroundColor: KUPONGO_THEME.colors.gold,
+    marginLeft: 5,
   },
   legendText: {
     color: KUPONGO_THEME.colors.textIvory,
-    fontSize: 10,
-    fontWeight: "700",
+    fontSize: 10.5,
+    fontWeight: "600",
   },
   attributionPill: {
-    paddingHorizontal: 7,
+    paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 8,
-    backgroundColor: "rgba(9, 8, 17, 0.78)",
+    borderRadius: 9,
   },
   attributionText: {
     color: KUPONGO_THEME.colors.textDusk,
-    fontSize: 9,
-    fontWeight: "600",
+    fontSize: 9.5,
+    fontWeight: "500",
   },
 });

@@ -6,7 +6,7 @@ import type {
 } from "../types/coupon";
 
 export const SMART_ARRIVAL_MIN_SAMPLE_SPACING_MS = 3_500;
-export const SMART_ARRIVAL_MIN_CONFIRM_SPAN_MS = 8_000;
+export const SMART_ARRIVAL_MIN_CONFIRM_SPAN_MS = 60_000;
 export const SMART_ARRIVAL_REARM_DISTANCE_METERS = 45;
 
 export type SmartArrivalPolicy = Pick<
@@ -14,7 +14,20 @@ export type SmartArrivalPolicy = Pick<
   | "smartArrivalCoreRadiusMeters"
   | "smartArrivalMaxAccuracyMeters"
   | "smartArrivalMinConfirmations"
->;
+> & {
+  dwellSeconds?: number;
+};
+
+export function resolveSmartArrivalDwellMs(settings: SmartArrivalPolicy): number {
+  if (
+    typeof settings.dwellSeconds === "number" &&
+    Number.isFinite(settings.dwellSeconds)
+  ) {
+    const clampedSec = Math.max(30, Math.min(300, Math.round(settings.dwellSeconds)));
+    return clampedSec * 1000;
+  }
+  return SMART_ARRIVAL_MIN_CONFIRM_SPAN_MS;
+}
 
 export function distanceMeters(
   lat1: number,
@@ -79,10 +92,13 @@ export function advanceSmartArrivalVisit(
       ? rawDistance
       : Math.round(prior.smoothedDistanceMeters * 0.35 + rawDistance * 0.65);
   const coreRadius = Math.max(5, Math.min(35, settings.smartArrivalCoreRadiusMeters));
+  const minDwellMs = resolveSmartArrivalDwellMs(settings);
   const alreadyNotifiedThisVisit =
     prior.status !== "outside" && prior.lastNotifiedCardId === card.id;
 
   if (!accurate) {
+    // Preserve dwell progress through brief indoor GPS accuracy dips while still near the store.
+    const stillNearStore = rawDistance <= SMART_ARRIVAL_REARM_DISTANCE_METERS;
     return {
       shouldNotify: false,
       visit: {
@@ -90,11 +106,11 @@ export function advanceSmartArrivalVisit(
         status:
           alreadyNotifiedThisVisit
             ? "notified"
-            : rawDistance <= SMART_ARRIVAL_REARM_DISTANCE_METERS
+            : stillNearStore
               ? "approaching"
               : prior.status,
-        consecutiveInsideCount: 0,
-        firstInsideAtMs: null,
+        consecutiveInsideCount: stillNearStore ? prior.consecutiveInsideCount : 0,
+        firstInsideAtMs: stillNearStore ? prior.firstInsideAtMs ?? null : null,
         consecutiveOutsideCount: 0,
         smoothedDistanceMeters: smoothedDistance,
         lastRawDistanceMeters: rawDistance,
@@ -162,7 +178,7 @@ export function advanceSmartArrivalVisit(
   const confirmed =
     !alreadyNotifiedThisVisit &&
     insideCount >= Math.max(2, settings.smartArrivalMinConfirmations) &&
-    timestamp - firstInsideAtMs >= SMART_ARRIVAL_MIN_CONFIRM_SPAN_MS;
+    timestamp - firstInsideAtMs >= minDwellMs;
 
   return {
     shouldNotify: confirmed,

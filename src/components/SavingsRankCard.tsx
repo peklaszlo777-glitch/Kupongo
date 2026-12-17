@@ -1,8 +1,7 @@
-import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { GTA6_THEME } from "../theme/gta6Theme";
+import { KUPONGO_THEME } from "../theme/gta6Theme";
 import { SavingsStats } from "../types/coupon";
 
 interface SavingsRankCardProps {
@@ -16,124 +15,105 @@ export const SavingsRankCard: React.FC<SavingsRankCardProps> = ({
   cardsCount = 0,
   savedCouponsCount = 0,
 }) => {
+  const feedbackCount = stats.votesCount + stats.submissionsCount;
+
   return (
-    <LinearGradient
-      colors={["#1B182E", "#141626", "#101B28"] as const}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={[styles.card, GTA6_THEME.shadows.glowPink]}
-    >
-      <View style={styles.topRow}>
-        <View style={styles.amountCol}>
-          <Text style={styles.label}>SAJÁT KÁRTYATÁRCA</Text>
-          <Text style={styles.savedAmount} numberOfLines={1} adjustsFontSizeToFit>
-            {cardsCount} kártya · {savedCouponsCount} kupon
+    <View style={styles.card}>
+      <View style={styles.metricsRow}>
+        <View style={styles.metricCell}>
+          <Text
+            style={[
+              styles.metricValue,
+              styles.metricValueTurquoise,
+              KUPONGO_THEME.typography.tabular,
+            ]}
+          >
+            {cardsCount}
           </Text>
+          <Text style={styles.metricLabel}>Hűségkártya</Text>
         </View>
-        <View style={styles.summaryBadge}>
-          <Text style={styles.summaryBadgeLabel}>AKTIVITÁS</Text>
-          <Text style={styles.summaryBadgeValue}>
-            {stats.redemptionsCount} beváltás
+
+        <View style={styles.verticalDivider} />
+
+        <View style={styles.metricCell}>
+          <Text style={[styles.metricValue, KUPONGO_THEME.typography.tabular]}>
+            {savedCouponsCount}
           </Text>
+          <Text style={styles.metricLabel}>Mentett kupon</Text>
+        </View>
+
+        <View style={styles.verticalDivider} />
+
+        <View style={styles.metricCell}>
+          <Text style={[styles.metricValue, KUPONGO_THEME.typography.tabular]}>
+            {stats.redemptionsCount}
+          </Text>
+          <Text style={styles.metricLabel}>Beváltás</Text>
         </View>
       </View>
 
-      <View style={styles.metricsRow}>
-        <View style={styles.metricBox}>
-          <Text style={styles.metricValue}>{cardsCount}</Text>
-          <Text style={styles.metricLabel}>Klubkártya</Text>
+      {feedbackCount > 0 ? (
+        <View style={styles.footerRow}>
+          <Text style={styles.footerText}>
+            {feedbackCount} közösségi visszajelzés rögzítve ezen a készüléken
+          </Text>
         </View>
-        <View style={styles.metricBox}>
-          <Text style={styles.metricValue}>{stats.redemptionsCount}</Text>
-          <Text style={styles.metricLabel}>Beváltás</Text>
-        </View>
-        <View style={styles.metricBox}>
-          <Text style={styles.metricValue}>{stats.votesCount + stats.submissionsCount}</Text>
-          <Text style={styles.metricLabel}>Visszajelzés</Text>
-        </View>
-      </View>
-    </LinearGradient>
+      ) : null}
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: GTA6_THEME.radii.md,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderPink,
-    padding: 14,
-    marginBottom: 16,
     width: "100%",
-  },
-  topRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 10,
-  },
-  amountCol: {
-    flex: 1,
-    minWidth: 0,
-  },
-  label: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 0.8,
-  },
-  savedAmount: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 19,
-    fontWeight: "900",
-    marginTop: 3,
-  },
-  summaryBadge: {
-    flexShrink: 0,
-    backgroundColor: GTA6_THEME.colors.successBg,
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
+    borderRadius: KUPONGO_THEME.radii.lg,
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    alignItems: "flex-end",
-  },
-  summaryBadgeLabel: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 0.8,
-  },
-  summaryBadgeValue: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 13,
-    fontWeight: "900",
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    overflow: "hidden",
   },
   metricsRow: {
     flexDirection: "row",
-    gap: 8,
-    marginTop: 12,
+    alignItems: "center",
+    paddingVertical: 15,
+    paddingHorizontal: 8,
   },
-  metricBox: {
+  metricCell: {
     flex: 1,
     minWidth: 0,
-    backgroundColor: "rgba(13, 11, 26, 0.65)",
-    borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
     alignItems: "center",
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
+    paddingHorizontal: 4,
   },
   metricValue: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 15,
-    fontWeight: "900",
+    color: KUPONGO_THEME.colors.textIvory,
+    fontSize: 22,
+    fontWeight: "700",
+    lineHeight: 26,
+    letterSpacing: -0.4,
+  },
+  metricValueTurquoise: {
+    color: KUPONGO_THEME.colors.turquoise,
   },
   metricLabel: {
-    color: GTA6_THEME.colors.textMuted,
-    fontSize: 10,
-    fontWeight: "700",
-    marginTop: 2,
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textMuted,
+    marginTop: 3,
+    textAlign: "center",
+  },
+  verticalDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: KUPONGO_THEME.colors.borderSubtle,
+  },
+  footerRow: {
+    borderTopWidth: 1,
+    borderTopColor: KUPONGO_THEME.colors.borderSubtle,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  footerText: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textMuted,
     textAlign: "center",
   },
 });

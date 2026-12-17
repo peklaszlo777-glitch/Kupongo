@@ -197,9 +197,14 @@ export async function loadRadarSettings(): Promise<RadarSettings> {
       (stored.smartArrivalCoreRadiusMeters === 18 &&
         stored.smartArrivalMaxAccuracyMeters === 25 &&
         stored.smartArrivalMinConfirmations === 3);
+    const rawDwell =
+      typeof stored.dwellSeconds === "number" && Number.isFinite(stored.dwellSeconds)
+        ? Math.max(30, Math.min(300, Math.round(stored.dwellSeconds)))
+        : DEFAULT_RADAR_SETTINGS.dwellSeconds;
     const merged = {
       ...DEFAULT_RADAR_SETTINGS,
       ...stored,
+      dwellSeconds: rawDwell,
       ...(usedLegacyStrictDefaults
         ? {
             smartArrivalCoreRadiusMeters: 25,

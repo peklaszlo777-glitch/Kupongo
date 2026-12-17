@@ -9,15 +9,16 @@ import {
   View,
 } from "react-native";
 
+import { AppIcon } from "../components/AppIcon";
 import {
   isDemoLoyaltyCard,
   openExternalTarget,
   resolveRedirectDestination,
 } from "../services/appRedirectService";
-import { formatDistanceHu } from "../services/nearbyOsmService";
 import { resolveLoyaltyImageUri } from "../services/loyaltyImageStorage";
+import { formatDistanceHu } from "../services/nearbyOsmService";
 import { findMatchingLoyaltyCardForStore } from "../services/walletService";
-import { GTA6_THEME } from "../theme/gta6Theme";
+import { KUPONGO_THEME } from "../theme/gta6Theme";
 import {
   LoyaltyCard,
   RetailStore,
@@ -138,22 +139,22 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
             setStatusNote("");
           }}
         >
-          <Text style={styles.backPillText}>← Vissza</Text>
+          <Text style={styles.backPillText}>‹ Vissza</Text>
         </TouchableOpacity>
 
         <View style={styles.detailCard}>
           <Text style={styles.detailBadge}>
-            {topCoupon?.discountBadge || "KUPON"} • {formatDistanceHu(dist)}
+            {topCoupon?.discountBadge || "KUPON"} · {formatDistanceHu(dist)}
           </Text>
           <Text style={styles.detailStore} numberOfLines={2}>
             {store.name}
           </Text>
-          {topCoupon && (
+          {topCoupon ? (
             <Text style={styles.detailTitle}>{topCoupon.title}</Text>
-          )}
+          ) : null}
         </View>
 
-        {hasRealCard && matchingCard && (
+        {hasRealCard && matchingCard ? (
           <View style={styles.loyaltyCardPanel}>
             <Text style={styles.loyaltyCardBrand}>{matchingCard.brandName}</Text>
             {matchingCard.imageUri ? (
@@ -164,34 +165,40 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
               </Text>
             )}
           </View>
-        )}
+        ) : null}
 
-        {redirectTarget && (
+        {redirectTarget ? (
           <TouchableOpacity
             style={styles.primaryBtn}
             activeOpacity={0.85}
             onPress={() => openExternalTarget(redirectTarget)}
           >
+            <AppIcon
+              name={redirectTarget.targetKind === "web" ? "globe" : "phone"}
+              size={13}
+              color="#09090F"
+            />
             <Text style={styles.primaryBtnText}>
               {redirectTarget.targetKind === "web"
-                ? "🌐 Oldal megnyitása"
-                : "📲 App indítása"}
+                ? "Oldal megnyitása"
+                : "App indítása"}
             </Text>
           </TouchableOpacity>
-        )}
+        ) : null}
 
-        {topCoupon && (
+        {topCoupon ? (
           <TouchableOpacity
             style={styles.redeemBtn}
             activeOpacity={0.85}
             onPress={() => {
               onRedeemCoupon(store, topCoupon);
-              setStatusNote("Beváltottként jelölve ✓");
+              setStatusNote("Beváltottként jelölve.");
             }}
           >
-            <Text style={styles.redeemBtnText}>✓ Beváltottam</Text>
+            <AppIcon name="check" size={13} color={KUPONGO_THEME.colors.textIvory} />
+            <Text style={styles.redeemBtnText}>Beváltottam</Text>
           </TouchableOpacity>
-        )}
+        ) : null}
 
         <TouchableOpacity
           style={styles.secondaryBtn}
@@ -201,17 +208,18 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
             setStatusNote("Elnémítva 12 órára.");
           }}
         >
-          <Text style={styles.secondaryBtnText}>🔕 Némítás 12ó</Text>
+          <AppIcon name="bell-off" size={13} color={KUPONGO_THEME.colors.textDusk} />
+          <Text style={styles.secondaryBtnText}>Némítás 12ó</Text>
         </TouchableOpacity>
 
-        {Boolean(statusNote) && (
+        {Boolean(statusNote) ? (
           <Text style={styles.statusText}>{statusNote}</Text>
-        )}
+        ) : null}
       </ScrollView>
     );
   }
 
-  // 2) Kártya teljes órás vonalkód nézete
+  // 2) Kártya teljes órás nézete (eredeti kártyakép)
   if (selectedCard) {
     return (
       <ScrollView
@@ -226,7 +234,7 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
           activeOpacity={0.85}
           onPress={() => setSelectedCardId(null)}
         >
-          <Text style={styles.backPillText}>← Kártyák</Text>
+          <Text style={styles.backPillText}>‹ Kártyák</Text>
         </TouchableOpacity>
 
         <View style={styles.loyaltyCardPanel}>
@@ -238,15 +246,15 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
               Nincs eredeti kártyakép. A telefonos tárcában tölts fel fotót vagy képernyőképet.
             </Text>
           )}
-          {Boolean(selectedCard.note) && (
+          {Boolean(selectedCard.note) ? (
             <Text style={styles.cardNote}>{selectedCard.note}</Text>
-          )}
+          ) : null}
         </View>
       </ScrollView>
     );
   }
 
-  // 3) Fő órás képernyő (Boltok / Kártyák / Spórolás)
+  // 3) Fő órás képernyő (Boltok / Kártyák / Állapot)
   return (
     <ScrollView
       style={styles.root}
@@ -304,15 +312,20 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
         </TouchableOpacity>
       </View>
 
-      {watchTab === "nearby" && (
+      {watchTab === "nearby" ? (
         <>
           <TouchableOpacity
             style={styles.gpsBtn}
             activeOpacity={0.85}
             onPress={onRefreshGps}
           >
+            <AppIcon
+              name="location"
+              size={13}
+              color={KUPONGO_THEME.colors.turquoise}
+            />
             <Text style={styles.gpsBtnText}>
-              {isLocatingGps ? "GPS keresés..." : "📍 GPS Frissítés"}
+              {isLocatingGps ? "GPS keresés…" : "GPS frissítés"}
             </Text>
           </TouchableOpacity>
 
@@ -342,13 +355,13 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
             );
           })}
         </>
-      )}
+      ) : null}
 
-      {watchTab === "cards" && (
+      {watchTab === "cards" ? (
         <>
           {loyaltyCards.length === 0 ? (
             <Text style={styles.emptyWatchText}>
-              Még nincs mentett kártyád. Adj hozzá egyet a telefonos Tárca fülön!
+              Még nincs mentett kártyád. Adj hozzá egyet a telefonos Tárca fülön.
             </Text>
           ) : (
             loyaltyCards.map((card) => (
@@ -366,34 +379,43 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
                     {card.imageUri ? "Eredeti kártyakép" : "Kártyakép nincs feltöltve"}
                   </Text>
                 </View>
-                <Text style={styles.chevron}>›</Text>
+                <AppIcon
+                  name="chevron-right"
+                  size={15}
+                  color={KUPONGO_THEME.colors.turquoise}
+                />
               </TouchableOpacity>
             ))
           )}
         </>
-      )}
+      ) : null}
 
-      {watchTab === "savings" && (
+      {watchTab === "savings" ? (
         <View style={styles.savingsCard}>
           <Text style={styles.savingsLabel}>KUPONGO ÁLLAPOT</Text>
-          <Text style={styles.savingsAmount} numberOfLines={1} adjustsFontSizeToFit>
+          <Text
+            style={[styles.savingsAmount, KUPONGO_THEME.typography.tabular]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
             {stats.redemptionsCount} beváltás
           </Text>
           <Text style={styles.savingsSub}>
             {loyaltyCards.length} mentett hűségkártya
           </Text>
         </View>
-      )}
+      ) : null}
 
-      {!isHardwareWatch && onExitWatchMode && (
+      {!isHardwareWatch && onExitWatchMode ? (
         <TouchableOpacity
           style={styles.exitBtn}
           activeOpacity={0.85}
           onPress={onExitWatchMode}
         >
-          <Text style={styles.exitBtnText}>📱 Vissza telefon nézetbe</Text>
+          <AppIcon name="phone" size={12} color={KUPONGO_THEME.colors.textDusk} />
+          <Text style={styles.exitBtnText}>Vissza telefon nézetbe</Text>
         </TouchableOpacity>
-      )}
+      ) : null}
     </ScrollView>
   );
 };
@@ -401,19 +423,19 @@ export const WatchModeScreen: React.FC<WatchModeScreenProps> = ({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: "#06050C",
+    backgroundColor: "#000000",
   },
   scrollContent: {
-    paddingTop: 22,
+    paddingTop: 20,
     paddingBottom: 38,
     gap: 8,
     alignItems: "stretch",
   },
   watchLogo: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 12,
-    fontWeight: "900",
-    letterSpacing: 1.6,
+    color: KUPONGO_THEME.colors.turquoise,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1.5,
     textAlign: "center",
     marginBottom: 2,
   },
@@ -428,221 +450,228 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     paddingHorizontal: 4,
     borderRadius: 999,
-    backgroundColor: "#141226",
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
     alignItems: "center",
   },
   tabChipActive: {
-    backgroundColor: GTA6_THEME.colors.hotPink,
-    borderColor: GTA6_THEME.colors.hotPink,
+    backgroundColor: KUPONGO_THEME.colors.hotPink,
+    borderColor: KUPONGO_THEME.colors.hotPink,
   },
   tabChipText: {
-    color: GTA6_THEME.colors.textDusk,
+    color: KUPONGO_THEME.colors.textDusk,
     fontSize: 10,
-    fontWeight: "800",
+    fontWeight: "700",
   },
   tabChipTextActive: {
-    color: "#FFFFFF",
+    color: KUPONGO_THEME.colors.textIvory,
   },
   gpsBtn: {
-    backgroundColor: GTA6_THEME.colors.bgElevated,
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 5,
+    backgroundColor: KUPONGO_THEME.colors.bgElevated,
     borderRadius: 999,
     paddingVertical: 9,
     paddingHorizontal: 10,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
+    borderColor: KUPONGO_THEME.colors.borderTurquoise,
   },
   gpsBtnText: {
-    color: GTA6_THEME.colors.turquoise,
+    color: KUPONGO_THEME.colors.turquoise,
     fontSize: 11,
-    fontWeight: "900",
+    fontWeight: "700",
   },
   storePill: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#141225",
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
     borderRadius: 18,
     paddingVertical: 9,
     paddingHorizontal: 12,
     gap: 6,
   },
   storePillHot: {
-    borderColor: GTA6_THEME.colors.turquoise,
-    backgroundColor: "#13222A",
+    borderColor: KUPONGO_THEME.colors.borderTurquoise,
+    backgroundColor: KUPONGO_THEME.colors.successBg,
   },
   storeLeft: {
     flex: 1,
     minWidth: 0,
   },
   storeName: {
-    color: "#FFFFFF",
+    color: KUPONGO_THEME.colors.textIvory,
     fontSize: 12,
-    fontWeight: "900",
-  },
-  storeMeta: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 10,
     fontWeight: "700",
   },
+  storeMeta: {
+    color: KUPONGO_THEME.colors.textDusk,
+    fontSize: 10,
+    fontWeight: "500",
+  },
   discountChip: {
-    backgroundColor: GTA6_THEME.colors.hotPink,
+    backgroundColor: KUPONGO_THEME.colors.hotPink,
     borderRadius: 999,
     paddingHorizontal: 7,
     paddingVertical: 3,
     maxWidth: 74,
   },
   discountChipText: {
-    color: "#FFFFFF",
+    color: KUPONGO_THEME.colors.textIvory,
     fontSize: 10,
-    fontWeight: "900",
-  },
-  chevron: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 18,
-    fontWeight: "900",
+    fontWeight: "700",
   },
   backPill: {
     alignSelf: "center",
-    backgroundColor: "#1B1830",
+    backgroundColor: KUPONGO_THEME.colors.bgElevated,
     borderRadius: 999,
     paddingVertical: 7,
     paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
   },
   backPillText: {
-    color: "#FFFFFF",
+    color: KUPONGO_THEME.colors.textIvory,
     fontSize: 11,
-    fontWeight: "900",
+    fontWeight: "700",
   },
   detailCard: {
-    backgroundColor: "#141226",
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
     borderRadius: 16,
     padding: 10,
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
     alignItems: "center",
     gap: 4,
   },
   detailBadge: {
-    color: GTA6_THEME.colors.turquoise,
+    color: KUPONGO_THEME.colors.turquoise,
     fontSize: 10,
-    fontWeight: "900",
+    fontWeight: "700",
   },
   detailStore: {
-    color: "#FFFFFF",
+    color: KUPONGO_THEME.colors.textIvory,
     fontSize: 14,
-    fontWeight: "900",
+    fontWeight: "700",
     textAlign: "center",
   },
   detailTitle: {
-    color: GTA6_THEME.colors.textDusk,
+    color: KUPONGO_THEME.colors.textDusk,
     fontSize: 10,
     textAlign: "center",
     lineHeight: 14,
   },
   loyaltyCardPanel: {
-    backgroundColor: "#141226",
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
     borderRadius: 14,
     padding: 8,
     alignItems: "center",
     gap: 5,
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
   },
   loyaltyCardBrand: {
-    color: "#FFFFFF",
+    color: KUPONGO_THEME.colors.textIvory,
     fontSize: 11,
-    fontWeight: "900",
+    fontWeight: "700",
   },
   cardImageMissing: {
-    color: GTA6_THEME.colors.textDusk,
+    color: KUPONGO_THEME.colors.textDusk,
     fontSize: 10,
     lineHeight: 15,
     textAlign: "center",
   },
   cardNote: {
-    color: GTA6_THEME.colors.textMuted,
+    color: KUPONGO_THEME.colors.textMuted,
     fontSize: 9,
     textAlign: "center",
   },
   primaryBtn: {
-    backgroundColor: GTA6_THEME.colors.turquoise,
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 5,
+    backgroundColor: KUPONGO_THEME.colors.turquoise,
     borderRadius: 999,
     paddingVertical: 10,
     paddingHorizontal: 10,
     alignItems: "center",
   },
   primaryBtnText: {
-    color: "#090714",
+    color: "#09090F",
     fontSize: 12,
-    fontWeight: "900",
+    fontWeight: "700",
   },
   redeemBtn: {
-    backgroundColor: GTA6_THEME.colors.hotPink,
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 5,
+    backgroundColor: KUPONGO_THEME.colors.hotPink,
     borderRadius: 999,
     paddingVertical: 10,
     paddingHorizontal: 10,
     alignItems: "center",
   },
   redeemBtnText: {
-    color: "#FFFFFF",
+    color: KUPONGO_THEME.colors.textIvory,
     fontSize: 12,
-    fontWeight: "900",
+    fontWeight: "700",
   },
   secondaryBtn: {
-    backgroundColor: "#1B1830",
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 5,
+    backgroundColor: KUPONGO_THEME.colors.bgElevated,
     borderRadius: 999,
     paddingVertical: 8,
     paddingHorizontal: 10,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
   },
   secondaryBtnText: {
-    color: GTA6_THEME.colors.textDusk,
+    color: KUPONGO_THEME.colors.textDusk,
     fontSize: 11,
-    fontWeight: "800",
+    fontWeight: "600",
   },
   statusText: {
-    color: GTA6_THEME.colors.turquoise,
+    color: KUPONGO_THEME.colors.turquoise,
     fontSize: 11,
-    fontWeight: "800",
+    fontWeight: "600",
     textAlign: "center",
     marginTop: 2,
   },
   savingsCard: {
-    backgroundColor: "#141226",
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
     borderRadius: 18,
     padding: 14,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderPink,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
     gap: 4,
   },
   savingsLabel: {
-    color: GTA6_THEME.colors.textDusk,
+    color: KUPONGO_THEME.colors.textMuted,
     fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 1,
+    fontWeight: "700",
+    letterSpacing: 0.8,
   },
   savingsAmount: {
-    color: GTA6_THEME.colors.turquoise,
+    color: KUPONGO_THEME.colors.turquoise,
     fontSize: 22,
-    fontWeight: "900",
-  },
-  savingsSub: {
-    color: "#FFFFFF",
-    fontSize: 11,
     fontWeight: "700",
   },
+  savingsSub: {
+    color: KUPONGO_THEME.colors.textIvory,
+    fontSize: 11,
+    fontWeight: "600",
+  },
   emptyWatchText: {
-    color: GTA6_THEME.colors.textDusk,
+    color: KUPONGO_THEME.colors.textDusk,
     fontSize: 11,
     textAlign: "center",
     padding: 10,
@@ -650,17 +679,20 @@ const styles = StyleSheet.create({
   },
   exitBtn: {
     marginTop: 4,
-    backgroundColor: "#1B1830",
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 5,
+    backgroundColor: KUPONGO_THEME.colors.bgElevated,
     borderRadius: 999,
     paddingVertical: 8,
     paddingHorizontal: 10,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
   },
   exitBtnText: {
-    color: GTA6_THEME.colors.textDusk,
+    color: KUPONGO_THEME.colors.textDusk,
     fontSize: 10,
-    fontWeight: "800",
+    fontWeight: "600",
   },
 });

@@ -3,17 +3,16 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 
 import { LOYALTY_BRAND_PRESETS } from "../data/malls";
+import { hapticSuccess } from "../services/hapticsService";
 import {
   deleteStoredLoyaltyImage,
   persistOriginalLoyaltyImage,
@@ -22,6 +21,7 @@ import {
 import { KUPONGO_THEME } from "../theme/gta6Theme";
 import { LoyaltyCard } from "../types/coupon";
 import { AppIcon } from "./AppIcon";
+import { AppleSheet, PressableScale } from "./AppleUI";
 
 interface CardUploadModalProps {
   visible: boolean;
@@ -50,8 +50,12 @@ export const CardUploadModal: React.FC<CardUploadModalProps> = ({
   const [note, setNote] = useState("");
   const [pickedSourceUri, setPickedSourceUri] = useState<string | null>(null);
   const [pickedDisplayUri, setPickedDisplayUri] = useState<string | null>(null);
-  const [pickedMimeType, setPickedMimeType] = useState<string | undefined>(undefined);
-  const [pickedFileName, setPickedFileName] = useState<string | undefined>(undefined);
+  const [pickedMimeType, setPickedMimeType] = useState<string | undefined>(
+    undefined
+  );
+  const [pickedFileName, setPickedFileName] = useState<string | undefined>(
+    undefined
+  );
   const [pickedDimensions, setPickedDimensions] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -135,7 +139,9 @@ export const CardUploadModal: React.FC<CardUploadModalProps> = ({
       if (Platform.OS !== "web") {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) {
-          setErrorMsg("A kártya lefényképezéséhez engedélyezd a kamera használatát.");
+          setErrorMsg(
+            "A kártya lefényképezéséhez engedélyezd a kamera használatát."
+          );
           return;
         }
       }
@@ -152,7 +158,7 @@ export const CardUploadModal: React.FC<CardUploadModalProps> = ({
     } catch {
       setErrorMsg(
         Platform.OS === "web"
-          ? "Weben használd a Kép / képernyőkép feltöltése gombot."
+          ? "Weben használd a Kép vagy képernyőkép gombot."
           : "Nem sikerült elindítani a kamerát."
       );
     }
@@ -179,7 +185,11 @@ export const CardUploadModal: React.FC<CardUploadModalProps> = ({
 
       const persistedUri = isSameStoredUri
         ? pickedSourceUri
-        : await persistOriginalLoyaltyImage(pickedSourceUri, targetCardId, pickedMimeType);
+        : await persistOriginalLoyaltyImage(
+            pickedSourceUri,
+            targetCardId,
+            pickedMimeType
+          );
 
       await onSaveCard({
         id: targetCardId,
@@ -197,6 +207,7 @@ export const CardUploadModal: React.FC<CardUploadModalProps> = ({
       ) {
         await deleteStoredLoyaltyImage(editingCard.imageUri);
       }
+      hapticSuccess();
       onClose();
     } catch (err) {
       setErrorMsg(
@@ -210,250 +221,288 @@ export const CardUploadModal: React.FC<CardUploadModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.sheet}>
-          <View style={styles.topBar}>
-            <View style={styles.titleRow}>
-              <AppIcon name="card" size={20} color={KUPONGO_THEME.colors.turquoise} />
-              <Text style={styles.title}>
-                {editingCard ? "Hűségkártya cseréje / szerkesztése" : "Új hűségkártya feltöltése"}
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={onClose}
-              style={styles.closeBtn}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <AppIcon name="close" size={20} color={KUPONGO_THEME.colors.textDusk} />
-            </TouchableOpacity>
+    <AppleSheet visible={visible} onClose={onClose} maxHeightPct="92%">
+      <View style={styles.topBar}>
+        <View style={styles.titleRow}>
+          <View style={styles.titleIcon}>
+            <AppIcon
+              name="card"
+              size={17}
+              color={KUPONGO_THEME.colors.turquoise}
+            />
           </View>
-
-          <ScrollView
-            contentContainerStyle={styles.body}
-            showsVerticalScrollIndicator={false}
-          >
-            <View style={styles.infoBanner}>
-              <AppIcon name="shield" size={16} color={KUPONGO_THEME.colors.turquoise} />
-              <Text style={styles.infoText}>
-                Az eredeti kártyafotót vagy képernyőképet átalakítás, újrarajzolás és újragenerált vonalkód nélkül, változatlanul tároljuk a készülékeden.
-              </Text>
-            </View>
-
-            <Text style={styles.label}>Üzlet vagy hűségprogram</Text>
-            <ScrollView
-              horizontal
-              nestedScrollEnabled
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.presetRow}
-            >
-              {LOYALTY_BRAND_PRESETS.map((preset) => {
-                const active =
-                  brandName.trim().toLowerCase() === preset.brandName.toLowerCase();
-                return (
-                  <TouchableOpacity
-                    key={preset.brandName}
-                    style={[styles.presetChip, active && styles.presetChipActive]}
-                    onPress={() => {
-                      setBrandName(preset.brandName);
-                      if (!note.trim()) {
-                        setNote(preset.defaultNote);
-                      }
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.presetChipText,
-                        active && styles.presetChipTextActive,
-                      ]}
-                    >
-                      {preset.brandName}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-
-            <TextInput
-              value={brandName}
-              onChangeText={(t) => {
-                setBrandName(t);
-                setErrorMsg("");
-              }}
-              placeholder="Márka neve (pl. Rossmann+, SuperShop, dm Active Beauty)"
-              placeholderTextColor={KUPONGO_THEME.colors.textMuted}
-              style={styles.input}
-            />
-
-            <Text style={styles.label}>Eredeti kártyakép vagy képernyőkép</Text>
-            <View style={styles.pickerRow}>
-              <TouchableOpacity
-                style={styles.pickerBtnPrimary}
-                activeOpacity={0.86}
-                onPress={handlePickFromLibrary}
-              >
-                <AppIcon name="image" size={18} color="#090714" />
-                <Text style={styles.pickerBtnPrimaryText}>
-                  {pickedDisplayUri ? "Másik kép / screenshot" : "Kép vagy screenshot"}
-                </Text>
-              </TouchableOpacity>
-
-              {Platform.OS !== "web" && (
-                <TouchableOpacity
-                  style={styles.pickerBtnSecondary}
-                  activeOpacity={0.86}
-                  onPress={handleTakePhoto}
-                >
-                  <AppIcon name="camera" size={18} color={KUPONGO_THEME.colors.textIvory} />
-                  <Text style={styles.pickerBtnSecondaryText}>Fotó kamerával</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {pickedDisplayUri ? (
-              <View style={styles.previewBox}>
-                <View style={styles.previewCanvas}>
-                  <Image
-                    source={{ uri: pickedDisplayUri }}
-                    style={styles.previewImage}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View style={styles.previewMetaRow}>
-                  <Text style={styles.previewMetaText} numberOfLines={1}>
-                    {pickedFileName || "Eredeti hűségkártya"}
-                  </Text>
-                  {pickedDimensions ? (
-                    <Text style={styles.previewDimText}>{pickedDimensions}</Text>
-                  ) : null}
-                </View>
-              </View>
-            ) : (
-              <TouchableOpacity
-                style={styles.emptyUploadBox}
-                activeOpacity={0.85}
-                onPress={handlePickFromLibrary}
-              >
-                <AppIcon name="image" size={28} color={KUPONGO_THEME.colors.textMuted} />
-                <Text style={styles.emptyUploadTitle}>
-                  Válaszd ki a kártyád képernyőképét vagy fényképét
-                </Text>
-                <Text style={styles.emptyUploadSub}>
-                  Támogatott formátum: PNG, JPG, HEIC, WebP — eredeti felbontásban mentve
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            <Text style={styles.label}>Megjegyzés (opcionális)</Text>
-            <TextInput
-              value={note}
-              onChangeText={setNote}
-              placeholder="pl. Pénztárnál vagy önkiszolgáló kasszánál"
-              placeholderTextColor={KUPONGO_THEME.colors.textMuted}
-              style={styles.input}
-            />
-
-            {Boolean(errorMsg) && <Text style={styles.errorText}>{errorMsg}</Text>}
-
-            <TouchableOpacity
-              disabled={busy}
-              style={[styles.saveBtn, busy && { opacity: 0.7 }]}
-              activeOpacity={0.88}
-              onPress={handleSubmit}
-            >
-              {busy ? (
-                <ActivityIndicator color="#090714" size="small" />
-              ) : (
-                <>
-                  <AppIcon name="check" size={18} color="#090714" />
-                  <Text style={styles.saveBtnText}>
-                    {editingCard ? "Módosítások mentése" : "Kártya mentése a tárcába"}
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </ScrollView>
+          <Text style={styles.title} numberOfLines={1}>
+            {editingCard ? "Hűségkártya szerkesztése" : "Új hűségkártya"}
+          </Text>
         </View>
+        <PressableScale
+          haptic="light"
+          onPress={onClose}
+          hitSlop={10}
+          accessibilityLabel="Bezárás"
+          contentStyle={styles.closeBtn}
+        >
+          <AppIcon
+            name="close"
+            size={18}
+            color={KUPONGO_THEME.colors.textDusk}
+          />
+        </PressableScale>
       </View>
-    </Modal>
+
+      <ScrollView
+        contentContainerStyle={styles.body}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.privacyRow}>
+          <AppIcon
+            name="shield"
+            size={15}
+            color={KUPONGO_THEME.colors.turquoise}
+          />
+          <Text style={styles.privacyText}>
+            Az eredeti fotót változatlanul, vonalkód-újragenerálás nélkül tároljuk a készülékeden.
+          </Text>
+        </View>
+
+        <Text style={styles.label}>Üzlet vagy hűségprogram</Text>
+        <ScrollView
+          horizontal
+          nestedScrollEnabled
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.presetRow}
+        >
+          {LOYALTY_BRAND_PRESETS.map((preset) => {
+            const active =
+              brandName.trim().toLowerCase() === preset.brandName.toLowerCase();
+            return (
+              <PressableScale
+                key={preset.brandName}
+                haptic="selection"
+                onPress={() => {
+                  setBrandName(preset.brandName);
+                  if (!note.trim()) {
+                    setNote(preset.defaultNote);
+                  }
+                }}
+                contentStyle={[
+                  styles.presetChip,
+                  active && styles.presetChipActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.presetChipText,
+                    active && styles.presetChipTextActive,
+                  ]}
+                >
+                  {preset.brandName}
+                </Text>
+              </PressableScale>
+            );
+          })}
+        </ScrollView>
+
+        <TextInput
+          value={brandName}
+          onChangeText={(t) => {
+            setBrandName(t);
+            setErrorMsg("");
+          }}
+          placeholder="Márka neve (pl. Rossmann+, SuperShop, dm)"
+          placeholderTextColor={KUPONGO_THEME.colors.textMuted}
+          style={styles.input}
+        />
+
+        <Text style={styles.label}>Eredeti kártyakép</Text>
+        <View style={styles.pickerRow}>
+          <PressableScale
+            haptic="light"
+            onPress={handlePickFromLibrary}
+            style={styles.pickerFlex}
+            contentStyle={styles.pickerBtnPrimary}
+          >
+            <AppIcon name="image" size={17} color="#09090F" />
+            <Text style={styles.pickerBtnPrimaryText} numberOfLines={1}>
+              {pickedDisplayUri ? "Másik kép" : "Kép / képernyőkép"}
+            </Text>
+          </PressableScale>
+
+          {Platform.OS !== "web" ? (
+            <PressableScale
+              haptic="light"
+              onPress={handleTakePhoto}
+              style={styles.pickerFlex}
+              contentStyle={styles.pickerBtnSecondary}
+            >
+              <AppIcon
+                name="camera"
+                size={17}
+                color={KUPONGO_THEME.colors.textIvory}
+              />
+              <Text style={styles.pickerBtnSecondaryText} numberOfLines={1}>
+                Kamera
+              </Text>
+            </PressableScale>
+          ) : null}
+        </View>
+
+        {pickedDisplayUri ? (
+          <View style={styles.previewBox}>
+            <View style={styles.previewCanvas}>
+              <Image
+                source={{ uri: pickedDisplayUri }}
+                style={styles.previewImage}
+                resizeMode="contain"
+              />
+            </View>
+            <View style={styles.previewMetaRow}>
+              <Text style={styles.previewMetaText} numberOfLines={1}>
+                {pickedFileName || "Eredeti hűségkártya"}
+              </Text>
+              {pickedDimensions ? (
+                <Text
+                  style={[
+                    styles.previewDimText,
+                    KUPONGO_THEME.typography.tabular,
+                  ]}
+                >
+                  {pickedDimensions}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        ) : (
+          <PressableScale
+            haptic="light"
+            onPress={handlePickFromLibrary}
+            contentStyle={styles.emptyUploadBox}
+          >
+            <AppIcon
+              name="image"
+              size={24}
+              color={KUPONGO_THEME.colors.textMuted}
+            />
+            <Text style={styles.emptyUploadTitle}>
+              Válaszd ki a kártya eredeti fotóját
+            </Text>
+            <Text style={styles.emptyUploadSub}>
+              PNG, JPG, HEIC vagy WebP · eredeti felbontásban mentve
+            </Text>
+          </PressableScale>
+        )}
+
+        <Text style={styles.label}>Megjegyzés (opcionális)</Text>
+        <TextInput
+          value={note}
+          onChangeText={setNote}
+          placeholder="pl. Pénztárnál vagy önkiszolgáló kasszánál"
+          placeholderTextColor={KUPONGO_THEME.colors.textMuted}
+          style={styles.input}
+        />
+
+        {Boolean(errorMsg) ? (
+          <Text style={styles.errorText}>{errorMsg}</Text>
+        ) : null}
+
+        <PressableScale
+          disabled={busy}
+          onPress={handleSubmit}
+          contentStyle={styles.saveBtn}
+        >
+          {busy ? (
+            <ActivityIndicator color="#09090F" size="small" />
+          ) : (
+            <>
+              <AppIcon name="check" size={17} color="#09090F" />
+              <Text style={styles.saveBtnText}>
+                {editingCard ? "Módosítások mentése" : "Mentés a tárcába"}
+              </Text>
+            </>
+          )}
+        </PressableScale>
+      </ScrollView>
+    </AppleSheet>
   );
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(6, 5, 12, 0.86)",
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    backgroundColor: KUPONGO_THEME.colors.bgMidnight,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    borderTopWidth: 1,
-    borderColor: KUPONGO_THEME.colors.borderStrong,
-    maxHeight: "92%",
-  },
   topBar: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 18,
-    paddingVertical: 15,
+    paddingTop: 4,
+    paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: KUPONGO_THEME.colors.borderSubtle,
+    gap: 10,
   },
   titleRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     flex: 1,
+    minWidth: 0,
+  },
+  titleIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: KUPONGO_THEME.colors.successBg,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
   },
   title: {
+    ...KUPONGO_THEME.typography.sectionTitle,
     color: KUPONGO_THEME.colors.textIvory,
-    fontSize: 16,
-    fontWeight: "700",
     flexShrink: 1,
   },
   closeBtn: {
-    padding: 4,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: KUPONGO_THEME.colors.neutralFill,
+    alignItems: "center",
+    justifyContent: "center",
   },
   body: {
     padding: 18,
     gap: 12,
-    paddingBottom: 28,
+    paddingBottom: 32,
   },
-  infoBanner: {
+  privacyRow: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     gap: 10,
-    backgroundColor: KUPONGO_THEME.colors.successBg,
-    borderWidth: 1,
-    borderColor: KUPONGO_THEME.colors.borderTurquoise,
-    borderRadius: 12,
-    padding: 12,
+    backgroundColor: KUPONGO_THEME.colors.neutralFill,
+    borderRadius: KUPONGO_THEME.radii.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
-  infoText: {
+  privacyText: {
+    ...KUPONGO_THEME.typography.footnote,
     flex: 1,
     color: KUPONGO_THEME.colors.textDusk,
-    fontSize: 12,
     lineHeight: 17,
   },
   label: {
+    ...KUPONGO_THEME.typography.footnote,
     color: KUPONGO_THEME.colors.textDusk,
-    fontSize: 12,
     fontWeight: "600",
     marginTop: 2,
   },
   presetRow: {
-    gap: 8,
+    gap: 7,
     paddingVertical: 2,
   },
   presetChip: {
     backgroundColor: KUPONGO_THEME.colors.bgSurface,
     borderWidth: 1,
     borderColor: KUPONGO_THEME.colors.borderSubtle,
-    borderRadius: 999,
-    paddingHorizontal: 12,
+    borderRadius: KUPONGO_THEME.radii.pill,
+    paddingHorizontal: 13,
     paddingVertical: 7,
   },
   presetChipActive: {
@@ -461,8 +510,8 @@ const styles = StyleSheet.create({
     borderColor: KUPONGO_THEME.colors.hotPink,
   },
   presetChipText: {
+    ...KUPONGO_THEME.typography.footnote,
     color: KUPONGO_THEME.colors.textDusk,
-    fontSize: 12,
     fontWeight: "600",
   },
   presetChipTextActive: {
@@ -473,7 +522,7 @@ const styles = StyleSheet.create({
     backgroundColor: KUPONGO_THEME.colors.bgInset,
     borderWidth: 1,
     borderColor: KUPONGO_THEME.colors.borderSubtle,
-    borderRadius: 12,
+    borderRadius: KUPONGO_THEME.radii.md,
     paddingHorizontal: 13,
     paddingVertical: 11,
     color: KUPONGO_THEME.colors.textIvory,
@@ -483,52 +532,53 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 10,
   },
-  pickerBtnPrimary: {
+  pickerFlex: {
     flex: 1,
+  },
+  pickerBtnPrimary: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    gap: 7,
     backgroundColor: KUPONGO_THEME.colors.turquoise,
-    borderRadius: 12,
+    borderRadius: KUPONGO_THEME.radii.md,
     paddingVertical: 12,
     paddingHorizontal: 12,
   },
   pickerBtnPrimaryText: {
-    color: "#090714",
+    color: "#09090F",
     fontSize: 13,
-    fontWeight: "800",
+    fontWeight: "700",
   },
   pickerBtnSecondary: {
-    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    gap: 7,
     backgroundColor: KUPONGO_THEME.colors.bgElevated,
     borderWidth: 1,
     borderColor: KUPONGO_THEME.colors.borderStrong,
-    borderRadius: 12,
+    borderRadius: KUPONGO_THEME.radii.md,
     paddingVertical: 12,
     paddingHorizontal: 12,
   },
   pickerBtnSecondaryText: {
     color: KUPONGO_THEME.colors.textIvory,
     fontSize: 13,
-    fontWeight: "700",
+    fontWeight: "600",
   },
   previewBox: {
     backgroundColor: KUPONGO_THEME.colors.bgSurface,
     borderWidth: 1,
-    borderColor: KUPONGO_THEME.colors.borderTurquoise,
-    borderRadius: 14,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    borderRadius: KUPONGO_THEME.radii.lg,
     overflow: "hidden",
   },
   previewCanvas: {
     backgroundColor: "#FFFFFF",
-    height: 220,
+    height: 210,
     width: "100%",
-    padding: 10,
+    padding: 12,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -540,46 +590,44 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     gap: 8,
   },
   previewMetaText: {
+    ...KUPONGO_THEME.typography.footnote,
     flex: 1,
     color: KUPONGO_THEME.colors.textDusk,
-    fontSize: 11,
   },
   previewDimText: {
+    ...KUPONGO_THEME.typography.footnote,
     color: KUPONGO_THEME.colors.turquoise,
-    fontSize: 11,
-    fontWeight: "700",
+    fontWeight: "600",
   },
   emptyUploadBox: {
     borderWidth: 1,
     borderStyle: "dashed",
     borderColor: KUPONGO_THEME.colors.borderStrong,
     backgroundColor: KUPONGO_THEME.colors.bgSurface,
-    borderRadius: 14,
-    paddingVertical: 28,
+    borderRadius: KUPONGO_THEME.radii.lg,
+    paddingVertical: 26,
     paddingHorizontal: 16,
     alignItems: "center",
-    gap: 8,
+    gap: 6,
   },
   emptyUploadTitle: {
+    ...KUPONGO_THEME.typography.cardTitle,
     color: KUPONGO_THEME.colors.textIvory,
-    fontSize: 14,
-    fontWeight: "700",
     textAlign: "center",
   },
   emptyUploadSub: {
+    ...KUPONGO_THEME.typography.footnote,
     color: KUPONGO_THEME.colors.textMuted,
-    fontSize: 12,
     textAlign: "center",
-    lineHeight: 17,
   },
   errorText: {
+    ...KUPONGO_THEME.typography.footnote,
     color: KUPONGO_THEME.colors.hotPink,
-    fontSize: 12,
     fontWeight: "600",
   },
   saveBtn: {
@@ -588,13 +636,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     backgroundColor: KUPONGO_THEME.colors.turquoise,
-    borderRadius: 12,
+    borderRadius: KUPONGO_THEME.radii.md,
     paddingVertical: 14,
     marginTop: 4,
   },
   saveBtnText: {
-    color: "#090714",
-    fontSize: 14,
-    fontWeight: "800",
+    color: "#09090F",
+    fontSize: 15,
+    fontWeight: "700",
   },
 });

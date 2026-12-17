@@ -7,15 +7,16 @@ import {
   StatusBar as RNStatusBar,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { hapticSelection, hapticWarning } from "../services/hapticsService";
 import { resolveLoyaltyImageUri } from "../services/loyaltyImageStorage";
 import { KUPONGO_THEME } from "../theme/gta6Theme";
 import { LoyaltyCard } from "../types/coupon";
 import { AppIcon } from "./AppIcon";
+import { LiquidGlassView, PressableScale } from "./AppleUI";
 
 interface LoyaltyCardModalProps {
   card: LoyaltyCard | null;
@@ -144,6 +145,7 @@ export const LoyaltyCardModal: React.FC<LoyaltyCardModalProps> = ({
   };
 
   const handleToggleBrightness = async () => {
+    hapticSelection();
     if (brightnessBoosted) {
       await restorePreviousBrightness();
     } else {
@@ -164,62 +166,73 @@ export const LoyaltyCardModal: React.FC<LoyaltyCardModalProps> = ({
       <SafeAreaView style={styles.fullScreenRoot} edges={["top", "bottom"]}>
         <RNStatusBar barStyle="light-content" />
 
-        {/* Felső minimalista vezérlősáv */}
-        <View style={styles.topBar}>
-          <View style={styles.brandBlock}>
-            <View style={[styles.brandDot, { backgroundColor: card.accentHex }]} />
-            <View style={styles.brandTextCol}>
-              <Text style={styles.brandTitle} numberOfLines={1}>
-                {card.brandName}
-              </Text>
-              {Boolean(card.note) && (
-                <Text style={styles.brandNote} numberOfLines={1}>
-                  {card.note}
+        {/* Felső lebegő Liquid Glass vezérlősáv */}
+        <View style={styles.topBarWrap}>
+          <LiquidGlassView variant="control" style={styles.topGlassBar}>
+            <View style={styles.brandBlock}>
+              <View
+                style={[styles.brandDot, { backgroundColor: card.accentHex }]}
+              />
+              <View style={styles.brandTextCol}>
+                <Text style={styles.brandTitle} numberOfLines={1}>
+                  {card.brandName}
                 </Text>
-              )}
+                {Boolean(card.note) ? (
+                  <Text style={styles.brandNote} numberOfLines={1}>
+                    {card.note}
+                  </Text>
+                ) : null}
+              </View>
             </View>
-          </View>
 
-          <View style={styles.topActions}>
-            {brightnessSupported && (
-              <TouchableOpacity
-                style={[
-                  styles.iconPillBtn,
-                  brightnessBoosted && styles.iconPillBtnActive,
-                ]}
-                activeOpacity={0.85}
-                onPress={handleToggleBrightness}
-              >
-                <AppIcon
-                  name="brightness"
-                  size={16}
-                  color={
-                    brightnessBoosted ? "#090714" : KUPONGO_THEME.colors.textIvory
-                  }
-                />
-                <Text
-                  style={[
-                    styles.iconPillText,
-                    brightnessBoosted && { color: "#090714" },
+            <View style={styles.topActions}>
+              {brightnessSupported ? (
+                <PressableScale
+                  onPress={handleToggleBrightness}
+                  accessibilityLabel="Képernyőfényerő kapcsolása"
+                  contentStyle={[
+                    styles.iconPillBtn,
+                    brightnessBoosted && styles.iconPillBtnActive,
                   ]}
                 >
-                  {brightnessBoosted ? "Max" : "Fényerő"}
-                </Text>
-              </TouchableOpacity>
-            )}
+                  <AppIcon
+                    name="brightness"
+                    size={15}
+                    color={
+                      brightnessBoosted
+                        ? "#09090F"
+                        : KUPONGO_THEME.colors.textIvory
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.iconPillText,
+                      brightnessBoosted && styles.iconPillTextActive,
+                    ]}
+                  >
+                    {brightnessBoosted ? "Max" : "Fényerő"}
+                  </Text>
+                </PressableScale>
+              ) : null}
 
-            <TouchableOpacity
-              style={styles.closeBtn}
-              activeOpacity={0.85}
-              onPress={handleClose}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <AppIcon name="close" size={22} color={KUPONGO_THEME.colors.textIvory} />
-            </TouchableOpacity>
-          </View>
+              <PressableScale
+                haptic="light"
+                onPress={handleClose}
+                hitSlop={8}
+                accessibilityLabel="Kártyanézet bezárása"
+                contentStyle={styles.closeBtn}
+              >
+                <AppIcon
+                  name="close"
+                  size={19}
+                  color={KUPONGO_THEME.colors.textIvory}
+                />
+              </PressableScale>
+            </View>
+          </LiquidGlassView>
         </View>
 
-        {/* Pénztári nagy kontrasztú kártyanézet */}
+        {/* Pénztári nagy kontrasztú, változatlan eredeti kártyakép */}
         <View style={styles.viewerStage}>
           {resolvedUri ? (
             <View style={styles.highContrastCanvas}>
@@ -231,33 +244,49 @@ export const LoyaltyCardModal: React.FC<LoyaltyCardModalProps> = ({
             </View>
           ) : (
             <View style={styles.legacyFallbackBox}>
-              <AppIcon name="image" size={34} color={KUPONGO_THEME.colors.gold} />
-              <Text style={styles.legacyTitle}>Még nincs eredeti kártyakép feltöltve</Text>
+              <View style={styles.legacyIconWrap}>
+                <AppIcon
+                  name="image"
+                  size={28}
+                  color={KUPONGO_THEME.colors.gold}
+                />
+              </View>
+              <Text style={styles.legacyTitle}>
+                Nincs még eredeti kártyakép feltöltve
+              </Text>
               {card.cardNumber ? (
                 <View style={styles.legacyNumberBox}>
-                  <Text style={styles.legacyNumberLabel}>KORÁBBAN MENTETT KÁRTYASZÁM</Text>
-                  <Text style={styles.legacyNumberValue} selectable>
+                  <Text style={styles.legacyNumberLabel}>
+                    KORÁBBAN MENTETT KÁRTYASZÁM
+                  </Text>
+                  <Text
+                    style={[
+                      styles.legacyNumberValue,
+                      KUPONGO_THEME.typography.tabular,
+                    ]}
+                    selectable
+                  >
                     {card.cardNumber}
                   </Text>
                 </View>
               ) : null}
               <Text style={styles.legacyDesc}>
-                A Kupongo már nem generál szintetikus vonalkódot. Töltsd fel a kártya eredeti fotóját vagy képernyőképét a biztos pénztári leolvasáshoz!
+                A Kupongo soha nem generál hamis vonalkódot. Töltsd fel a kártya eredeti fotóját vagy képernyőképét a megbízható kasszai leolvasáshoz.
               </Text>
-              {onReplaceCard && (
-                <TouchableOpacity
-                  style={styles.uploadNowBtn}
-                  activeOpacity={0.88}
+              {onReplaceCard ? (
+                <PressableScale
+                  haptic="light"
                   onPress={() => {
                     handleClose().then(() => onReplaceCard(card));
                   }}
+                  contentStyle={styles.uploadNowBtn}
                 >
-                  <AppIcon name="image" size={18} color="#090714" />
+                  <AppIcon name="image" size={17} color="#09090F" />
                   <Text style={styles.uploadNowBtnText}>
                     Eredeti kártyakép feltöltése
                   </Text>
-                </TouchableOpacity>
-              )}
+                </PressableScale>
+              ) : null}
             </View>
           )}
         </View>
@@ -266,65 +295,75 @@ export const LoyaltyCardModal: React.FC<LoyaltyCardModalProps> = ({
         <View style={styles.footerBar}>
           <Text style={styles.scanTip}>
             {brightnessBoosted
-              ? "Maximális képernyőfényerő aktív — bezáráskor automatikusan visszaáll."
+              ? "Maximális fényerő aktív · bezáráskor visszaáll"
               : Platform.OS === "web"
-              ? "Tipp: pénztárnál állítsd magasra a telefon fényerejét a biztos leolvasáshoz."
-              : "Tartsd a telefon képernyőjét a kasszaolvasó elé."}
+                ? "Tipp: pénztárnál állítsd magasra a képernyő fényerejét."
+                : "Tartsd a képernyőt a pénztári olvasó elé."}
           </Text>
 
           <View style={styles.actionRow}>
-            {onReplaceCard && (
-              <TouchableOpacity
-                style={styles.secondaryBtn}
-                activeOpacity={0.86}
+            {onReplaceCard ? (
+              <PressableScale
+                haptic="selection"
                 onPress={() => {
                   handleClose().then(() => onReplaceCard(card));
                 }}
+                contentStyle={styles.secondaryBtn}
               >
-                <AppIcon name="edit" size={16} color={KUPONGO_THEME.colors.textIvory} />
+                <AppIcon
+                  name="edit"
+                  size={15}
+                  color={KUPONGO_THEME.colors.textIvory}
+                />
                 <Text style={styles.secondaryBtnText}>Csere</Text>
-              </TouchableOpacity>
-            )}
+              </PressableScale>
+            ) : null}
 
-            {onDeleteCard && (
-              <TouchableOpacity
-                style={[
-                  styles.secondaryBtn,
-                  confirmDelete && styles.deleteConfirmBtn,
-                ]}
-                activeOpacity={0.86}
+            {onDeleteCard ? (
+              <PressableScale
                 onPress={() => {
                   if (!confirmDelete) {
+                    hapticWarning();
                     setConfirmDelete(true);
                     return;
                   }
                   const cardId = card.id;
+                  hapticWarning();
                   handleClose().then(() => onDeleteCard(cardId));
                 }}
+                contentStyle={[
+                  styles.secondaryBtn,
+                  confirmDelete && styles.deleteConfirmBtn,
+                ]}
               >
                 <AppIcon
                   name="trash"
-                  size={16}
-                  color={confirmDelete ? "#FF89B0" : KUPONGO_THEME.colors.textDusk}
+                  size={15}
+                  color={
+                    confirmDelete
+                      ? KUPONGO_THEME.colors.hotPink
+                      : KUPONGO_THEME.colors.textDusk
+                  }
                 />
                 <Text
                   style={[
                     styles.secondaryBtnText,
-                    confirmDelete && { color: "#FF89B0" },
+                    confirmDelete && styles.deleteConfirmText,
                   ]}
                 >
-                  {confirmDelete ? "Törlés megerősítése" : "Törlés"}
+                  {confirmDelete ? "Törlés?" : "Törlés"}
                 </Text>
-              </TouchableOpacity>
-            )}
+              </PressableScale>
+            ) : null}
 
-            <TouchableOpacity
-              style={styles.doneBtn}
-              activeOpacity={0.88}
+            <PressableScale
+              haptic="light"
               onPress={handleClose}
+              style={styles.doneBtnWrap}
+              contentStyle={styles.doneBtn}
             >
-              <Text style={styles.doneBtnText}>Bezárás</Text>
-            </TouchableOpacity>
+              <Text style={styles.doneBtnText}>Kész</Text>
+            </PressableScale>
           </View>
         </View>
       </SafeAreaView>
@@ -335,17 +374,21 @@ export const LoyaltyCardModal: React.FC<LoyaltyCardModalProps> = ({
 const styles = StyleSheet.create({
   fullScreenRoot: {
     flex: 1,
-    backgroundColor: "#06050B",
+    backgroundColor: "#000000",
   },
-  topBar: {
+  topBarWrap: {
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  topGlassBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: KUPONGO_THEME.colors.borderSubtle,
-    gap: 12,
+    borderRadius: KUPONGO_THEME.radii.lg,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 10,
   },
   brandBlock: {
     flex: 1,
@@ -355,39 +398,40 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   brandDot: {
-    width: 12,
-    height: 12,
+    width: 11,
+    height: 11,
     borderRadius: 6,
+    flexShrink: 0,
   },
   brandTextCol: {
     flex: 1,
     minWidth: 0,
   },
   brandTitle: {
+    ...KUPONGO_THEME.typography.sectionTitle,
     color: KUPONGO_THEME.colors.textIvory,
-    fontSize: 18,
-    fontWeight: "800",
   },
   brandNote: {
+    ...KUPONGO_THEME.typography.footnote,
     color: KUPONGO_THEME.colors.textDusk,
-    fontSize: 12,
     marginTop: 1,
   },
   topActions: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    flexShrink: 0,
   },
   iconPillBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: KUPONGO_THEME.colors.bgElevated,
+    backgroundColor: KUPONGO_THEME.colors.neutralFill,
     borderWidth: 1,
     borderColor: KUPONGO_THEME.colors.borderStrong,
-    borderRadius: 999,
+    borderRadius: KUPONGO_THEME.radii.pill,
     paddingHorizontal: 11,
-    paddingVertical: 6,
+    paddingVertical: 7,
   },
   iconPillBtnActive: {
     backgroundColor: KUPONGO_THEME.colors.turquoise,
@@ -396,19 +440,24 @@ const styles = StyleSheet.create({
   iconPillText: {
     color: KUPONGO_THEME.colors.textIvory,
     fontSize: 12,
+    fontWeight: "600",
+  },
+  iconPillTextActive: {
+    color: "#09090F",
     fontWeight: "700",
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: KUPONGO_THEME.colors.bgElevated,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: KUPONGO_THEME.colors.neutralFillStrong,
     alignItems: "center",
     justifyContent: "center",
   },
   viewerStage: {
     flex: 1,
-    padding: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -416,8 +465,8 @@ const styles = StyleSheet.create({
     width: "100%",
     height: "100%",
     backgroundColor: "#FFFFFF",
-    borderRadius: 18,
-    padding: 14,
+    borderRadius: 22,
+    padding: 16,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -429,73 +478,76 @@ const styles = StyleSheet.create({
     width: "100%",
     backgroundColor: KUPONGO_THEME.colors.bgSurface,
     borderWidth: 1,
-    borderColor: KUPONGO_THEME.colors.borderGold,
-    borderRadius: 18,
-    padding: 22,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    borderRadius: 22,
+    padding: 24,
     alignItems: "center",
     gap: 12,
   },
+  legacyIconWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: KUPONGO_THEME.colors.warningBg,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   legacyTitle: {
+    ...KUPONGO_THEME.typography.sectionTitle,
     color: KUPONGO_THEME.colors.textIvory,
-    fontSize: 16,
-    fontWeight: "800",
     textAlign: "center",
   },
   legacyNumberBox: {
     backgroundColor: KUPONGO_THEME.colors.bgInset,
     borderWidth: 1,
     borderColor: KUPONGO_THEME.colors.borderSubtle,
-    borderRadius: 12,
+    borderRadius: KUPONGO_THEME.radii.md,
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 12,
     alignItems: "center",
     width: "100%",
   },
   legacyNumberLabel: {
+    ...KUPONGO_THEME.typography.eyebrow,
     color: KUPONGO_THEME.colors.textMuted,
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.7,
   },
   legacyNumberValue: {
     color: KUPONGO_THEME.colors.gold,
     fontSize: 22,
-    fontWeight: "800",
-    letterSpacing: 2,
+    fontWeight: "700",
+    letterSpacing: 1.6,
     marginTop: 4,
   },
   legacyDesc: {
+    ...KUPONGO_THEME.typography.subhead,
     color: KUPONGO_THEME.colors.textDusk,
-    fontSize: 13,
-    lineHeight: 19,
     textAlign: "center",
+    lineHeight: 19,
   },
   uploadNowBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     backgroundColor: KUPONGO_THEME.colors.turquoise,
-    borderRadius: 12,
-    paddingHorizontal: 16,
+    borderRadius: KUPONGO_THEME.radii.md,
+    paddingHorizontal: 18,
     paddingVertical: 12,
     marginTop: 4,
   },
   uploadNowBtnText: {
-    color: "#090714",
-    fontSize: 13,
-    fontWeight: "800",
+    color: "#09090F",
+    fontSize: 14,
+    fontWeight: "700",
   },
   footerBar: {
     paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingTop: 8,
     paddingBottom: 14,
-    borderTopWidth: 1,
-    borderTopColor: KUPONGO_THEME.colors.borderSubtle,
     gap: 10,
   },
   scanTip: {
+    ...KUPONGO_THEME.typography.footnote,
     color: KUPONGO_THEME.colors.textMuted,
-    fontSize: 12,
     textAlign: "center",
   },
   actionRow: {
@@ -508,33 +560,38 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    backgroundColor: KUPONGO_THEME.colors.bgElevated,
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
     borderWidth: 1,
     borderColor: KUPONGO_THEME.colors.borderSubtle,
-    borderRadius: 12,
+    borderRadius: KUPONGO_THEME.radii.md,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 13,
   },
   deleteConfirmBtn: {
-    borderColor: KUPONGO_THEME.colors.hotPink,
+    borderColor: KUPONGO_THEME.colors.borderPink,
     backgroundColor: KUPONGO_THEME.colors.dangerBg,
   },
   secondaryBtnText: {
     color: KUPONGO_THEME.colors.textIvory,
     fontSize: 13,
-    fontWeight: "700",
+    fontWeight: "600",
+  },
+  deleteConfirmText: {
+    color: KUPONGO_THEME.colors.hotPink,
+  },
+  doneBtnWrap: {
+    flex: 1,
   },
   doneBtn: {
-    flex: 1,
     backgroundColor: KUPONGO_THEME.colors.turquoise,
-    borderRadius: 12,
-    paddingVertical: 12,
+    borderRadius: KUPONGO_THEME.radii.md,
+    paddingVertical: 13,
     alignItems: "center",
     justifyContent: "center",
   },
   doneBtnText: {
-    color: "#090714",
-    fontSize: 14,
-    fontWeight: "800",
+    color: "#09090F",
+    fontSize: 15,
+    fontWeight: "700",
   },
 });

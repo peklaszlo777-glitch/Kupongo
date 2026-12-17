@@ -1,0 +1,26 @@
+import * as Haptics from "expo-haptics";
+import { Platform } from "react-native";
+
+/**
+ * Causal, restrained haptics matching Apple's Audio-Haptic guidelines.
+ * Safe no-op on web and unsupported devices.
+ */
+export function hapticSelection(): void {
+  if (Platform.OS === "web") return;
+  Haptics.selectionAsync().catch(() => {});
+}
+
+export function hapticLight(): void {
+  if (Platform.OS === "web") return;
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+}
+
+export function hapticSuccess(): void {
+  if (Platform.OS === "web") return;
+  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+}
+
+export function hapticWarning(): void {
+  if (Platform.OS === "web") return;
+  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+}

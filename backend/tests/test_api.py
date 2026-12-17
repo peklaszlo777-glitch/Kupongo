@@ -13,7 +13,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from db import init_db
-from main import app
+from main import app, reset_rate_limiter
 
 
 class KupongoApiTestCase(unittest.TestCase):
@@ -21,12 +21,18 @@ class KupongoApiTestCase(unittest.TestCase):
         self._tmpdir = tempfile.TemporaryDirectory()
         self._db_path = str(Path(self._tmpdir.name) / "test_kupongo.db")
         os.environ["KUPONGO_DB_PATH"] = self._db_path
+        os.environ["KUPONGO_ADMIN_KEY"] = "test-admin-secret-key"
+        os.environ.pop("KUPONGO_RATE_LIMIT_PER_MIN", None)
+        reset_rate_limiter()
         init_db(self._db_path)
         self.client = TestClient(app)
 
     def tearDown(self) -> None:
         self.client.close()
         os.environ.pop("KUPONGO_DB_PATH", None)
+        os.environ.pop("KUPONGO_ADMIN_KEY", None)
+        os.environ.pop("KUPONGO_RATE_LIMIT_PER_MIN", None)
+        reset_rate_limiter()
         self._tmpdir.cleanup()
 
     def test_1_health_endpoint_seeded_counts(self) -> None:
@@ -92,9 +98,11 @@ class KupongoApiTestCase(unittest.TestCase):
 
     def test_5_voting_updates_counts_status_warning_and_awards_xp(self) -> None:
         device_id = "dev-vote-tester"
+        headers = {"X-Device-Id": device_id}
         r1 = self.client.post(
             "/api/v1/online-coupons/on-1/vote",
             json={"worked": True, "device_id": device_id},
+            headers=headers,
         )
         self.assertEqual(r1.status_code, 200)
         self.assertEqual(r1.json()["coupon"]["works_count"], 149)
@@ -104,6 +112,7 @@ class KupongoApiTestCase(unittest.TestCase):
             r_bad = self.client.post(
                 "/api/v1/online-coupons/on-9/vote",
                 json={"worked": False, "device_id": device_id},
+                headers=headers,
             )
             self.assertEqual(r_bad.status_code, 200)
 
@@ -111,12 +120,13 @@ class KupongoApiTestCase(unittest.TestCase):
         self.assertLess(emag["trust_score"], 75)
         self.assertEqual(emag["status"], "warning")
 
-        stats = self.client.get(f"/api/v1/stats/{device_id}").json()
+        stats = self.client.get(f"/api/v1/stats/{device_id}", headers=headers).json()
         self.assertEqual(stats["votes_count"], 10)
         self.assertEqual(stats["xp"], 150)
 
     def test_6_community_coupon_creation_awards_50_xp(self) -> None:
         device_id = "dev-creator"
+        headers = {"X-Device-Id": device_id}
         res = self.client.post(
             "/api/v1/online-coupons",
             json={
@@ -129,6 +139,7 @@ class KupongoApiTestCase(unittest.TestCase):
                 "estimated_saving_huf": 3000,
                 "device_id": device_id,
             },
+            headers=headers,
         )
         self.assertEqual(res.status_code, 201)
         body = res.json()
@@ -136,11 +147,12 @@ class KupongoApiTestCase(unittest.TestCase):
         self.assertEqual(body["coupon"]["source"], "community")
         self.assertEqual(body["xp_awarded"], 50)
 
-        stats = self.client.get(f"/api/v1/stats/{device_id}").json()
+        stats = self.client.get(f"/api/v1/stats/{device_id}", headers=headers).json()
         self.assertEqual(stats["submissions_count"], 1)
         self.assertEqual(stats["xp"], 50)
 
     def test_7_dognet_feed_import_and_idempotent_upsert(self) -> None:
+        headers = {"X-Admin-Key": "test-admin-secret-key"}
         payload = {
             "network": "dognet",
             "items": [
@@ -157,14 +169,14 @@ class KupongoApiTestCase(unittest.TestCase):
                 }
             ],
         }
-        r1 = self.client.post("/api/v1/coupons/import-feed", json=payload)
+        r1 = self.client.post("/api/v1/coupons/import-feed", json=payload, headers=headers)
         self.assertEqual(r1.status_code, 200)
         self.assertEqual(r1.json()["inserted"], 1)
         self.assertEqual(r1.json()["updated"], 0)
         self.assertEqual(r1.json()["total"], 15)
 
         payload["items"][0]["title"] = "25% kedvezmény frissített Dognet ajánlat"
-        r2 = self.client.post("/api/v1/coupons/import-feed", json=payload)
+        r2 = self.client.post("/api/v1/coupons/import-feed", json=payload, headers=headers)
         self.assertEqual(r2.status_code, 200)
         self.assertEqual(r2.json()["inserted"], 0)
         self.assertEqual(r2.json()["updated"], 1)
@@ -172,7 +184,8 @@ class KupongoApiTestCase(unittest.TestCase):
 
     def test_8_redemptions_and_vice_rank_progression(self) -> None:
         device_id = "dev-vip"
-        initial = self.client.get(f"/api/v1/stats/{device_id}").json()
+        headers = {"X-Device-Id": device_id}
+        initial = self.client.get(f"/api/v1/stats/{device_id}", headers=headers).json()
         self.assertEqual(initial["xp"], 0)
         self.assertEqual(initial["rank"]["level"], 1)
         self.assertEqual(initial["rank"]["title"], "Utca Újonca")
@@ -187,6 +200,7 @@ class KupongoApiTestCase(unittest.TestCase):
                     "coupon_code": "ROSSPLUS20",
                     "saved_huf": 1600,
                 },
+                headers=headers,
             )
             self.assertEqual(r.status_code, 200)
 
@@ -226,6 +240,97 @@ class KupongoApiTestCase(unittest.TestCase):
         # Unknown store returns 404
         res_404 = self.client.get("/api/v1/wallet-pass/nonexistent")
         self.assertEqual(res_404.status_code, 404)
+
+    def test_10_admin_import_fails_closed_and_rejects_bad_key(self) -> None:
+        payload = {"network": "dognet", "items": []}
+
+        # Missing header -> 403
+        r_missing = self.client.post("/api/v1/coupons/import-feed", json=payload)
+        self.assertEqual(r_missing.status_code, 403)
+
+        # Wrong key -> 403
+        r_wrong = self.client.post(
+            "/api/v1/coupons/import-feed",
+            json=payload,
+            headers={"X-Admin-Key": "wrong-key"},
+        )
+        self.assertEqual(r_wrong.status_code, 403)
+
+        # Unconfigured KUPONGO_ADMIN_KEY -> fail-closed 503 (never open!)
+        os.environ.pop("KUPONGO_ADMIN_KEY", None)
+        r_unconfigured = self.client.post(
+            "/api/v1/coupons/import-feed",
+            json=payload,
+            headers={"X-Admin-Key": "anything"},
+        )
+        self.assertEqual(r_unconfigured.status_code, 503)
+
+    def test_11_idor_guard_blocks_cross_device_stats_and_redemptions(self) -> None:
+        # Without X-Device-Id -> 403
+        r_no_header = self.client.get("/api/v1/stats/device-alice")
+        self.assertEqual(r_no_header.status_code, 403)
+
+        # Bob trying to fetch Alice's stats -> 403
+        r_idor = self.client.get(
+            "/api/v1/stats/device-alice",
+            headers={"X-Device-Id": "device-bob"},
+        )
+        self.assertEqual(r_idor.status_code, 403)
+
+        # Bob trying to forge a redemption for Alice -> 403
+        r_forge = self.client.post(
+            "/api/v1/redemptions",
+            json={
+                "device_id": "device-alice",
+                "coupon_id": "sc-1",
+                "store_name": "Rossmann",
+                "coupon_code": "TEST",
+                "saved_huf": 1000,
+            },
+            headers={"X-Device-Id": "device-bob"},
+        )
+        self.assertEqual(r_forge.status_code, 403)
+
+        # Unreasonably large client-supplied saving -> 422
+        r_huge = self.client.post(
+            "/api/v1/redemptions",
+            json={
+                "device_id": "device-alice",
+                "coupon_id": "sc-1",
+                "store_name": "Rossmann",
+                "coupon_code": "TEST",
+                "saved_huf": 9_999_999,
+            },
+            headers={"X-Device-Id": "device-alice"},
+        )
+        self.assertEqual(r_huge.status_code, 422)
+
+    def test_12_rate_limit_and_cors_restrict_abuse(self) -> None:
+        os.environ["KUPONGO_RATE_LIMIT_PER_MIN"] = "2"
+        reset_rate_limiter()
+        headers = {"X-Device-Id": "dev-rate"}
+        for expected in (200, 200, 429):
+            res = self.client.post(
+                "/api/v1/online-coupons/on-1/vote",
+                json={"worked": True, "device_id": "dev-rate"},
+                headers=headers,
+            )
+            self.assertEqual(res.status_code, expected)
+
+        # Allowed origin receives CORS header; untrusted origin does not
+        allowed = self.client.get(
+            "/health",
+            headers={"Origin": "https://peklaszlo777-glitch.github.io"},
+        )
+        self.assertEqual(
+            allowed.headers.get("access-control-allow-origin"),
+            "https://peklaszlo777-glitch.github.io",
+        )
+        untrusted = self.client.get(
+            "/health",
+            headers={"Origin": "https://evil.example.com"},
+        )
+        self.assertIsNone(untrusted.headers.get("access-control-allow-origin"))
 
 
 if __name__ == "__main__":

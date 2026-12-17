@@ -1,15 +1,12 @@
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
-import { LinearGradient } from "expo-linear-gradient";
 import React, { useState } from "react";
 import {
   Linking,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 
@@ -18,7 +15,10 @@ import {
   setupWatchNotificationCategories,
   WebPositionResult,
 } from "../services/geofenceService";
-import { GTA6_THEME } from "../theme/gta6Theme";
+import { hapticSuccess } from "../services/hapticsService";
+import { KUPONGO_THEME } from "../theme/gta6Theme";
+import { AppIcon } from "./AppIcon";
+import { AppleSheet, PressableScale } from "./AppleUI";
 
 const PRIVACY_POLICY_URL =
   "https://peklaszlo777-glitch.github.io/Kupongo/privacy.html";
@@ -55,8 +55,9 @@ export const PermissionOnboardingModal: React.FC<
     try {
       const coords = await getWebBrowserPosition();
       setFgOk(true);
+      hapticSuccess();
       setStatusMsg(
-        `GPS megvan ✓ (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)})`
+        `GPS megvan (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)})`
       );
       onComplete({
         foreground: true,
@@ -68,7 +69,7 @@ export const PermissionOnboardingModal: React.FC<
       setStatusMsg(
         err instanceof Error
           ? err.message
-          : "Engedélyezd a helymeghatározást a böngészőben, majd próbáld újra!"
+          : "Engedélyezd a helymeghatározást a böngészőben, majd próbáld újra."
       );
     } finally {
       setBusy(false);
@@ -85,9 +86,10 @@ export const PermissionOnboardingModal: React.FC<
       const fg = await Location.requestForegroundPermissionsAsync();
       const granted = fg.status === "granted";
       setFgOk(granted);
+      if (granted) hapticSuccess();
       setStatusMsg(
         granted
-          ? "1/3 Előtér helymeghatározás engedélyezve ✓"
+          ? "1/3 Előtér helymeghatározás engedélyezve"
           : "A helymeghatározás szükséges a közeli üzletek listázásához."
       );
     } catch {
@@ -103,7 +105,9 @@ export const PermissionOnboardingModal: React.FC<
       if (!fgOk) {
         const fg = await Location.requestForegroundPermissionsAsync();
         if (fg.status !== "granted") {
-          setStatusMsg("Előbb az 1. lépésben engedélyezd a helymeghatározást!");
+          setStatusMsg(
+            "Előbb az 1. lépésben engedélyezd a helymeghatározást."
+          );
           setBusy(false);
           return;
         }
@@ -112,13 +116,16 @@ export const PermissionOnboardingModal: React.FC<
       const bg = await Location.requestBackgroundPermissionsAsync();
       const granted = bg.status === "granted";
       setBgOk(granted);
+      if (granted) hapticSuccess();
       setStatusMsg(
         granted
-          ? "2/3 Háttér-radar (18 közeli boltzóna) aktív ✓"
+          ? "2/3 Háttér-radar (18 közeli boltzóna) aktív"
           : "A zsebben lévő jelzéshez válaszd az „Engedélyezés mindig” opciót a rendszerablakban."
       );
     } catch {
-      setStatusMsg("A háttér-helymeghatározás a telefon beállításaiban is módosítható.");
+      setStatusMsg(
+        "A háttér-helymeghatározás a telefon beállításaiban is módosítható."
+      );
     } finally {
       setBusy(false);
     }
@@ -141,9 +148,10 @@ export const PermissionOnboardingModal: React.FC<
       const granted = n.status === "granted";
       setNotifOk(granted);
       await setupWatchNotificationCategories();
+      if (granted) hapticSuccess();
       setStatusMsg(
         granted
-          ? "3/3 Telefon + Okosóra riasztások aktiválva ✓"
+          ? "3/3 Telefon és okosóra értesítések aktiválva"
           : "Értesítések nélkül csak az app megnyitásával látod a kuponokat."
       );
       onComplete({
@@ -159,320 +167,395 @@ export const PermissionOnboardingModal: React.FC<
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onSkipDemo}>
-      <View style={styles.backdrop}>
-        <View style={styles.sheet}>
-          <LinearGradient
-            colors={GTA6_THEME.gradients.sunsetHeader}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.header}
-          >
-            <Text style={styles.chip}>
-              {isWeb ? "VALÓDI BÖNGÉSZŐS GPS" : "HELYALAPÚ KUPONRADAR"}
-            </Text>
-            <Text style={styles.title}>
-              {isWeb ? "Valódi GPS & Közeli Boltok" : "Pláza-radar & Okosóra Aktiválás"}
-            </Text>
-            <Text style={styles.subtitle}>
-              {isWeb
-                ? "Kapcsold be a telefonod valós GPS-ét, és a Kupongo megkeresi a közeledben lévő igazi boltokat!"
-                : "Állítsd be a közeli kuponkeresést és a csuklón megjelenő bolti figyelmeztetéseket."}
-            </Text>
-          </LinearGradient>
-
-          <ScrollView contentContainerStyle={styles.body}>
-            {!isWeb && (
-              <View style={styles.disclosureBox}>
-                <Text style={styles.disclosureTitle}>
-                  Kiemelt adatkezelési tájékoztató (Helyadatok)
-                </Text>
-                <Text style={styles.disclosureText}>
-                  A Kupongo hozzáfér a helyadataidhoz, és az alábbi funkciókhoz{" "}
-                  <Text style={styles.disclosureBold}>
-                    a háttérben akkor is használja a tartózkodási helyedet, amikor az alkalmazás be van zárva vagy nincs használatban
-                  </Text>
-                  :{"\n"}• közeli magyarországi üzletek és plázák azonosítása,{"\n"}• automatikus kupon- és törzsvásárlói figyelmeztetés küldése boltzónába lépéskor (telefonon és Wear OS okosórán).{"\n"}A helyadatokat nem adjuk el, és hirdetési célra nem használjuk.
-                </Text>
-                <TouchableOpacity onPress={handleOpenPrivacy} style={styles.privacyLinkBtn}>
-                  <Text style={styles.privacyLinkText}>
-                    🔒 Adatvédelmi tájékoztató megnyitása ↗
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {isWeb ? (
-              <View style={[styles.stepCard, fgOk && styles.stepCardDone]}>
-                <View style={styles.stepTop}>
-                  <Text style={styles.stepNum}>VALÓDI POZÍCIÓ</Text>
-                  <Text style={styles.stepStatus}>
-                    {fgOk ? "AKTÍV ✓" : "Safari / Chrome GPS"}
-                  </Text>
-                </View>
-                <Text style={styles.stepTitle}>
-                  Környező igazi boltok betöltése bárhol
-                </Text>
-                <Text style={styles.stepDesc}>
-                  1 koppintással engedélyezd a helyadatokat, és máris látod a körülötted lévő valódi üzleteket és kuponjaikat.
-                </Text>
-                <TouchableOpacity
-                  disabled={busy}
-                  style={styles.finalBtn}
-                  onPress={handleWebStartLiveGps}
-                >
-                  <Text style={styles.finalBtnText}>
-                    {busy ? "GPS lekérése..." : "📍 Valódi GPS indítása most"}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <>
-                {/* 1. Lépés */}
-                <View style={[styles.stepCard, fgOk && styles.stepCardDone]}>
-                  <View style={styles.stepTop}>
-                    <Text style={styles.stepNum}>1. LÉPÉS</Text>
-                    <Text style={styles.stepStatus}>
-                      {fgOk ? "ENGEDÉLYEZVE ✓" : "Előtér hely"}
-                    </Text>
-                  </View>
-                  <Text style={styles.stepTitle}>Közeli magyar üzletek felderítése</Text>
-                  <Text style={styles.stepDesc}>
-                    A helyadataidat ahhoz használjuk, hogy megtaláljuk a hozzád legközelebbi üzleteket és plázákat.
-                  </Text>
-                  <TouchableOpacity
-                    disabled={busy}
-                    style={[styles.stepBtn, fgOk && styles.stepBtnDone]}
-                    onPress={handleStep1Foreground}
-                  >
-                    <Text style={styles.stepBtnText}>
-                      {fgOk ? "1/3 Rendben ✓" : "Használat közben engedélyezem"}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {/* 2. Lépés */}
-                <View style={[styles.stepCard, bgOk && styles.stepCardDone]}>
-                  <View style={styles.stepTop}>
-                    <Text style={styles.stepNum}>2. LÉPÉS (OPCIONÁLIS)</Text>
-                    <Text style={styles.stepStatus}>
-                      {bgOk ? "ENGEDÉLYEZVE ✓" : "Háttér-helyadatok"}
-                    </Text>
-                  </View>
-                  <Text style={styles.stepTitle}>Automatikus jelzés zárt alkalmazásnál is</Text>
-                  <Text style={styles.stepDesc}>
-                    Ha engedélyezed a háttérben történő helyhozzáférést („Mindig”), az app zárt állapotban is figyelheti a 18 legközelebbi üzletzónát.
-                  </Text>
-                  <TouchableOpacity
-                    disabled={busy}
-                    style={[styles.stepBtn, bgOk && styles.stepBtnDone]}
-                    onPress={handleStep2Background}
-                  >
-                    <Text style={styles.stepBtnText}>
-                      {bgOk ? "2/3 Háttér aktív ✓" : "Háttér-radar engedélyezése"}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {/* 3. Lépés */}
-                <View style={[styles.stepCard, notifOk && styles.stepCardDone]}>
-                  <View style={styles.stepTop}>
-                    <Text style={styles.stepNum}>3. LÉPÉS</Text>
-                    <Text style={styles.stepStatus}>
-                      {notifOk ? "AKTÍV ✓" : "Telefon & Óra"}
-                    </Text>
-                  </View>
-                  <Text style={styles.stepTitle}>Értesítések telefonon és Wear OS okosórán</Text>
-                  <Text style={styles.stepDesc}>
-                    Üzletbe érkezéskor megjeleníti a kuponkedvezményt és a gyors beváltási gombokat a csuklódon is.
-                  </Text>
-                  <TouchableOpacity
-                    disabled={busy}
-                    style={styles.finalBtn}
-                    onPress={handleStep3Notifications}
-                  >
-                    <Text style={styles.finalBtnText}>
-                      Értesítések bekapcsolása &amp; Indítás
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </>
-            )}
-
-            {Boolean(statusMsg) && (
-              <Text style={styles.statusFeedback}>{statusMsg}</Text>
-            )}
-
-            <TouchableOpacity
-              style={styles.skipBtn}
-              onPress={() => {
-                if (fgOk) {
-                  onComplete({
-                    foreground: true,
-                    background: bgOk,
-                    notifications: notifOk,
-                  });
-                } else {
-                  onSkipDemo();
-                }
-              }}
-            >
-              <Text style={styles.skipText}>
-                {fgOk
-                  ? "Tovább az élő Radarhoz →"
-                  : "Kihagyás — böngészés GPS nélkül"}
-              </Text>
-            </TouchableOpacity>
-          </ScrollView>
+    <AppleSheet visible={visible} onClose={onSkipDemo} maxHeightPct="90%">
+      <View style={styles.header}>
+        <View style={styles.headerBadge}>
+          <AppIcon
+            name="location"
+            size={18}
+            color={KUPONGO_THEME.colors.turquoise}
+          />
+        </View>
+        <View style={styles.headerText}>
+          <Text style={styles.eyebrow}>
+            {isWeb ? "VALÓDI BÖNGÉSZŐS GPS" : "HELYALAPÚ KUPONRADAR"}
+          </Text>
+          <Text style={styles.title}>
+            {isWeb ? "Közeli üzletek élő GPS-szel" : "Radar és értesítések"}
+          </Text>
         </View>
       </View>
-    </Modal>
+
+      <ScrollView
+        contentContainerStyle={styles.body}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text style={styles.subtitle}>
+          {isWeb
+            ? "A Kupongo megmutatja, milyen kedvezményed és hűségkártyád hasznos ott, ahol éppen vásárolsz."
+            : "Állítsd be a közeli üzletkeresést és a kártya-előkészítő értesítéseket telefonra és okosórára."}
+        </Text>
+
+        {!isWeb ? (
+          <View style={styles.disclosureBox}>
+            <View style={styles.disclosureHeader}>
+              <AppIcon
+                name="shield"
+                size={15}
+                color={KUPONGO_THEME.colors.turquoise}
+              />
+              <Text style={styles.disclosureTitle}>
+                Kiemelt adatkezelési tájékoztató (Helyadatok)
+              </Text>
+            </View>
+            <Text style={styles.disclosureText}>
+              A Kupongo hozzáfér a helyadataidhoz, és az alábbi funkciókhoz{" "}
+              <Text style={styles.disclosureBold}>
+                a háttérben akkor is használja a tartózkodási helyedet, amikor az alkalmazás be van zárva vagy nincs használatban
+              </Text>
+              :{"\n"}• közeli magyarországi üzletek és plázák azonosítása,{"\n"}• automatikus kupon- és törzsvásárlói figyelmeztetés küldése boltzónába lépéskor (telefonon és Wear OS okosórán).{"\n"}A helyadatokat nem adjuk el, és hirdetési célra nem használjuk.
+            </Text>
+            <PressableScale
+              haptic="selection"
+              onPress={handleOpenPrivacy}
+              contentStyle={styles.privacyLinkBtn}
+            >
+              <AppIcon
+                name="lock"
+                size={13}
+                color={KUPONGO_THEME.colors.turquoise}
+              />
+              <Text style={styles.privacyLinkText}>
+                Adatvédelmi tájékoztató megnyitása
+              </Text>
+              <AppIcon
+                name="external"
+                size={13}
+                color={KUPONGO_THEME.colors.turquoise}
+              />
+            </PressableScale>
+          </View>
+        ) : null}
+
+        {isWeb ? (
+          <View style={[styles.stepCard, fgOk && styles.stepCardDone]}>
+            <View style={styles.stepTop}>
+              <Text style={styles.stepNum}>VALÓDI POZÍCIÓ</Text>
+              <Text style={styles.stepStatus}>
+                {fgOk ? "Aktív" : "Böngésző GPS"}
+              </Text>
+            </View>
+            <Text style={styles.stepTitle}>
+              Környező valódi üzletek betöltése
+            </Text>
+            <Text style={styles.stepDesc}>
+              Egy koppintással engedélyezd a helyadatokat, és máris látod a körülötted lévő üzleteket és kuponjaikat.
+            </Text>
+            <PressableScale
+              disabled={busy}
+              haptic="light"
+              onPress={handleWebStartLiveGps}
+              contentStyle={styles.primaryBtn}
+            >
+              <AppIcon name="navigate" size={16} color="#09090F" />
+              <Text style={styles.primaryBtnText}>
+                {busy ? "GPS lekérése…" : "Valódi GPS indítása"}
+              </Text>
+            </PressableScale>
+          </View>
+        ) : (
+          <>
+            <View style={[styles.stepCard, fgOk && styles.stepCardDone]}>
+              <View style={styles.stepTop}>
+                <Text style={styles.stepNum}>1. LÉPÉS</Text>
+                <Text style={styles.stepStatus}>
+                  {fgOk ? "Engedélyezve" : "Előtér hely"}
+                </Text>
+              </View>
+              <Text style={styles.stepTitle}>Közeli üzletek felderítése</Text>
+              <Text style={styles.stepDesc}>
+                A helyadataidat ahhoz használjuk, hogy megtaláljuk a hozzád legközelebbi üzleteket és plázákat.
+              </Text>
+              <PressableScale
+                disabled={busy}
+                haptic="light"
+                onPress={handleStep1Foreground}
+                contentStyle={[styles.stepBtn, fgOk && styles.stepBtnDone]}
+              >
+                {fgOk ? (
+                  <AppIcon
+                    name="check"
+                    size={15}
+                    color={KUPONGO_THEME.colors.turquoise}
+                  />
+                ) : null}
+                <Text
+                  style={[
+                    styles.stepBtnText,
+                    fgOk && styles.stepBtnTextDone,
+                  ]}
+                >
+                  {fgOk ? "1/3 Rendben" : "Használat közben engedélyezem"}
+                </Text>
+              </PressableScale>
+            </View>
+
+            <View style={[styles.stepCard, bgOk && styles.stepCardDone]}>
+              <View style={styles.stepTop}>
+                <Text style={styles.stepNum}>2. LÉPÉS · OPCIONÁLIS</Text>
+                <Text style={styles.stepStatus}>
+                  {bgOk ? "Engedélyezve" : "Háttér-helyadatok"}
+                </Text>
+              </View>
+              <Text style={styles.stepTitle}>
+                Érkezési jelzés zárt alkalmazásnál is
+              </Text>
+              <Text style={styles.stepDesc}>
+                Ha engedélyezed a háttérben történő helyhozzáférést („Mindig”), az app zárt állapotban is figyelheti a közeli üzletzónákat.
+              </Text>
+              <PressableScale
+                disabled={busy}
+                haptic="light"
+                onPress={handleStep2Background}
+                contentStyle={[styles.stepBtn, bgOk && styles.stepBtnDone]}
+              >
+                {bgOk ? (
+                  <AppIcon
+                    name="check"
+                    size={15}
+                    color={KUPONGO_THEME.colors.turquoise}
+                  />
+                ) : null}
+                <Text
+                  style={[
+                    styles.stepBtnText,
+                    bgOk && styles.stepBtnTextDone,
+                  ]}
+                >
+                  {bgOk ? "2/3 Háttér aktív" : "Háttér-radar engedélyezése"}
+                </Text>
+              </PressableScale>
+            </View>
+
+            <View style={[styles.stepCard, notifOk && styles.stepCardDone]}>
+              <View style={styles.stepTop}>
+                <Text style={styles.stepNum}>3. LÉPÉS</Text>
+                <Text style={styles.stepStatus}>
+                  {notifOk ? "Aktív" : "Telefon és óra"}
+                </Text>
+              </View>
+              <Text style={styles.stepTitle}>
+                Értesítések telefonon és okosórán
+              </Text>
+              <Text style={styles.stepDesc}>
+                Üzletbe érkezéskor előkészíti a kedvezményt és a megfelelő hűségkártyát a csuklódon is.
+              </Text>
+              <PressableScale
+                disabled={busy}
+                haptic="light"
+                onPress={handleStep3Notifications}
+                contentStyle={styles.primaryBtn}
+              >
+                <AppIcon name="bell" size={16} color="#09090F" />
+                <Text style={styles.primaryBtnText}>
+                  Értesítések bekapcsolása és indítás
+                </Text>
+              </PressableScale>
+            </View>
+          </>
+        )}
+
+        {Boolean(statusMsg) ? (
+          <Text style={styles.statusFeedback}>{statusMsg}</Text>
+        ) : null}
+
+        <PressableScale
+          haptic="selection"
+          onPress={() => {
+            if (fgOk) {
+              onComplete({
+                foreground: true,
+                background: bgOk,
+                notifications: notifOk,
+              });
+            } else {
+              onSkipDemo();
+            }
+          }}
+          contentStyle={styles.skipBtn}
+        >
+          <Text style={styles.skipText}>
+            {fgOk
+              ? "Tovább az élő Radarhoz"
+              : "Kihagyás — böngészés GPS nélkül"}
+          </Text>
+        </PressableScale>
+      </ScrollView>
+    </AppleSheet>
   );
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(9, 7, 20, 0.88)",
-    justifyContent: "center",
-    padding: 16,
-  },
-  sheet: {
-    backgroundColor: GTA6_THEME.colors.bgMidnight,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    maxHeight: "90%",
-    overflow: "hidden",
-  },
   header: {
-    padding: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingTop: 4,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: KUPONGO_THEME.colors.borderSubtle,
   },
-  chip: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 0.8,
+  headerBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: KUPONGO_THEME.colors.successBg,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  headerText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  eyebrow: {
+    ...KUPONGO_THEME.typography.eyebrow,
+    color: KUPONGO_THEME.colors.turquoise,
   },
   title: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 20,
-    fontWeight: "900",
-    marginTop: 4,
-  },
-  subtitle: {
-    color: "rgba(255, 247, 250, 0.88)",
-    fontSize: 12,
-    marginTop: 4,
-    lineHeight: 17,
+    ...KUPONGO_THEME.typography.title2,
+    color: KUPONGO_THEME.colors.textIvory,
+    marginTop: 2,
   },
   body: {
-    padding: 14,
-    gap: 10,
+    padding: 18,
+    paddingBottom: 28,
+    gap: 12,
+  },
+  subtitle: {
+    ...KUPONGO_THEME.typography.subhead,
+    color: KUPONGO_THEME.colors.textDusk,
+    lineHeight: 19,
   },
   disclosureBox: {
-    backgroundColor: "rgba(31, 214, 198, 0.08)",
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    borderRadius: 14,
-    padding: 12,
-    gap: 6,
+    borderColor: KUPONGO_THEME.colors.borderTurquoise,
+    borderRadius: KUPONGO_THEME.radii.lg,
+    padding: 14,
+    gap: 8,
+  },
+  disclosureHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
   },
   disclosureTitle: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 12,
-    fontWeight: "900",
+    ...KUPONGO_THEME.typography.subhead,
+    color: KUPONGO_THEME.colors.turquoise,
+    fontWeight: "700",
+    flex: 1,
   },
   disclosureText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 12,
-    lineHeight: 17,
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textDusk,
+    lineHeight: 18,
   },
   disclosureBold: {
-    fontWeight: "900",
-    color: GTA6_THEME.colors.gold,
+    fontWeight: "700",
+    color: KUPONGO_THEME.colors.textIvory,
   },
   privacyLinkBtn: {
-    marginTop: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     alignSelf: "flex-start",
     paddingVertical: 4,
   },
   privacyLinkText: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 12,
-    fontWeight: "800",
-    textDecorationLine: "underline",
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.turquoise,
+    fontWeight: "600",
   },
   stepCard: {
-    backgroundColor: GTA6_THEME.colors.bgTwilight,
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
-    borderRadius: 14,
-    padding: 12,
-    gap: 6,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    borderRadius: KUPONGO_THEME.radii.lg,
+    padding: 14,
+    gap: 7,
   },
   stepCardDone: {
-    borderColor: GTA6_THEME.colors.turquoise,
+    borderColor: KUPONGO_THEME.colors.borderTurquoise,
   },
   stepTop: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 8,
   },
   stepNum: {
-    color: GTA6_THEME.colors.gold,
-    fontSize: 10,
-    fontWeight: "900",
+    ...KUPONGO_THEME.typography.eyebrow,
+    color: KUPONGO_THEME.colors.gold,
   },
   stepStatus: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 10,
-    fontWeight: "800",
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.turquoise,
+    fontWeight: "600",
   },
   stepTitle: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 14,
-    fontWeight: "800",
+    ...KUPONGO_THEME.typography.cardTitle,
+    color: KUPONGO_THEME.colors.textIvory,
   },
   stepDesc: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 12,
-    lineHeight: 17,
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textDusk,
+    lineHeight: 18,
   },
   stepBtn: {
-    backgroundColor: GTA6_THEME.colors.bgElevated,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderPink,
-    borderRadius: 9,
-    paddingVertical: 9,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: KUPONGO_THEME.colors.bgElevated,
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderStrong,
+    borderRadius: KUPONGO_THEME.radii.md,
+    paddingVertical: 11,
     marginTop: 4,
   },
   stepBtnDone: {
-    borderColor: GTA6_THEME.colors.turquoise,
-    backgroundColor: GTA6_THEME.colors.successBg,
+    borderColor: KUPONGO_THEME.colors.borderTurquoise,
+    backgroundColor: KUPONGO_THEME.colors.successBg,
   },
   stepBtnText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 12,
-    fontWeight: "800",
+    color: KUPONGO_THEME.colors.textIvory,
+    fontSize: 13,
+    fontWeight: "600",
   },
-  finalBtn: {
-    backgroundColor: GTA6_THEME.colors.turquoise,
-    borderRadius: 10,
-    paddingVertical: 11,
+  stepBtnTextDone: {
+    color: KUPONGO_THEME.colors.turquoise,
+  },
+  primaryBtn: {
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: KUPONGO_THEME.colors.turquoise,
+    borderRadius: KUPONGO_THEME.radii.md,
+    paddingVertical: 13,
     marginTop: 4,
   },
-  finalBtnText: {
-    color: "#090714",
-    fontSize: 13,
-    fontWeight: "900",
+  primaryBtnText: {
+    color: "#09090F",
+    fontSize: 14,
+    fontWeight: "700",
   },
   statusFeedback: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 12,
-    fontWeight: "700",
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.turquoise,
+    fontWeight: "600",
     textAlign: "center",
   },
   skipBtn: {
@@ -480,9 +563,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   skipText: {
-    color: GTA6_THEME.colors.textMuted,
-    fontSize: 12,
-    fontWeight: "700",
-    textDecorationLine: "underline",
+    ...KUPONGO_THEME.typography.subhead,
+    color: KUPONGO_THEME.colors.textMuted,
+    fontWeight: "600",
   },
 });

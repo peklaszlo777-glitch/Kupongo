@@ -1,0 +1,59 @@
+name: Kupongo CI & Playwright Checks
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install JS dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Targeted logic & backup regression checks
+        run: node scripts/targeted-regression-checks.cjs
+
+      - name: Backend API & security unit tests
+        run: |
+          python3 -m pip install --quiet -r backend/requirements.txt
+          python3 -m unittest discover -s backend/tests -v
+
+      - name: Export Web PWA for Playwright smoke test
+        run: npx expo export --platform web
+
+      - name: Run Playwright 5-screen mobile smoke & screenshot tests
+        run: |
+          python3 -m pip install --quiet playwright
+          python3 -m playwright install chromium --with-deps
+          python3 scripts/playwright_smoke.py --dist dist --out playwright-screenshots
+
+      - name: Upload Playwright screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kupongo-playwright-screenshots
+          path: playwright-screenshots
+          retention-days: 14

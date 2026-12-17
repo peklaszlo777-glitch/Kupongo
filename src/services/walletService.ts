@@ -123,11 +123,22 @@ function deriveBrandMeta(brandName: string, accentHex?: string, note?: string) {
 }
 
 function normalizeLoadedCard(raw: Partial<LoyaltyCard>, idx: number): LoyaltyCard | null {
-  const brandName = (raw.brandName || "").trim();
-  if (!brandName) return null;
+  const rawBrandName = (raw.brandName || "").trim();
+  if (!rawBrandName) return null;
+  const isLegacyCbaPrima =
+    normalizeMatchText(rawBrandName) === "pontmaster cba prima";
+  const brandName = isLegacyCbaPrima ? "PontMaster (Príma)" : rawBrandName;
   const meta = deriveBrandMeta(brandName, raw.accentHex, raw.note);
   const existingKeywords = Array.isArray(raw.matchKeywords)
-    ? raw.matchKeywords.filter((k): k is string => typeof k === "string" && k.trim().length > 0)
+    ? raw.matchKeywords
+        .filter((k): k is string => typeof k === "string" && k.trim().length > 0)
+        .filter((k) => {
+          if (!isLegacyCbaPrima && !normalizeMatchText(brandName).includes("prima") && !normalizeMatchText(brandName).includes("pontmaster")) {
+            return true;
+          }
+          const norm = normalizeMatchText(k);
+          return norm !== "cba" && norm !== "pontmaster cba prima";
+        })
     : [];
 
   return {

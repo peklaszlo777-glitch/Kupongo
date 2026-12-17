@@ -1,72 +1,107 @@
+import { Platform } from "react-native";
+
 export const KUPONGO_THEME = {
   colors: {
-    bgMidnight: "#090811",
-    bgTwilight: "#121121",
-    bgSurface: "#161529",
-    bgElevated: "#1E1C34",
-    bgGlass: "rgba(18, 17, 33, 0.94)",
-    bgInset: "#0D0C18",
-    coral: "#D9786C",
-    hotPink: "#D44682",
-    magenta: "#E05297",
-    neonViolet: "#7C4DCC",
-    purpleDeep: "#251B42",
-    gold: "#D9B166",
-    turquoise: "#3FD0B8",
-    mint: "#5EEAD4",
-    textIvory: "#F6F4FA",
-    textDusk: "#B0ACC6",
-    textMuted: "#797592",
-    borderSubtle: "rgba(246, 244, 250, 0.08)",
-    borderStrong: "rgba(246, 244, 250, 0.14)",
-    borderPink: "rgba(212, 70, 130, 0.34)",
-    borderTurquoise: "rgba(63, 208, 184, 0.32)",
-    borderGold: "rgba(217, 177, 102, 0.32)",
-    successBg: "rgba(63, 208, 184, 0.11)",
-    warningBg: "rgba(217, 177, 102, 0.12)",
-    dangerBg: "rgba(212, 70, 130, 0.13)",
+    // Calm Apple dark obsidian surfaces (neutral midnight slate)
+    bgMidnight: "#09090F",
+    bgTwilight: "#111119",
+    bgSurface: "#14141D",
+    bgElevated: "#1C1C28",
+    bgGlass: "rgba(22, 22, 32, 0.78)",
+    bgGlassControl: "rgba(28, 28, 40, 0.80)",
+    bgGlassOpaque: "rgba(20, 20, 29, 0.96)",
+    bgInset: "#0E0E16",
+
+    // Refined Kupongo brand accents (restrained magenta-rose + luminous turquoise + warm gold)
+    coral: "#E56E6E",
+    hotPink: "#DC4E87",
+    magenta: "#E56396",
+    neonViolet: "#8568D9",
+    purpleDeep: "#221D36",
+    gold: "#E0B866",
+    turquoise: "#36D5BE",
+    mint: "#6AEAD6",
+
+    // Apple-style label vibrancy hierarchy
+    textIvory: "#F5F5F9",
+    textDusk: "#A4A3B5",
+    textMuted: "#6E6D82",
+
+    // Hairline separators & subtle material rims
+    borderSubtle: "rgba(255, 255, 255, 0.08)",
+    borderStrong: "rgba(255, 255, 255, 0.14)",
+    glassHighlight: "rgba(255, 255, 255, 0.16)",
+    borderPink: "rgba(220, 78, 135, 0.30)",
+    borderTurquoise: "rgba(54, 213, 190, 0.28)",
+    borderGold: "rgba(224, 184, 102, 0.30)",
+
+    // Tinted semantic fills (soft, never harsh neon)
+    successBg: "rgba(54, 213, 190, 0.12)",
+    warningBg: "rgba(224, 184, 102, 0.13)",
+    dangerBg: "rgba(220, 78, 135, 0.13)",
+    neutralFill: "rgba(255, 255, 255, 0.06)",
+    neutralFillStrong: "rgba(255, 255, 255, 0.11)",
   },
+
   gradients: {
-    sunsetHeader: ["#2A173B", "#1A122B", "#0E0D1A"] as const,
-    brandAccent: ["#D44682", "#A93A8E"] as const,
-    hotDeal: ["#D44682", "#DF647D"] as const,
-    viceTurquoise: ["#3FD0B8", "#2B9B9E"] as const,
-    tabActive: ["#D44682", "#B83D7C"] as const,
-    radarGlass: ["#151428", "#101122", "#0B121D"] as const,
-    storeAvatarHot: ["#B84479", "#5C3591"] as const,
-    storeAvatarEmpty: ["#25263D", "#17182B"] as const,
-    noCoupon: ["#212238", "#151627"] as const,
+    sunsetHeader: ["#191624", "#12121C", "#09090F"] as const,
+    brandAccent: ["#DC4E87", "#B84075"] as const,
+    hotDeal: ["#DC4E87", "#C8437A"] as const,
+    viceTurquoise: ["#36D5BE", "#27A89A"] as const,
+    tabActive: ["#DC4E87", "#C04277"] as const,
+    radarGlass: ["#151520", "#11121B", "#0E131B"] as const,
+    storeAvatarHot: ["#321B2A", "#221728"] as const,
+    storeAvatarEmpty: ["#1D1E2A", "#151621"] as const,
+    noCoupon: ["#181822", "#12121B"] as const,
+    scrollEdgeTop: ["rgba(9, 9, 15, 0.94)", "rgba(9, 9, 15, 0)"] as const,
+    scrollEdgeBottom: ["rgba(9, 9, 15, 0)", "rgba(9, 9, 15, 0.92)"] as const,
   },
+
   shadows: {
     subtleCard: {
-      shadowColor: "#04030A",
+      shadowColor: "#000000",
       shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.25,
-      shadowRadius: 10,
-      elevation: 4,
+      shadowOpacity: 0.22,
+      shadowRadius: 12,
+      elevation: 3,
+    },
+    floatingGlass: {
+      shadowColor: "#000000",
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: 0.42,
+      shadowRadius: 24,
+      elevation: 10,
+    },
+    sheetShadow: {
+      shadowColor: "#000000",
+      shadowOffset: { width: 0, height: -8 },
+      shadowOpacity: 0.45,
+      shadowRadius: 24,
+      elevation: 16,
     },
     glowPink: {
-      shadowColor: "#D44682",
-      shadowOffset: { width: 0, height: 3 },
-      shadowOpacity: 0.22,
-      shadowRadius: 10,
-      elevation: 5,
+      shadowColor: "#DC4E87",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.16,
+      shadowRadius: 8,
+      elevation: 3,
     },
     glowTurquoise: {
-      shadowColor: "#3FD0B8",
-      shadowOffset: { width: 0, height: 3 },
-      shadowOpacity: 0.18,
-      shadowRadius: 10,
-      elevation: 4,
+      shadowColor: "#36D5BE",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.14,
+      shadowRadius: 8,
+      elevation: 3,
     },
     glowGold: {
-      shadowColor: "#D9B166",
+      shadowColor: "#E0B866",
       shadowOffset: { width: 0, height: 2 },
       shadowOpacity: 0.14,
       shadowRadius: 8,
       elevation: 3,
     },
   },
+
   spacing: {
     xs: 4,
     sm: 8,
@@ -74,22 +109,146 @@ export const KUPONGO_THEME = {
     lg: 16,
     xl: 20,
     xxl: 24,
+    xxxl: 32,
   },
+
   radii: {
-    sm: 8,
-    md: 12,
-    lg: 16,
-    xl: 20,
+    sm: 10,
+    md: 14,
+    lg: 18,
+    xl: 24,
+    dock: 28,
     pill: 999,
   },
+
+  // Optical typography scale: negative tracking on large titles, positive on captions
   typography: {
-    pageTitle: { fontSize: 20, fontWeight: "800" as const, letterSpacing: -0.2 },
-    sectionTitle: { fontSize: 16, fontWeight: "700" as const, letterSpacing: -0.1 },
-    cardTitle: { fontSize: 15, fontWeight: "700" as const },
-    body: { fontSize: 13, fontWeight: "400" as const, lineHeight: 19 },
-    caption: { fontSize: 12, fontWeight: "500" as const },
-    eyebrow: { fontSize: 10, fontWeight: "800" as const, letterSpacing: 0.8 },
+    largeTitle: {
+      fontSize: 28,
+      fontWeight: "700" as const,
+      lineHeight: 33,
+      letterSpacing: -0.55,
+    },
+    title2: {
+      fontSize: 21,
+      fontWeight: "700" as const,
+      lineHeight: 26,
+      letterSpacing: -0.35,
+    },
+    pageTitle: {
+      fontSize: 20,
+      fontWeight: "700" as const,
+      lineHeight: 25,
+      letterSpacing: -0.3,
+    },
+    sectionTitle: {
+      fontSize: 17,
+      fontWeight: "700" as const,
+      lineHeight: 22,
+      letterSpacing: -0.25,
+    },
+    cardTitle: {
+      fontSize: 15,
+      fontWeight: "600" as const,
+      lineHeight: 20,
+      letterSpacing: -0.15,
+    },
+    body: {
+      fontSize: 15,
+      fontWeight: "400" as const,
+      lineHeight: 21,
+      letterSpacing: -0.08,
+    },
+    subhead: {
+      fontSize: 13,
+      fontWeight: "500" as const,
+      lineHeight: 18,
+      letterSpacing: 0,
+    },
+    footnote: {
+      fontSize: 12,
+      fontWeight: "500" as const,
+      lineHeight: 16,
+      letterSpacing: 0.08,
+    },
+    caption: {
+      fontSize: 11,
+      fontWeight: "600" as const,
+      lineHeight: 15,
+      letterSpacing: 0.16,
+    },
+    eyebrow: {
+      fontSize: 11,
+      fontWeight: "600" as const,
+      lineHeight: 14,
+      letterSpacing: 0.55,
+    },
+    tabular: {
+      fontVariant: ["tabular-nums"] as ("tabular-nums")[],
+    },
+  },
+
+  // Apple fluid physics constants (WWDC18 Designing Fluid Interfaces)
+  motion: {
+    // Critically damped defaults: smooth settle, zero distracting overshoot
+    springDefault: {
+      damping: 28,
+      stiffness: 340,
+      mass: 1,
+      useNativeDriver: Platform.OS !== "web",
+    },
+    // Instant tactile press-down response
+    springPress: {
+      damping: 24,
+      stiffness: 440,
+      mass: 0.85,
+      useNativeDriver: Platform.OS !== "web",
+    },
+    // Gentle momentum-carrying spring for gesture-released sheets
+    springSheet: {
+      damping: 22,
+      stiffness: 280,
+      mass: 1,
+      useNativeDriver: Platform.OS !== "web",
+    },
+    // Sliding pill / segmented thumb
+    springSegment: {
+      damping: 26,
+      stiffness: 360,
+      mass: 0.9,
+      useNativeDriver: Platform.OS !== "web",
+    },
+    reducedFadeMs: 160,
   },
 };
+
+/**
+ * Apple's exponential-decay momentum projection (Designing Fluid Interfaces, WWDC18).
+ * Predicts resting offset from release velocity (px/s).
+ */
+export function projectMomentum(
+  initialVelocityPxPerSec: number,
+  decelerationRate = 0.996
+): number {
+  return (
+    ((initialVelocityPxPerSec / 1000) * decelerationRate) /
+    (1 - decelerationRate)
+  );
+}
+
+/**
+ * Progressive boundary resistance (rubber-banding) when dragging past an edge.
+ */
+export function rubberbandDistance(
+  overshoot: number,
+  dimension: number,
+  constant = 0.55
+): number {
+  if (dimension <= 0) return 0;
+  return (
+    (overshoot * dimension * constant) /
+    (dimension + constant * Math.abs(overshoot))
+  );
+}
 
 export const GTA6_THEME = KUPONGO_THEME;

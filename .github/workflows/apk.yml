@@ -12,11 +12,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 22 }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21 }
-      - run: npm install --legacy-peer-deps && npx expo prebuild --platform android --no-install
+      - run: npm install --legacy-peer-deps && npm run typecheck && node scripts/targeted-regression-checks.cjs && npx expo prebuild --platform android --no-install
       - run: cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon -Dorg.gradle.jvmargs=-Xmx4096m
       - env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
         run: |
           mv android/app/build/outputs/apk/release/app-release.apk Kupongo.apk
-          gh release upload latest-apk Kupongo.apk --clobber || gh release create latest-apk Kupongo.apk -t "Kupongo APK" -n "v2.9"
+          gh release upload latest-apk Kupongo.apk --clobber || gh release create latest-apk Kupongo.apk -t "Kupongo APK" -n "v2.10"

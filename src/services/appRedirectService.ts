@@ -203,13 +203,13 @@ export const CHAIN_REDIRECT_REGISTRY: ChainRedirectTarget[] = [
     keywords: ["coop"],
   },
   {
-    chainId: "cba",
-    appName: "PontMaster (Príma / CBA)",
+    chainId: "prima",
+    appName: "PontMaster (Príma)",
     officialUrl: "https://pontmaster.hu/",
     playStoreUrl: "https://play.google.com/store/apps/details?id=com.dataedge.pontmaster2",
     appStoreUrl: "https://apps.apple.com/hu/app/pontmaster/id1615987999",
-    loyaltyPresetName: "PontMaster (CBA/Príma)",
-    keywords: ["cba", "prima", "príma", "pontmaster"],
+    loyaltyPresetName: "PontMaster (Príma)",
+    keywords: ["prima", "príma", "pontmaster"],
   },
 
   // Étterem & kávézó

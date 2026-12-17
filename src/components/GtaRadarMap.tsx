@@ -1,19 +1,20 @@
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import {
   Animated,
   Easing,
   Platform,
   StyleSheet,
   Text,
-  TouchableOpacity,
   useWindowDimensions,
   View,
 } from "react-native";
 
-import { GTA6_THEME } from "../theme/gta6Theme";
+import { useReducedMotion } from "../hooks/useReducedMotion";
 import { formatDistanceHu } from "../services/nearbyOsmService";
-import { StoreProximityResult } from "../types/coupon";
+import { KUPONGO_THEME } from "../theme/gta6Theme";
+import { LoyaltyCard, RetailStore, StoreProximityResult } from "../types/coupon";
+import { PressableScale } from "./AppleUI";
 
 interface GtaRadarMapProps {
   userLat: number;
@@ -21,9 +22,12 @@ interface GtaRadarMapProps {
   radiusMeters: number;
   proximities: StoreProximityResult[];
   onSelectStore: (storeId: string) => void;
+  getMatchingLoyaltyCard?: (store: RetailStore) => LoyaltyCard | null;
 }
 
-const DEFAULT_RADAR_SIZE = 256;
+const DEFAULT_RADAR_SIZE = 252;
+
+type BlipKind = "coupon" | "card" | "both";
 
 export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
   userLat,
@@ -31,26 +35,34 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
   radiusMeters,
   proximities,
   onSelectStore,
+  getMatchingLoyaltyCard,
 }) => {
+  const reducedMotion = useReducedMotion();
   const { width: winWidth } = useWindowDimensions();
   const radarSize = Math.min(
     DEFAULT_RADAR_SIZE,
-    Math.max(200, Math.round(winWidth - 88))
+    Math.max(196, Math.round(winWidth - 96))
   );
   const half = radarSize / 2;
-  const ringOuterSize = Math.round(radarSize * 0.836);
-  const ringMidSize = Math.round(radarSize * 0.555);
-  const ringInnerSize = Math.round(radarSize * 0.289);
+  const ringOuterSize = Math.round(radarSize * 0.84);
+  const ringMidSize = Math.round(radarSize * 0.56);
+  const ringInnerSize = Math.round(radarSize * 0.28);
 
   const sweepAnim = useRef(new Animated.Value(0)).current;
   const pulseAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    if (reducedMotion) {
+      sweepAnim.setValue(0.14);
+      pulseAnim.setValue(0);
+      return;
+    }
+
     const useNative = Platform.OS !== "web";
     const sweepLoop = Animated.loop(
       Animated.timing(sweepAnim, {
         toValue: 1,
-        duration: 4200,
+        duration: 5400,
         easing: Easing.linear,
         useNativeDriver: useNative,
       })
@@ -58,8 +70,8 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
     const pulseLoop = Animated.loop(
       Animated.timing(pulseAnim, {
         toValue: 1,
-        duration: 2400,
-        easing: Easing.out(Easing.ease),
+        duration: 2800,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: useNative,
       })
     );
@@ -70,7 +82,7 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
       sweepLoop.stop();
       pulseLoop.stop();
     };
-  }, [sweepAnim, pulseAnim]);
+  }, [sweepAnim, pulseAnim, reducedMotion]);
 
   const sweepRotate = sweepAnim.interpolate({
     inputRange: [0, 1],
@@ -79,26 +91,40 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
 
   const pulseScale = pulseAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.6, 2.2],
+    outputRange: [0.7, 2.25],
   });
 
   const pulseOpacity = pulseAnim.interpolate({
-    inputRange: [0, 0.15, 1],
-    outputRange: [0.15, 0.7, 0],
+    inputRange: [0, 0.2, 1],
+    outputRange: [0.1, 0.5, 0],
   });
 
-  const couponProximities = proximities.filter((p) => p.hasCoupons);
+  const relevantItems = useMemo(() => {
+    return proximities
+      .map((item) => {
+        const card = getMatchingLoyaltyCard?.(item.store) ?? null;
+        const hasCard = Boolean(card && card.isDemo !== true);
+        if (!item.hasCoupons && !hasCard) return null;
+        const kind: BlipKind =
+          item.hasCoupons && hasCard ? "both" : hasCard ? "card" : "coupon";
+        return { item, kind };
+      })
+      .filter((entry): entry is { item: StoreProximityResult; kind: BlipKind } =>
+        entry !== null
+      );
+  }, [proximities, getMatchingLoyaltyCard]);
+
   const minRange = Math.max(radiusMeters * 3, 600);
   const sampleDist =
-    couponProximities.length >= 4
-      ? couponProximities[3].distanceMeters
-      : couponProximities[couponProximities.length - 1]?.distanceMeters ?? minRange;
+    relevantItems.length >= 4
+      ? relevantItems[3].item.distanceMeters
+      : relevantItems[relevantItems.length - 1]?.item.distanceMeters ?? minRange;
   const maxPlotMeters = Math.max(
     minRange,
     Math.min(8000, Math.round(sampleDist * 1.15))
   );
 
-  const blips = couponProximities.slice(0, 10).map((item) => {
+  const blips = relevantItems.slice(0, 10).map(({ item, kind }, index) => {
     const dyMeters = (item.store.lat - userLat) * 111_320;
     const dxMeters =
       (item.store.lng - userLng) * 111_320 * Math.cos((userLat * Math.PI) / 180);
@@ -116,32 +142,30 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
 
     return {
       item,
+      kind,
+      isClosest: index === 0,
       cx,
       cy,
     };
   });
 
+  const hasCardBlip = blips.some((b) => b.kind === "card");
+  const hasBothBlip = blips.some((b) => b.kind === "both");
+
   return (
-    <LinearGradient
-      colors={GTA6_THEME.gradients.radarGlass}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={[styles.glassCard, GTA6_THEME.shadows.glowTurquoise]}
-    >
-      {/* Felső telemetria sáv */}
+    <View style={styles.card}>
+      {/* Felső letisztult telemetria sáv */}
       <View style={styles.telemetryBar}>
         <View style={styles.liveRow}>
           <View style={styles.liveDot} />
           <Text style={styles.telemetryLive}>KUPON RADAR</Text>
         </View>
-        <View style={styles.countChip}>
-          <Text style={styles.countChipText} numberOfLines={1}>
-            {couponProximities.length} kuponos bolt közelben
-          </Text>
-        </View>
+        <Text style={[styles.countText, KUPONGO_THEME.typography.tabular]} numberOfLines={1}>
+          {relevantItems.length} közeli üzlet · {formatDistanceHu(maxPlotMeters)}
+        </Text>
       </View>
 
-      {/* Finomított Radar Minimap */}
+      {/* Precíziós radar-műszer */}
       <View
         style={[
           styles.radarCircle,
@@ -186,7 +210,7 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
         <View style={[styles.crossHairH, { width: radarSize }]} />
         <View style={[styles.crossHairV, { height: radarSize }]} />
 
-        {/* 360°-os forgó radar-sugár + pásztázó kúp */}
+        {/* Finom forgó pásztázó kúp */}
         <Animated.View
           pointerEvents="none"
           style={[
@@ -200,108 +224,133 @@ export const GtaRadarMap: React.FC<GtaRadarMapProps> = ({
         >
           <LinearGradient
             colors={[
-              "rgba(70, 191, 168, 0.0)",
-              "rgba(70, 191, 168, 0.05)",
-              "rgba(70, 191, 168, 0.20)",
+              "rgba(54, 213, 190, 0.0)",
+              "rgba(54, 213, 190, 0.04)",
+              "rgba(54, 213, 190, 0.16)",
             ]}
-            start={{ x: 0, y: 0.7 }}
-            end={{ x: 1, y: 0.2 }}
+            start={{ x: 0, y: 0.72 }}
+            end={{ x: 1, y: 0.18 }}
             style={[styles.sweepWedge, { width: half, height: half }]}
           />
-          <View
-            style={[
-              styles.sweepSpoke,
-              GTA6_THEME.shadows.glowTurquoise,
-              { left: half - 1, height: half },
-            ]}
-          />
+          <View style={[styles.sweepSpoke, { left: half - 0.75, height: half }]} />
         </Animated.View>
 
-        {/* Pulzáló szonár gyűrű középen */}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.sonarWave,
-            {
-              transform: [{ scale: pulseScale }],
-              opacity: pulseOpacity,
-            },
-          ]}
-        />
+        {!reducedMotion ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.sonarWave,
+              {
+                transform: [{ scale: pulseScale }],
+                opacity: pulseOpacity,
+              },
+            ]}
+          />
+        ) : null}
 
-        {/* Égtáj jelölések a gyűrű peremén */}
         <Text style={[styles.cardinal, styles.cardinalN]}>É</Text>
         <Text style={[styles.cardinal, styles.cardinalE]}>K</Text>
         <Text style={[styles.cardinal, styles.cardinalS]}>D</Text>
         <Text style={[styles.cardinal, styles.cardinalW]}>NY</Text>
 
-        {/* Felhasználó középpont */}
-        <View style={[styles.userArrow, GTA6_THEME.shadows.glowTurquoise]}>
-          <Text style={styles.userArrowText}>▲</Text>
+        {/* Felhasználói középpont */}
+        <View style={styles.userCenterHalo}>
+          <View style={styles.userCenterDot} />
         </View>
 
-        {/* Közeli kuponos boltok jelölői */}
-        {blips.map(({ item, cx, cy }) => (
-          <TouchableOpacity
-            key={item.store.id}
-            onPress={() => onSelectStore(item.store.id)}
-            style={[
-              styles.blip,
-              GTA6_THEME.shadows.glowPink,
-              {
-                left: cx - 15,
-                top: cy - 15,
-                backgroundColor: GTA6_THEME.colors.hotPink,
-                borderColor: GTA6_THEME.colors.turquoise,
-              },
-            ]}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.blipText}>{item.store.brandShort}</Text>
-          </TouchableOpacity>
-        ))}
+        {/* Üzlet jelölők (kupon / kártya / mindkettő) */}
+        {blips.map(({ item, kind, isClosest, cx, cy }) => {
+          const size = isClosest ? 32 : 28;
+          const bgColor =
+            kind === "both"
+              ? KUPONGO_THEME.colors.gold
+              : kind === "card"
+                ? KUPONGO_THEME.colors.turquoise
+                : KUPONGO_THEME.colors.hotPink;
+          const darkText = kind === "both" || kind === "card";
+          return (
+            <PressableScale
+              key={item.store.id}
+              haptic="light"
+              scaleTo={0.9}
+              onPress={() => onSelectStore(item.store.id)}
+              accessibilityLabel={`${item.store.name}, ${formatDistanceHu(item.distanceMeters)}`}
+              style={[
+                styles.blipPos,
+                {
+                  left: cx - size / 2,
+                  top: cy - size / 2,
+                  zIndex: isClosest ? 8 : 5,
+                },
+              ]}
+              contentStyle={[
+                styles.blip,
+                {
+                  width: size,
+                  height: size,
+                  borderRadius: size / 2,
+                  backgroundColor: bgColor,
+                  borderColor: isClosest
+                    ? "#FFFFFF"
+                    : "rgba(9, 9, 15, 0.85)",
+                  borderWidth: isClosest ? 2 : 1.5,
+                },
+              ]}
+            >
+              <Text
+                style={[styles.blipText, darkText && styles.blipTextDark]}
+                numberOfLines={1}
+              >
+                {item.store.brandShort}
+              </Text>
+            </PressableScale>
+          );
+        })}
       </View>
 
-      {/* Jelmagyarázat */}
+      {/* Letisztult jelmagyarázat */}
       <View style={styles.legendRow}>
         <View style={styles.legendItem}>
-          <View
-            style={[
-              styles.legendDot,
-              {
-                backgroundColor: GTA6_THEME.colors.hotPink,
-                borderColor: GTA6_THEME.colors.turquoise,
-              },
-            ]}
-          />
-          <Text style={styles.legendLabel}>Aktív kuponos bolt</Text>
+          <View style={[styles.legendDot, { backgroundColor: KUPONGO_THEME.colors.hotPink }]} />
+          <Text style={styles.legendLabel}>Kupon</Text>
         </View>
-        <Text style={styles.radiusText}>
-          Radar: {formatDistanceHu(maxPlotMeters)} · Zóna: {formatDistanceHu(radiusMeters)}
+        {(hasCardBlip || !hasBothBlip) ? (
+          <View style={styles.legendItem}>
+            <View style={[styles.legendDot, { backgroundColor: KUPONGO_THEME.colors.turquoise }]} />
+            <Text style={styles.legendLabel}>Kártya</Text>
+          </View>
+        ) : null}
+        {hasBothBlip ? (
+          <View style={styles.legendItem}>
+            <View style={[styles.legendDot, { backgroundColor: KUPONGO_THEME.colors.gold }]} />
+            <Text style={styles.legendLabel}>Kupon + Kártya</Text>
+          </View>
+        ) : null}
+        <Text style={[styles.zoneText, KUPONGO_THEME.typography.tabular]}>
+          Zóna: {formatDistanceHu(radiusMeters)}
         </Text>
       </View>
-    </LinearGradient>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  glassCard: {
-    borderRadius: GTA6_THEME.radii.lg,
+  card: {
+    borderRadius: KUPONGO_THEME.radii.lg,
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    padding: 14,
-    marginTop: 12,
-    marginBottom: 4,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     alignItems: "center",
   },
   telemetryBar: {
     width: "100%",
     flexDirection: "row",
-    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 6,
-    marginBottom: 12,
+    gap: 8,
+    marginBottom: 14,
   },
   liveRow: {
     flexDirection: "row",
@@ -309,38 +358,23 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   liveDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
-    backgroundColor: GTA6_THEME.colors.turquoise,
+    backgroundColor: KUPONGO_THEME.colors.turquoise,
   },
   telemetryLive: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 11,
-    fontWeight: "900",
-    letterSpacing: 1,
+    color: KUPONGO_THEME.colors.turquoise,
+    ...KUPONGO_THEME.typography.eyebrow,
   },
-  countChip: {
-    flexShrink: 1,
-    backgroundColor: GTA6_THEME.colors.dangerBg,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderPink,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-  },
-  countChipText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 11,
-    fontWeight: "800",
+  countText: {
+    color: KUPONGO_THEME.colors.textDusk,
+    ...KUPONGO_THEME.typography.footnote,
   },
   radarCircle: {
-    width: DEFAULT_RADAR_SIZE,
-    height: DEFAULT_RADAR_SIZE,
-    borderRadius: DEFAULT_RADAR_SIZE / 2,
-    backgroundColor: "#080A14",
-    borderWidth: 1.5,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
+    backgroundColor: "#0A0B12",
+    borderWidth: 1,
+    borderColor: "rgba(54, 213, 190, 0.22)",
     position: "relative",
     overflow: "hidden",
     justifyContent: "center",
@@ -349,132 +383,121 @@ const styles = StyleSheet.create({
   ring: {
     position: "absolute",
     borderWidth: 1,
-    borderColor: "rgba(70, 191, 168, 0.20)",
+    borderColor: "rgba(255, 255, 255, 0.06)",
   },
   ringInner: {
-    borderColor: "rgba(201, 74, 120, 0.32)",
+    borderColor: "rgba(54, 213, 190, 0.22)",
   },
   crossHairH: {
     position: "absolute",
-    width: DEFAULT_RADAR_SIZE,
     height: 1,
-    backgroundColor: "rgba(245, 243, 247, 0.07)",
+    backgroundColor: "rgba(255, 255, 255, 0.04)",
   },
   crossHairV: {
     position: "absolute",
     width: 1,
-    height: DEFAULT_RADAR_SIZE,
-    backgroundColor: "rgba(245, 243, 247, 0.07)",
+    backgroundColor: "rgba(255, 255, 255, 0.04)",
   },
   sweepOverlay: {
     position: "absolute",
-    width: DEFAULT_RADAR_SIZE,
-    height: DEFAULT_RADAR_SIZE,
     zIndex: 2,
   },
   sweepWedge: {
     position: "absolute",
     top: 0,
     left: 0,
-    width: DEFAULT_RADAR_SIZE / 2,
-    height: DEFAULT_RADAR_SIZE / 2,
   },
   sweepSpoke: {
     position: "absolute",
     top: 0,
-    left: DEFAULT_RADAR_SIZE / 2 - 1,
-    width: 2,
-    height: DEFAULT_RADAR_SIZE / 2,
-    backgroundColor: GTA6_THEME.colors.turquoise,
+    width: 1.5,
+    backgroundColor: "rgba(54, 213, 190, 0.78)",
   },
   sonarWave: {
     position: "absolute",
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: GTA6_THEME.colors.turquoise,
-    backgroundColor: "rgba(70, 191, 168, 0.12)",
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(54, 213, 190, 0.7)",
+    backgroundColor: "rgba(54, 213, 190, 0.08)",
     zIndex: 3,
   },
   cardinal: {
     position: "absolute",
-    color: "rgba(245, 243, 247, 0.42)",
+    color: "rgba(245, 245, 249, 0.34)",
     fontSize: 9,
-    fontWeight: "900",
+    fontWeight: "700",
+    letterSpacing: 0.4,
     zIndex: 3,
   },
-  cardinalN: {
-    top: 5,
-    alignSelf: "center",
-  },
-  cardinalE: {
-    right: 7,
-  },
-  cardinalS: {
-    bottom: 5,
-    alignSelf: "center",
-  },
-  cardinalW: {
-    left: 6,
-  },
-  userArrow: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: GTA6_THEME.colors.turquoise,
-    justifyContent: "center",
+  cardinalN: { top: 6, alignSelf: "center" },
+  cardinalE: { right: 8 },
+  cardinalS: { bottom: 6, alignSelf: "center" },
+  cardinalW: { left: 7 },
+  userCenterHalo: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "rgba(54, 213, 190, 0.18)",
     alignItems: "center",
-    zIndex: 5,
+    justifyContent: "center",
+    zIndex: 6,
   },
-  userArrowText: {
-    color: "#0A0B12",
-    fontSize: 12,
-    fontWeight: "900",
+  userCenterDot: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: KUPONGO_THEME.colors.turquoise,
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+  },
+  blipPos: {
+    position: "absolute",
   },
   blip: {
-    position: "absolute",
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 1.2,
     justifyContent: "center",
     alignItems: "center",
-    zIndex: 4,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.4,
+    shadowRadius: 4,
+    elevation: 4,
   },
   blipText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 10,
-    fontWeight: "900",
+    color: "#FFFFFF",
+    fontSize: 9.5,
+    fontWeight: "800",
+    letterSpacing: 0.15,
+  },
+  blipTextDark: {
+    color: "#09090F",
   },
   legendRow: {
+    width: "100%",
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "center",
-    rowGap: 6,
-    gap: 12,
-    marginTop: 12,
+    gap: 14,
+    marginTop: 14,
   },
   legendItem: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 5,
   },
   legendDot: {
-    width: 11,
-    height: 11,
-    borderRadius: 6,
-    borderWidth: 1,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   legendLabel: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 12,
-    fontWeight: "700",
+    color: KUPONGO_THEME.colors.textDusk,
+    ...KUPONGO_THEME.typography.footnote,
   },
-  radiusText: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 12,
-    fontWeight: "900",
+  zoneText: {
+    color: KUPONGO_THEME.colors.textMuted,
+    ...KUPONGO_THEME.typography.footnote,
   },
 });

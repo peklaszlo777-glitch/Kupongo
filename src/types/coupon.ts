@@ -197,6 +197,7 @@ export interface SmartArrivalTelemetry {
 
 export interface RadarSettings {
   radiusMeters: number;
+  dwellSeconds: number;
   notifyWhenNoCoupon: boolean;
   backgroundAlertsEnabled: boolean;
   smartArrivalEnabled: boolean;

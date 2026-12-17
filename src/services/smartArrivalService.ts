@@ -19,6 +19,11 @@ import {
   advanceSmartArrivalVisit,
   distanceMeters,
 } from "./smartArrivalVisit";
+import {
+  clampDwellSeconds,
+  DEFAULT_NOTIFICATION_DWELL_SECONDS,
+} from "./dwellGuard";
+import { reconcilePendingGeofenceDwells } from "./geofenceService";
 
 export const SMART_ARRIVAL_TASK = "KUPONGO_SMART_ARRIVAL_LOCATION_TASK";
 export const SMART_ARRIVAL_STORES_KEY = "kupongo.smart-arrival.stores.v1";
@@ -40,6 +45,7 @@ type SmartArrivalSettings = Pick<
   | "smartArrivalCoreRadiusMeters"
   | "smartArrivalMaxAccuracyMeters"
   | "smartArrivalMinConfirmations"
+  | "dwellSeconds"
 >;
 
 const DEFAULT_SMART_ARRIVAL_SETTINGS: SmartArrivalSettings = {
@@ -48,6 +54,7 @@ const DEFAULT_SMART_ARRIVAL_SETTINGS: SmartArrivalSettings = {
   smartArrivalCoreRadiusMeters: 25,
   smartArrivalMaxAccuracyMeters: 35,
   smartArrivalMinConfirmations: 2,
+  dwellSeconds: DEFAULT_NOTIFICATION_DWELL_SECONDS,
 };
 
 export async function saveSmartArrivalStores(stores: RetailStore[]): Promise<void> {
@@ -85,6 +92,7 @@ async function loadSmartArrivalSettings(): Promise<
     return {
       ...DEFAULT_SMART_ARRIVAL_SETTINGS,
       ...stored,
+      dwellSeconds: clampDwellSeconds(stored.dwellSeconds),
       ...(usedLegacyStrictDefaults
         ? {
             smartArrivalCoreRadiusMeters: 25,
@@ -219,6 +227,11 @@ export async function processSmartArrivalLocation(
     const timestamp = Number.isFinite(location.timestamp)
       ? location.timestamp
       : Date.now();
+    await reconcilePendingGeofenceDwells(
+      location.coords.latitude,
+      location.coords.longitude,
+      timestamp
+    );
     const accuracy = location.coords.accuracy;
     const accuracyMeters = typeof accuracy === "number" ? accuracy : null;
     const nextVisits = { ...visits };
@@ -307,7 +320,7 @@ export async function startSmartArrivalBackgroundUpdates(): Promise<boolean> {
       await Location.startLocationUpdatesAsync(SMART_ARRIVAL_TASK, {
         accuracy: Location.Accuracy.Balanced,
         timeInterval: 20_000,
-        distanceInterval: 15,
+        distanceInterval: 0,
         deferredUpdatesInterval: 0,
         deferredUpdatesDistance: 0,
         pausesUpdatesAutomatically: false,

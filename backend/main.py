@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import hmac
 import os
 import sqlite3
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -29,6 +32,68 @@ except ImportError:
 
 
 MAX_GEOFENCE_LIMIT = 18
+MAX_SINGLE_SAVING_HUF = 250_000
+DEFAULT_ALLOWED_ORIGINS = [
+    "https://peklaszlo777-glitch.github.io",
+    "http://localhost:8081",
+    "http://127.0.0.1:8081",
+    "http://localhost:19006",
+    "http://127.0.0.1:19006",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+
+_WRITE_RATE_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
+
+
+def _resolve_allowed_origins() -> list[str]:
+    raw = os.environ.get("KUPONGO_ALLOWED_ORIGINS", "").strip()
+    if not raw:
+        return list(DEFAULT_ALLOWED_ORIGINS)
+    origins = [
+        o.strip().rstrip("/")
+        for o in raw.split(",")
+        if o.strip() and o.strip() != "*"
+    ]
+    return origins or list(DEFAULT_ALLOWED_ORIGINS)
+
+
+def reset_rate_limiter() -> None:
+    _WRITE_RATE_BUCKETS.clear()
+
+
+def _enforce_write_rate_limit(request: Request, scope: str = "write") -> None:
+    try:
+        limit = max(1, int(os.environ.get("KUPONGO_RATE_LIMIT_PER_MIN", "60")))
+    except ValueError:
+        limit = 60
+    client_host = request.client.host if request.client and request.client.host else "unknown"
+    key = f"{scope}:{client_host}"
+    now = time.monotonic()
+    bucket = _WRITE_RATE_BUCKETS[key]
+    while bucket and now - bucket[0] >= 60.0:
+        bucket.popleft()
+    if len(bucket) >= limit:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests; please wait a minute before retrying.",
+        )
+    bucket.append(now)
+
+
+def _require_matching_device(
+    expected_device_id: str, x_device_id: Optional[str]
+) -> str:
+    clean_expected = expected_device_id.strip()
+    clean_header = (x_device_id or "").strip()
+    if not clean_expected or len(clean_expected) > 128:
+        raise HTTPException(status_code=422, detail="Invalid device_id")
+    if not clean_header or not hmac.compare_digest(clean_header, clean_expected):
+        raise HTTPException(
+            status_code=403,
+            detail="Missing or mismatched X-Device-Id header",
+        )
+    return clean_expected
 
 
 @asynccontextmanager
@@ -41,9 +106,9 @@ app = FastAPI(title="Kupongo API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_resolve_allowed_origins(),
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Admin-Key", "X-Device-Id"],
 )
 
 
@@ -162,45 +227,45 @@ def _format_online_coupon(row: sqlite3.Row) -> dict:
 
 class VoteRequest(BaseModel):
     worked: bool
-    device_id: Optional[str] = None
+    device_id: Optional[str] = Field(default=None, max_length=128)
 
 
 class CreateCouponRequest(BaseModel):
-    store_name: str
-    category: str
-    discount_label: str
-    title: str
-    code: str
-    min_spend_huf: int = 0
-    estimated_saving_huf: int = 1500
-    affiliate_url: str = "https://www.google.hu"
-    device_id: Optional[str] = None
+    store_name: str = Field(max_length=120)
+    category: str = Field(max_length=80)
+    discount_label: str = Field(max_length=40)
+    title: str = Field(max_length=200)
+    code: str = Field(max_length=64)
+    min_spend_huf: int = Field(default=0, ge=0, le=10_000_000)
+    estimated_saving_huf: int = Field(default=1500, ge=0, le=MAX_SINGLE_SAVING_HUF)
+    affiliate_url: str = Field(default="https://www.google.hu", max_length=500)
+    device_id: Optional[str] = Field(default=None, max_length=128)
 
 
 class FeedCouponItem(BaseModel):
-    external_id: Optional[str] = None
-    store_name: str
-    category: str = "Elektronika"
-    discount_label: str
-    title: str
-    code: str
-    min_spend_huf: int = 0
-    estimated_saving_huf: int = 1500
-    expires_at_iso: Optional[str] = None
-    affiliate_url: str = "https://www.google.hu"
+    external_id: Optional[str] = Field(default=None, max_length=120)
+    store_name: str = Field(max_length=120)
+    category: str = Field(default="Elektronika", max_length=80)
+    discount_label: str = Field(max_length=40)
+    title: str = Field(max_length=200)
+    code: str = Field(max_length=64)
+    min_spend_huf: int = Field(default=0, ge=0, le=10_000_000)
+    estimated_saving_huf: int = Field(default=1500, ge=0, le=MAX_SINGLE_SAVING_HUF)
+    expires_at_iso: Optional[str] = Field(default=None, max_length=64)
+    affiliate_url: str = Field(default="https://www.google.hu", max_length=500)
 
 
 class ImportFeedRequest(BaseModel):
     network: Literal["dognet", "awin", "cj"]
-    items: list[FeedCouponItem] = Field(default_factory=list)
+    items: list[FeedCouponItem] = Field(default_factory=list, max_length=500)
 
 
 class RedemptionRequest(BaseModel):
-    device_id: str
-    coupon_id: str
-    store_name: str
-    coupon_code: str
-    saved_huf: int = Field(ge=0)
+    device_id: str = Field(min_length=1, max_length=128)
+    coupon_id: str = Field(min_length=1, max_length=120)
+    store_name: str = Field(min_length=1, max_length=120)
+    coupon_code: str = Field(min_length=1, max_length=64)
+    saved_huf: int = Field(ge=0, le=MAX_SINGLE_SAVING_HUF)
 
 
 @app.get("/health")
@@ -371,7 +436,13 @@ def list_online_coupons(
 
 
 @app.post("/api/v1/online-coupons/{coupon_id}/vote")
-def vote_online_coupon(coupon_id: str, req: VoteRequest):
+def vote_online_coupon(
+    coupon_id: str,
+    req: VoteRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None),
+):
+    _enforce_write_rate_limit(request, scope="vote")
     conn = _conn()
     try:
         cur = conn.cursor()
@@ -396,10 +467,11 @@ def vote_online_coupon(coupon_id: str, req: VoteRequest):
 
         xp_awarded = 0
         if req.device_id and req.device_id.strip():
+            verified_device_id = _require_matching_device(req.device_id, x_device_id)
             xp_awarded = 15
             _upsert_user_stats_delta(
                 cur,
-                req.device_id.strip(),
+                verified_device_id,
                 xp_delta=xp_awarded,
                 votes_delta=1,
             )
@@ -417,7 +489,12 @@ def vote_online_coupon(coupon_id: str, req: VoteRequest):
 
 
 @app.post("/api/v1/online-coupons", status_code=201)
-def create_online_coupon(req: CreateCouponRequest):
+def create_online_coupon(
+    req: CreateCouponRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None),
+):
+    _enforce_write_rate_limit(request, scope="create_coupon")
     store_name = req.store_name.strip()
     title = req.title.strip()
     code = req.code.strip().upper()
@@ -425,6 +502,10 @@ def create_online_coupon(req: CreateCouponRequest):
         raise HTTPException(
             status_code=422, detail="store_name, title, and code must be non-empty"
         )
+
+    verified_device_id: Optional[str] = None
+    if req.device_id and req.device_id.strip():
+        verified_device_id = _require_matching_device(req.device_id, x_device_id)
 
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()
@@ -458,11 +539,11 @@ def create_online_coupon(req: CreateCouponRequest):
         )
 
         xp_awarded = 0
-        if req.device_id and req.device_id.strip():
+        if verified_device_id:
             xp_awarded = 50
             _upsert_user_stats_delta(
                 cur,
-                req.device_id.strip(),
+                verified_device_id,
                 xp_delta=xp_awarded,
                 submissions_delta=1,
             )
@@ -482,10 +563,17 @@ def create_online_coupon(req: CreateCouponRequest):
 @app.post("/api/v1/coupons/import-feed")
 def import_affiliate_feed(
     req: ImportFeedRequest,
+    request: Request,
     x_admin_key: Optional[str] = Header(default=None),
 ):
+    _enforce_write_rate_limit(request, scope="admin_import")
     required_key = os.environ.get("KUPONGO_ADMIN_KEY", "").strip()
-    if required_key and x_admin_key != required_key:
+    if not required_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Admin feed import is disabled: KUPONGO_ADMIN_KEY is not configured",
+        )
+    if not x_admin_key or not hmac.compare_digest(x_admin_key.strip(), required_key):
         raise HTTPException(status_code=403, detail="Invalid or missing X-Admin-Key")
 
     now = datetime.now(timezone.utc)
@@ -577,10 +665,13 @@ def import_affiliate_feed(
 
 
 @app.post("/api/v1/redemptions")
-def record_redemption(req: RedemptionRequest):
-    device_id = req.device_id.strip()
-    if not device_id:
-        raise HTTPException(status_code=422, detail="device_id is required")
+def record_redemption(
+    req: RedemptionRequest,
+    request: Request,
+    x_device_id: Optional[str] = Header(default=None),
+):
+    _enforce_write_rate_limit(request, scope="redemption")
+    device_id = _require_matching_device(req.device_id, x_device_id)
 
     now_iso = _utc_now_iso()
     xp_awarded = 40
@@ -625,16 +716,20 @@ def record_redemption(req: RedemptionRequest):
 
 
 @app.get("/api/v1/stats/{device_id}")
-def get_user_stats(device_id: str):
+def get_user_stats(
+    device_id: str,
+    x_device_id: Optional[str] = Header(default=None),
+):
+    clean_device_id = _require_matching_device(device_id, x_device_id)
     conn = _conn()
     try:
         cur = conn.cursor()
         row = cur.execute(
-            "SELECT * FROM user_stats WHERE device_id = ?", (device_id.strip(),)
+            "SELECT * FROM user_stats WHERE device_id = ?", (clean_device_id,)
         ).fetchone()
         if row is None:
             stats = _format_stats_row(None, cur)
-            stats["device_id"] = device_id.strip()
+            stats["device_id"] = clean_device_id
             return stats
         return _format_stats_row(row, cur)
     finally:

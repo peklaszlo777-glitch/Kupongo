@@ -362,19 +362,19 @@ export const CHAIN_COUPON_RULES: ChainCouponRule[] = [
     },
   },
   {
-    tokens: ["cba", "prima", "príma"],
+    tokens: ["prima", "príma"],
     coupon: {
-      title: "PontMaster (Príma / CBA) appos kuponok + 1 pont = 1 Ft beváltás",
+      title: "PontMaster (Príma) appos kuponok + 1 pont = 1 Ft beváltás",
       discountBadge: "PONTMASTER",
       code: "PontMaster App",
       redemptionType: "app_redirect",
-      appName: "PontMaster (Príma / CBA)",
+      appName: "PontMaster (Príma)",
       minSpendHuf: 4000,
       estimatedSavingHuf: 850,
       expiresLabel: "2026.12.31.",
       verifiedLabel: "Hivatalos app-kupon",
       barcodeDigits: "",
-      note: "Válaszd ki a kuponokat a PontMaster appban és olvasd le a virtuális kártyát a CBA / Príma kasszánál.",
+      note: "Válaszd ki a kuponokat a PontMaster appban és olvasd le a virtuális kártyát a Príma kasszánál.",
     },
   },
 

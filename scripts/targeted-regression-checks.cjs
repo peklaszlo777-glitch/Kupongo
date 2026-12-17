@@ -269,6 +269,29 @@ assert.equal(
   null
 );
 
+const primaCard = {
+  ...dmCard,
+  id: "card-prima",
+  brandName: "PontMaster (Príma)",
+  matchKeywords: ["prima", "príma", "pontmaster"],
+};
+assert.equal(
+  findMatchingLoyaltyCardForStore({ ...store, name: "Príma Élelmiszer" }, [primaCard])?.id,
+  primaCard.id
+);
+assert.equal(
+  findMatchingLoyaltyCardForStore({ ...store, name: "CBA Príma" }, [primaCard])?.id,
+  primaCard.id
+);
+assert.equal(
+  findMatchingLoyaltyCardForStore({ ...store, name: "CBA" }, [primaCard]),
+  null
+);
+assert.equal(
+  findMatchingLoyaltyCardForStore({ ...store, name: "CBA ABC" }, [primaCard]),
+  null
+);
+
 // If OSM returns no stores, a real saved card still matches the local branch
 // catalog. Demo cards alone never make local stores appear.
 assert.deepEqual(
@@ -286,6 +309,221 @@ assert.deepEqual(
   [osmBranch.id]
 );
 
+// === 60-second (1 minute) Smart Arrival dwell time ===
+const dwellPolicy = {
+  smartArrivalCoreRadiusMeters: 25,
+  smartArrivalMaxAccuracyMeters: 35,
+  smartArrivalMinConfirmations: 2,
+  dwellSeconds: 60,
+};
+// T=0s: enter store (8 m)
+let dwellStep = advanceSmartArrivalVisit(
+  undefined,
+  store,
+  dmCard,
+  metersNorth(8),
+  0,
+  12,
+  100_000,
+  dwellPolicy
+);
+assert.equal(dwellStep.shouldNotify, false);
+assert.equal(dwellStep.visit.firstInsideAtMs, 100_000);
+
+// T=20s: still inside -> only 20s elapsed (< 60s), must NOT notify yet
+dwellStep = advanceSmartArrivalVisit(
+  dwellStep.visit,
+  store,
+  dmCard,
+  metersNorth(10),
+  0,
+  14,
+  120_000,
+  dwellPolicy
+);
+assert.equal(dwellStep.shouldNotify, false);
+
+// T=35s: brief indoor low-accuracy GPS blip (±42 m while 12 m away) must NOT wipe dwell progress
+dwellStep = advanceSmartArrivalVisit(
+  dwellStep.visit,
+  store,
+  dmCard,
+  metersNorth(12),
+  0,
+  42,
+  135_000,
+  dwellPolicy
+);
+assert.equal(dwellStep.shouldNotify, false);
+assert.equal(dwellStep.visit.firstInsideAtMs, 100_000);
+
+// T=55s: still inside, 55s elapsed (< 60s), still must NOT notify
+dwellStep = advanceSmartArrivalVisit(
+  dwellStep.visit,
+  store,
+  dmCard,
+  metersNorth(9),
+  0,
+  15,
+  155_000,
+  dwellPolicy
+);
+assert.equal(dwellStep.shouldNotify, false);
+
+// T=60s: full 60s dwell reached -> MUST notify now!
+dwellStep = advanceSmartArrivalVisit(
+  dwellStep.visit,
+  store,
+  dmCard,
+  metersNorth(9),
+  0,
+  15,
+  160_000,
+  dwellPolicy
+);
+assert.equal(dwellStep.shouldNotify, true);
+assert.equal(dwellStep.visit.status, "notified");
+
+// Passing by: enters at T=0s, leaves to 40 m at T=40s -> resets dwell, never notifies
+let passBy = advanceSmartArrivalVisit(
+  undefined,
+  store,
+  dmCard,
+  metersNorth(8),
+  0,
+  10,
+  200_000,
+  dwellPolicy
+);
+assert.equal(passBy.shouldNotify, false);
+passBy = advanceSmartArrivalVisit(
+  passBy.visit,
+  store,
+  dmCard,
+  metersNorth(40),
+  0,
+  10,
+  240_000,
+  dwellPolicy
+);
+assert.equal(passBy.shouldNotify, false);
+assert.equal(passBy.visit.firstInsideAtMs, null);
+
+// === 60-second Geofence dwell guard (pass-by cancellation vs. stay) ===
+const {
+  clampDwellSeconds,
+  handleGeofenceExitForDwell,
+  reconcilePendingDwellsWithPosition,
+  registerPendingDwell,
+} = loadPureTypeScript("src/services/dwellGuard.ts");
+const { distanceMeters } = loadPureTypeScript("src/services/smartArrivalVisit.ts");
+
+assert.equal(clampDwellSeconds(undefined), 60);
+assert.equal(clampDwellSeconds(10), 30);
+assert.equal(clampDwellSeconds(60), 60);
+
+let pendingMap = registerPendingDwell(
+  {},
+  {
+    storeId: store.id,
+    storeName: store.name,
+    storeLat: store.lat,
+    storeLng: store.lng,
+    radiusMeters: 150,
+    enteredAtMs: 1_000_000,
+    fireAtMs: 1_060_000,
+    notificationId: "notif-passby-1",
+    previousCooldownMs: null,
+  },
+  1_000_000
+);
+
+// Exit after 35s (< 60s) -> cancels scheduled notification & rolls back cooldown
+const earlyExit = handleGeofenceExitForDwell(pendingMap, store.id, 1_035_000);
+assert.equal(earlyExit.cancelNotificationId, "notif-passby-1");
+assert.equal(earlyExit.restoreCooldownMs, null);
+assert.deepEqual(earlyExit.nextMap, {});
+
+// Exit after 75s (>= 60s) -> notification already fired, do not cancel or rollback
+const lateExit = handleGeofenceExitForDwell(pendingMap, store.id, 1_075_000);
+assert.equal(lateExit.cancelNotificationId, null);
+assert.equal(lateExit.restoreCooldownMs, undefined);
+
+// Live GPS reconciliation cancels pending notification if user walked 220 m away at T=25s
+const recon = reconcilePendingDwellsWithPosition(
+  pendingMap,
+  metersNorth(220),
+  0,
+  1_025_000,
+  distanceMeters
+);
+assert.equal(recon.cancelled.length, 1);
+assert.equal(recon.cancelled[0].notificationId, "notif-passby-1");
+assert.deepEqual(recon.nextMap, {});
+
+// === Wallet backup & restore round-trip ===
+const {
+  mergeRestoredCards,
+  parseWalletBackup,
+  serializeWalletBackup,
+} = loadPureTypeScript("src/services/walletBackupCodec.ts");
+
+const tinyPngDataUrl =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+const backupJson = serializeWalletBackup(
+  [
+    {
+      id: "card-dm-backup",
+      brandName: "dm Active Beauty",
+      brandShort: "DM",
+      imageDataUrl: tinyPngDataUrl,
+      imageMimeType: "image/png",
+      accentHex: "#3FD0B8",
+      matchKeywords: ["dm"],
+      note: "Kasszánál mutatni",
+      createdAtIso: "2026-12-10T10:00:00.000Z",
+    },
+  ],
+  ["on-1", "on-2"],
+  "2026-12-17T10:00:00.000Z"
+);
+
+const parsedOk = parseWalletBackup(backupJson);
+assert.equal(parsedOk.ok, true);
+assert.equal(parsedOk.backup.cards.length, 1);
+assert.equal(parsedOk.backup.cards[0].imageDataUrl, tinyPngDataUrl);
+assert.deepEqual(parsedOk.backup.savedCouponIds, ["on-1", "on-2"]);
+
+const restoredCard = {
+  ...parsedOk.backup.cards[0],
+  imageUri: "file:///restored/dm.png",
+  isDemo: false,
+};
+const mergeIntoEmpty = mergeRestoredCards([], [restoredCard]);
+assert.equal(mergeIntoEmpty.addedCount, 1);
+assert.equal(mergeIntoEmpty.updatedCount, 0);
+assert.equal(mergeIntoEmpty.merged.length, 1);
+
+const mergeIntoExisting = mergeRestoredCards([rossmannCard, restoredCard], [
+  { ...restoredCard, note: "Frissítve" },
+]);
+assert.equal(mergeIntoExisting.addedCount, 0);
+assert.equal(mergeIntoExisting.updatedCount, 1);
+assert.equal(mergeIntoExisting.merged.length, 2);
+
+assert.equal(parseWalletBackup("{not-json").ok, false);
+assert.equal(parseWalletBackup(JSON.stringify({ format: "other", version: 1, cards: [] })).ok, false);
+assert.equal(
+  parseWalletBackup(
+    JSON.stringify({
+      format: "kupongo-wallet-backup",
+      version: 1,
+      cards: [{ id: "bad", brandName: "Test", imageDataUrl: "javascript:alert(1)" }],
+    })
+  ).ok,
+  false
+);
+
 process.stdout.write(
-  "Targeted checks passed: 45 m re-arm, GPS jitter latch, strict card matching, OSM-empty local fallback.\n"
+  "Targeted checks passed: 45 m re-arm, GPS jitter latch, strict card matching, OSM-empty fallback, 60 s dwell guard, wallet backup round-trip.\n"
 );

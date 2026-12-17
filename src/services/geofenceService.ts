@@ -18,6 +18,15 @@ import {
   findMatchingLoyaltyCardForStore,
   loadLoyaltyCards,
 } from "./walletService";
+import {
+  clampDwellSeconds,
+  DEFAULT_NOTIFICATION_DWELL_SECONDS,
+  handleGeofenceExitForDwell,
+  hasActivePendingDwell,
+  PendingGeofenceDwellMap,
+  reconcilePendingDwellsWithPosition,
+  registerPendingDwell,
+} from "./dwellGuard";
 
 export const KUPONGO_GEOFENCE_TASK = "KUPONGO_STORE_GEOFENCE_TASK";
 export const MAX_DYNAMIC_GEOFENCES = 18;
@@ -35,6 +44,7 @@ const SETTINGS_STORAGE_KEY = "kupongo.radar.settings.v1";
 const ALERT_COOLDOWNS_KEY = "kupongo.alert.cooldowns.v1";
 const ONBOARDING_DONE_KEY = "kupongo.onboarding.done.v1";
 const GEOFENCE_STORES_SNAPSHOT_KEY = "kupongo.geofence.stores.v1";
+const GEOFENCE_PENDING_DWELLS_KEY = "kupongo.geofence.pending.dwells.v1";
 
 const ENV_API_BASE_URL =
   typeof process !== "undefined" && process.env?.EXPO_PUBLIC_API_BASE_URL
@@ -43,6 +53,7 @@ const ENV_API_BASE_URL =
 
 export const DEFAULT_RADAR_SETTINGS: RadarSettings = {
   radiusMeters: 150,
+  dwellSeconds: DEFAULT_NOTIFICATION_DWELL_SECONDS,
   notifyWhenNoCoupon: false,
   backgroundAlertsEnabled: true,
   smartArrivalEnabled: true,
@@ -297,9 +308,46 @@ export async function saveOnboardingDone(done: boolean): Promise<void> {
   }
 }
 
-export async function sendWatchTestNotification(
-  store: RetailStore
-): Promise<boolean> {
+async function loadPendingGeofenceDwells(): Promise<PendingGeofenceDwellMap> {
+  try {
+    const raw = await AsyncStorage.getItem(GEOFENCE_PENDING_DWELLS_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as PendingGeofenceDwellMap)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+async function savePendingGeofenceDwells(
+  map: PendingGeofenceDwellMap
+): Promise<void> {
+  try {
+    await AsyncStorage.setItem(GEOFENCE_PENDING_DWELLS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage failure
+  }
+}
+
+async function rollbackStoreCooldown(
+  storeId: string,
+  previousCooldownMs: number | null
+): Promise<void> {
+  const cooldowns = await loadAlertCooldowns();
+  const next = { ...cooldowns };
+  if (typeof previousCooldownMs === "number") {
+    next[storeId] = previousCooldownMs;
+  } else {
+    delete next[storeId];
+  }
+  await saveAlertCooldowns(next);
+}
+
+export async function scheduleGeofenceNotification(
+  store: RetailStore,
+  delaySeconds = 0
+): Promise<string | null> {
   try {
     const hasCoupons = store.coupons.length > 0;
     const top = store.coupons[0] ?? null;
@@ -309,7 +357,22 @@ export async function sendWatchTestNotification(
         estimateSavingFromBadge(top.discountBadge, top.minSpendHuf)
       : 0;
 
-    await Notifications.scheduleNotificationAsync({
+    const cleanDelay = Math.max(0, Math.round(delaySeconds));
+    const trigger: Notifications.NotificationTriggerInput =
+      cleanDelay > 0
+        ? {
+            type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+            seconds: cleanDelay,
+            repeats: false,
+            ...(Platform.OS === "android"
+              ? { channelId: KUPONGO_WATCH_CHANNEL_ID }
+              : {}),
+          }
+        : Platform.OS === "android"
+          ? { channelId: KUPONGO_WATCH_CHANNEL_ID }
+          : null;
+
+    const notificationId = await Notifications.scheduleNotificationAsync({
       content: {
         title: hasCoupons
           ? `KUPONGO · ${store.name} (${store.coupons.length} kupon)`
@@ -328,18 +391,70 @@ export async function sendWatchTestNotification(
           savedHuf,
         },
       },
-      trigger:
-        Platform.OS === "android"
-          ? { channelId: KUPONGO_WATCH_CHANNEL_ID }
-          : null,
+      trigger,
     });
-    return true;
+    return notificationId;
   } catch {
-    return false;
+    return null;
   }
 }
 
-// Háttérben futó geofence eseménykezelő anti-spam cooldownnal + Apple Watch / Wear OS kategória akciókkal
+export async function sendWatchTestNotification(
+  store: RetailStore
+): Promise<boolean> {
+  const id = await scheduleGeofenceNotification(store, 0);
+  return Boolean(id);
+}
+
+export async function reconcilePendingGeofenceDwells(
+  userLat: number,
+  userLng: number,
+  nowMs: number = Date.now()
+): Promise<void> {
+  if (Platform.OS === "web") return;
+  try {
+    const pending = await loadPendingGeofenceDwells();
+    if (Object.keys(pending).length === 0) return;
+
+    const { nextMap, cancelled } = reconcilePendingDwellsWithPosition(
+      pending,
+      userLat,
+      userLng,
+      nowMs,
+      distanceMeters
+    );
+    if (cancelled.length > 0 || Object.keys(nextMap).length !== Object.keys(pending).length) {
+      await savePendingGeofenceDwells(nextMap);
+    }
+    for (const item of cancelled) {
+      await Notifications.cancelScheduledNotificationAsync(item.notificationId).catch(
+        () => {}
+      );
+      await rollbackStoreCooldown(item.storeId, item.restoreCooldownMs);
+    }
+  } catch {
+    // Ignore reconciliation errors during background location updates
+  }
+}
+
+export async function cancelAllPendingGeofenceDwells(): Promise<void> {
+  if (Platform.OS === "web") return;
+  try {
+    const pending = await loadPendingGeofenceDwells();
+    for (const entry of Object.values(pending)) {
+      if (entry?.notificationId) {
+        await Notifications.cancelScheduledNotificationAsync(entry.notificationId).catch(
+          () => {}
+        );
+      }
+    }
+    await AsyncStorage.removeItem(GEOFENCE_PENDING_DWELLS_KEY);
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+
+// Háttérben futó geofence eseménykezelő min. 1 perces tartózkodási idővel (dwell) + anti-spam cooldownnal
 if (Platform.OS !== "web") {
   try {
     if (!TaskManager.isTaskDefined(KUPONGO_GEOFENCE_TASK)) {
@@ -352,9 +467,28 @@ if (Platform.OS !== "web") {
           eventType: Location.GeofencingEventType;
           region: Location.LocationRegion;
         }>) => {
-          if (error || !data) {
+          if (error || !data || !data.region?.identifier) {
             return;
           }
+
+          const storeId = data.region.identifier;
+          const nowMs = Date.now();
+
+          if (data.eventType === Location.GeofencingEventType.Exit) {
+            const pending = await loadPendingGeofenceDwells();
+            const exitResult = handleGeofenceExitForDwell(pending, storeId, nowMs);
+            await savePendingGeofenceDwells(exitResult.nextMap);
+            if (exitResult.cancelNotificationId) {
+              await Notifications.cancelScheduledNotificationAsync(
+                exitResult.cancelNotificationId
+              ).catch(() => {});
+              if (exitResult.restoreCooldownMs !== undefined) {
+                await rollbackStoreCooldown(storeId, exitResult.restoreCooldownMs);
+              }
+            }
+            return;
+          }
+
           if (data.eventType !== Location.GeofencingEventType.Enter) {
             return;
           }
@@ -365,16 +499,14 @@ if (Platform.OS !== "web") {
             if (snapRaw) {
               const snapStores = JSON.parse(snapRaw) as RetailStore[];
               if (Array.isArray(snapStores)) {
-                store = snapStores.find((s) => s.id === data.region.identifier);
+                store = snapStores.find((s) => s.id === storeId);
               }
             }
           } catch {
             // Fallback below
           }
           if (!store) {
-            store = HUNGARIAN_STORES.find(
-              (s) => s.id === data.region.identifier
-            );
+            store = HUNGARIAN_STORES.find((s) => s.id === storeId);
           }
           if (!store) {
             return;
@@ -383,6 +515,8 @@ if (Platform.OS !== "web") {
           let notifyNoCoupon = DEFAULT_RADAR_SETTINGS.notifyWhenNoCoupon;
           let cooldownHours = DEFAULT_RADAR_SETTINGS.cooldownHours;
           let smartArrivalEnabled = DEFAULT_RADAR_SETTINGS.smartArrivalEnabled;
+          let dwellSeconds = DEFAULT_RADAR_SETTINGS.dwellSeconds;
+          let radiusMeters = DEFAULT_RADAR_SETTINGS.radiusMeters;
           try {
             const raw = await AsyncStorage.getItem(SETTINGS_STORAGE_KEY);
             if (raw) {
@@ -396,6 +530,12 @@ if (Platform.OS !== "web") {
               if (typeof parsed.smartArrivalEnabled === "boolean") {
                 smartArrivalEnabled = parsed.smartArrivalEnabled;
               }
+              if (typeof parsed.dwellSeconds === "number") {
+                dwellSeconds = clampDwellSeconds(parsed.dwellSeconds);
+              }
+              if (typeof parsed.radiusMeters === "number") {
+                radiusMeters = parsed.radiusMeters;
+              }
             }
           } catch {
             // Fallback default
@@ -406,7 +546,7 @@ if (Platform.OS !== "web") {
               (card) => card.isDemo !== true
             );
             if (findMatchingLoyaltyCardForStore(store, ownCards)) {
-              // Saved-card stores use Smart Arrival's confirmed close-arrival alert only.
+              // Saved-card stores use Smart Arrival's confirmed close-arrival dwell alert only.
               return;
             }
           }
@@ -416,16 +556,43 @@ if (Platform.OS !== "web") {
             return;
           }
 
+          const pending = await loadPendingGeofenceDwells();
+          if (hasActivePendingDwell(pending, store.id, nowMs)) {
+            return;
+          }
+
           const cooldowns = await loadAlertCooldowns();
-          const gate = canAlertStore(cooldowns, store.id, cooldownHours);
+          const gate = canAlertStore(cooldowns, store.id, cooldownHours, nowMs);
           if (!gate.allowed) {
             return;
           }
 
-          const updatedCooldowns = recordStoreAlert(cooldowns, store.id);
+          const previousCooldownMs =
+            typeof cooldowns[store.id] === "number" ? cooldowns[store.id] : null;
+          const notificationId = await scheduleGeofenceNotification(store, dwellSeconds);
+          if (!notificationId) {
+            return;
+          }
+
+          const updatedCooldowns = recordStoreAlert(cooldowns, store.id, nowMs);
           await saveAlertCooldowns(updatedCooldowns);
 
-          await sendWatchTestNotification(store);
+          const nextPending = registerPendingDwell(
+            pending,
+            {
+              storeId: store.id,
+              storeName: store.name,
+              storeLat: store.lat,
+              storeLng: store.lng,
+              radiusMeters: Math.max(50, Math.min(350, radiusMeters)),
+              enteredAtMs: nowMs,
+              fireAtMs: nowMs + dwellSeconds * 1000,
+              notificationId,
+              previousCooldownMs,
+            },
+            nowMs
+          );
+          await savePendingGeofenceDwells(nextPending);
         }
       );
     }
@@ -599,7 +766,7 @@ export async function registerStoreGeofences(
         longitude: s.lng,
         radius: Math.max(50, Math.min(350, radiusMeters)),
         notifyOnEnter: true,
-        notifyOnExit: false,
+        notifyOnExit: true,
       }));
     await Location.startGeofencingAsync(KUPONGO_GEOFENCE_TASK, regions);
     return true;
@@ -635,6 +802,7 @@ export async function syncDynamicGeofences(
 }
 
 export async function stopStoreGeofences(): Promise<void> {
+  await cancelAllPendingGeofenceDwells();
   try {
     const running = await Location.hasStartedGeofencingAsync(KUPONGO_GEOFENCE_TASK);
     if (running) {

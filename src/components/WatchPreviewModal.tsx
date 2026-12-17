@@ -1,11 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Image,
-  Modal,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 
@@ -15,13 +13,16 @@ import {
   resolveRedirectDestination,
 } from "../services/appRedirectService";
 import { sendWatchTestNotification } from "../services/geofenceService";
+import { hapticSuccess } from "../services/hapticsService";
 import { resolveLoyaltyImageUri } from "../services/loyaltyImageStorage";
 import {
   buildAppleWalletPass,
   buildGoogleWalletPass,
 } from "../services/watchWalletService";
-import { GTA6_THEME } from "../theme/gta6Theme";
+import { KUPONGO_THEME } from "../theme/gta6Theme";
 import { LoyaltyCard, RetailStore, StoreCoupon } from "../types/coupon";
+import { AppIcon } from "./AppIcon";
+import { AppleSheet, PressableScale } from "./AppleUI";
 
 interface WatchPreviewModalProps {
   visible: boolean;
@@ -38,7 +39,7 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
   visible,
   store,
   matchingLoyaltyCard,
-  totalSavedHuf,
+  totalSavedHuf: _totalSavedHuf,
   onClose,
   onRedeemFromWatch,
   onSnoozeFromWatch,
@@ -76,7 +77,6 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
   if (!store) return null;
 
   const hasCoupons = store.coupons.length > 0;
-
   const hasRealLoyaltyCard = Boolean(
     matchingLoyaltyCard && !isDemoLoyaltyCard(matchingLoyaltyCard)
   );
@@ -87,260 +87,323 @@ export const WatchPreviewModal: React.FC<WatchPreviewModalProps> = ({
 
   const handleTestWatchPush = async () => {
     const ok = await sendWatchTestNotification(store);
+    if (ok) hapticSuccess();
     setWatchNotice(
       ok
-        ? "Értesítés elküldve! Apple Watch / Wear OS órádon gombokkal jelenik meg."
-        : "Valódi push értesítés telefonon (iOS / Android buildben) fog megjelenni."
+        ? "Értesítés elküldve. Apple Watch és Wear OS órádon akciókkal jelenik meg."
+        : "Valódi push értesítés iOS / Android telefonon fog megjelenni."
     );
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.sheet}>
-          <View style={styles.topRow}>
-            <Text style={styles.topTitle}>⌚ Okosóra &amp; Wallet Pass</Text>
-            <TouchableOpacity onPress={onClose}>
-              <Text style={styles.closeBtn}>Bezár ✕</Text>
-            </TouchableOpacity>
+    <AppleSheet visible={visible} onClose={onClose} maxHeightPct="90%">
+      <View style={styles.topRow}>
+        <View style={styles.topTitleRow}>
+          <View style={styles.topIcon}>
+            <AppIcon
+              name="watch"
+              size={17}
+              color={KUPONGO_THEME.colors.turquoise}
+            />
+          </View>
+          <Text style={styles.topTitle}>Okosóra és Wallet Pass</Text>
+        </View>
+        <PressableScale
+          haptic="light"
+          onPress={onClose}
+          hitSlop={10}
+          accessibilityLabel="Bezárás"
+          contentStyle={styles.closeBtn}
+        >
+          <AppIcon
+            name="close"
+            size={18}
+            color={KUPONGO_THEME.colors.textDusk}
+          />
+        </PressableScale>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.body}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Finom sötét óratok előnézet */}
+        <View style={styles.watchBezel}>
+          <View style={styles.watchHeader}>
+            <Text style={styles.watchBrand}>KUPONGO</Text>
+            <Text style={styles.watchComplication}>RADAR</Text>
           </View>
 
-          <ScrollView contentContainerStyle={styles.body}>
-            {/* Apple Watch / Wear OS sötét óratok előnézet */}
-            <View style={styles.watchBezel}>
-              <View style={styles.watchHeader}>
-                <Text style={styles.watchBrand}>KUPONGO</Text>
-                <Text style={styles.watchComplication}>AKTÍV RADAR</Text>
-              </View>
-
-              <View
-                style={[
-                  styles.watchTag,
-                  {
-                    backgroundColor: hasCoupons
-                      ? GTA6_THEME.colors.turquoise
-                      : GTA6_THEME.colors.gold,
-                  },
-                ]}
-              >
-                <Text style={styles.watchTagText}>
-                  {hasCoupons
-                    ? isAppRedirect && !loyaltyImageUri
-                      ? "HIVATALOS APP AJÁNLAT"
-                      : "VAN KUPON · KÁRTYAKÉP"
-                    : "NINCS AKTÍV KUPON"}
-                </Text>
-              </View>
-
-              <Text style={styles.watchStore}>{store.name}</Text>
-
-              {hasCoupons && topCoupon ? (
-                <>
-                  <Text style={styles.watchDeal}>
-                    {topCoupon.discountBadge} —{" "}
-                    {isAppRedirect
-                      ? topCoupon.appName || topCoupon.code
-                      : topCoupon.code}
-                  </Text>
-
-                  {hasRealLoyaltyCard && matchingLoyaltyCard && loyaltyImageUri && (
-                    <TouchableOpacity
-                      style={styles.switchBarcodeBtn}
-                      onPress={() => setShowLoyaltyImage((p) => !p)}
-                    >
-                      <Text style={styles.switchBarcodeText}>
-                        {showLoyaltyImage
-                          ? "Kuponinformációk mutatása"
-                          : `Eredeti ${matchingLoyaltyCard.brandName} kártyakép`}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-
-                  {showLoyaltyImage && loyaltyImageUri ? (
-                    <View style={styles.watchBarcodeWrap}>
-                      <Image
-                        source={{ uri: loyaltyImageUri }}
-                        style={styles.originalLoyaltyImage}
-                        resizeMode="contain"
-                      />
-                    </View>
-                  ) : (
-                    <View style={styles.watchAppInfoBox}>
-                      <Text style={styles.watchAppInfoText}>
-                        {isAppRedirect
-                          ? `📲 Aktiváld a telefonodon a hivatalos ${
-                              topCoupon.appName || store.name
-                            } appban!`
-                          : `Kuponkód: ${topCoupon.code}`}
-                      </Text>
-                      {redirectTarget && (
-                        <TouchableOpacity
-                          style={styles.watchOpenAppBtn}
-                          onPress={() => openExternalTarget(redirectTarget)}
-                        >
-                          <Text style={styles.watchOpenAppText}>
-                            {redirectTarget.targetKind === "web"
-                              ? "🌐 Oldal megnyitása ↗"
-                              : "📲 App megnyitása / letöltése ↗"}
-                          </Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  )}
-
-                  <View style={styles.watchBtns}>
-                    <TouchableOpacity
-                      style={styles.watchRedeemBtn}
-                      onPress={() => {
-                        onRedeemFromWatch(store, topCoupon);
-                        setWatchNotice("Csuklóról beváltottként jelölve! ✓");
-                      }}
-                    >
-                      <Text style={styles.watchBtnDarkText}>Beváltottam ✓</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.watchSnoozeBtn}
-                      onPress={() => {
-                        onSnoozeFromWatch(store);
-                        setWatchNotice(`${store.name} elnémítva 12 órára.`);
-                      }}
-                    >
-                      <Text style={styles.watchBtnLightText}>Némít 12ó</Text>
-                    </TouchableOpacity>
-                  </View>
-                </>
-              ) : (
-                <>
-                  <Text style={styles.watchEmptyDesc}>
-                    Ne keress feleslegesen a pénztárnál!
-                  </Text>
-                  <TouchableOpacity
-                    style={styles.watchSnoozeBtn}
-                    onPress={() => {
-                      onSnoozeFromWatch(store);
-                      setWatchNotice(`${store.name} elnémítva 12 órára.`);
-                    }}
-                  >
-                    <Text style={styles.watchBtnLightText}>Némítás 12 órára</Text>
-                  </TouchableOpacity>
-                </>
-              )}
-            </View>
-
-            <TouchableOpacity style={styles.testPushBtn} onPress={handleTestWatchPush}>
-              <Text style={styles.testPushText}>
-                🔔 Teszt értesítés küldése órára (Action Buttons)
-              </Text>
-            </TouchableOpacity>
-
-            {onOpenWatchInterface ? (
-              <TouchableOpacity
-                style={[
-                  styles.testPushBtn,
-                  {
-                    marginTop: 8,
-                    backgroundColor: "rgba(31, 214, 198, 0.16)",
-                    borderColor: "rgba(31, 214, 198, 0.45)",
-                  },
-                ]}
-                onPress={onOpenWatchInterface}
-              >
-                <Text style={[styles.testPushText, { color: "#1FD6C6" }]}>
-                  ⌚ Teljes Android okosóra (Wear OS) mód megnyitása
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-
-            {Boolean(watchNotice) && (
-              <Text style={styles.noticeText}>{watchNotice}</Text>
-            )}
-
-            {/* Apple Wallet .pkpass / Google Wallet relevantLocations */}
-            <TouchableOpacity
-              style={styles.walletToggleBtn}
-              onPress={() => setShowWalletPassJson((p) => !p)}
+          <View
+            style={[
+              styles.watchTag,
+              {
+                backgroundColor: hasCoupons
+                  ? KUPONGO_THEME.colors.successBg
+                  : KUPONGO_THEME.colors.warningBg,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.watchTagText,
+                {
+                  color: hasCoupons
+                    ? KUPONGO_THEME.colors.turquoise
+                    : KUPONGO_THEME.colors.gold,
+                },
+              ]}
             >
-              <Text style={styles.walletToggleText}>
-                {showWalletPassJson
-                  ? "▼ Apple Wallet (.pkpass) & Google Wallet hely-kártya elrejtése"
-                  : "▶ Apple Wallet (.pkpass) & Google Wallet Pass előnézet"}
-              </Text>
-            </TouchableOpacity>
+              {hasCoupons
+                ? isAppRedirect && !loyaltyImageUri
+                  ? "HIVATALOS APP AJÁNLAT"
+                  : "KUPON · KÁRTYA"
+                : "NINCS AKTÍV KUPON"}
+            </Text>
+          </View>
 
-            {showWalletPassJson && passBundle && (
-              <View style={styles.passBox}>
-                <Text style={styles.passTitle}>
-                  relevantLocations (automatikus zárképernyős óra-felugrás):
-                </Text>
-                <Text style={styles.passCode}>
-                  {JSON.stringify(
-                    {
-                      apple_pkpass: {
-                        passTypeIdentifier: passBundle.apple.passTypeIdentifier,
-                        relevantLocations: passBundle.apple.relevantLocations,
-                        barcodes: passBundle.apple.barcodes,
-                      },
-                      google_wallet: passBundle.google,
-                    },
-                    null,
-                    2
-                  )}
-                </Text>
+          <Text style={styles.watchStore} numberOfLines={1}>
+            {store.name}
+          </Text>
+
+          {hasCoupons && topCoupon ? (
+            <>
+              <Text style={styles.watchDeal} numberOfLines={2}>
+                {topCoupon.discountBadge} ·{" "}
+                {isAppRedirect
+                  ? topCoupon.appName || topCoupon.code
+                  : topCoupon.code}
+              </Text>
+
+              {hasRealLoyaltyCard && matchingLoyaltyCard && loyaltyImageUri ? (
+                <PressableScale
+                  haptic="selection"
+                  onPress={() => setShowLoyaltyImage((p) => !p)}
+                  contentStyle={styles.switchBarcodeBtn}
+                >
+                  <Text style={styles.switchBarcodeText}>
+                    {showLoyaltyImage
+                      ? "Kupon adatai"
+                      : `Eredeti ${matchingLoyaltyCard.brandName} kép`}
+                  </Text>
+                </PressableScale>
+              ) : null}
+
+              {showLoyaltyImage && loyaltyImageUri ? (
+                <View style={styles.watchBarcodeWrap}>
+                  <Image
+                    source={{ uri: loyaltyImageUri }}
+                    style={styles.originalLoyaltyImage}
+                    resizeMode="contain"
+                  />
+                </View>
+              ) : (
+                <View style={styles.watchAppInfoBox}>
+                  <Text style={styles.watchAppInfoText}>
+                    {isAppRedirect
+                      ? `Aktiváld a hivatalos ${
+                          topCoupon.appName || store.name
+                        } appban`
+                      : `Kuponkód: ${topCoupon.code}`}
+                  </Text>
+                  {redirectTarget ? (
+                    <PressableScale
+                      haptic="light"
+                      onPress={() => openExternalTarget(redirectTarget)}
+                      contentStyle={styles.watchOpenAppBtn}
+                    >
+                      <AppIcon
+                        name={redirectTarget.targetKind === "web" ? "globe" : "phone"}
+                        size={12}
+                        color={KUPONGO_THEME.colors.turquoise}
+                      />
+                      <Text style={styles.watchOpenAppText}>
+                        {redirectTarget.targetKind === "web"
+                          ? "Oldal megnyitása"
+                          : "App megnyitása"}
+                      </Text>
+                    </PressableScale>
+                  ) : null}
+                </View>
+              )}
+
+              <View style={styles.watchBtns}>
+                <PressableScale
+                  haptic="success"
+                  onPress={() => {
+                    onRedeemFromWatch(store, topCoupon);
+                    setWatchNotice("Csuklóról beváltottként jelölve.");
+                  }}
+                  contentStyle={styles.watchRedeemBtn}
+                >
+                  <AppIcon name="check" size={14} color="#09090F" />
+                  <Text style={styles.watchBtnDarkText}>Beváltottam</Text>
+                </PressableScale>
+
+                <PressableScale
+                  haptic="selection"
+                  onPress={() => {
+                    onSnoozeFromWatch(store);
+                    setWatchNotice(`${store.name} elnémítva 12 órára.`);
+                  }}
+                  contentStyle={styles.watchSnoozeBtn}
+                >
+                  <AppIcon
+                    name="bell-off"
+                    size={13}
+                    color={KUPONGO_THEME.colors.textDusk}
+                  />
+                  <Text style={styles.watchBtnLightText}>Némítás 12ó</Text>
+                </PressableScale>
               </View>
-            )}
-          </ScrollView>
+            </>
+          ) : (
+            <>
+              <Text style={styles.watchEmptyDesc}>
+                Nincs aktív bolti kupon ehhez az üzlethez.
+              </Text>
+              <PressableScale
+                haptic="selection"
+                onPress={() => {
+                  onSnoozeFromWatch(store);
+                  setWatchNotice(`${store.name} elnémítva 12 órára.`);
+                }}
+                contentStyle={styles.watchSnoozeBtn}
+              >
+                <Text style={styles.watchBtnLightText}>Némítás 12 órára</Text>
+              </PressableScale>
+            </>
+          )}
         </View>
-      </View>
-    </Modal>
+
+        <View style={styles.actionsStack}>
+          <PressableScale
+            haptic="light"
+            onPress={handleTestWatchPush}
+            contentStyle={styles.testPushBtn}
+          >
+            <AppIcon name="bell" size={16} color={KUPONGO_THEME.colors.textIvory} />
+            <Text style={styles.testPushText}>
+              Teszt értesítés küldése órára
+            </Text>
+          </PressableScale>
+
+          {onOpenWatchInterface ? (
+            <PressableScale
+              haptic="selection"
+              onPress={onOpenWatchInterface}
+              contentStyle={styles.wearModeBtn}
+            >
+              <AppIcon
+                name="watch"
+                size={16}
+                color={KUPONGO_THEME.colors.turquoise}
+              />
+              <Text style={styles.wearModeText}>
+                Teljes Wear OS nézet megnyitása
+              </Text>
+            </PressableScale>
+          ) : null}
+        </View>
+
+        {Boolean(watchNotice) ? (
+          <Text style={styles.noticeText}>{watchNotice}</Text>
+        ) : null}
+
+        {/* Apple Wallet .pkpass / Google Wallet relevantLocations */}
+        <View style={styles.walletGroup}>
+          <PressableScale
+            haptic="selection"
+            scaleTo={0.99}
+            onPress={() => setShowWalletPassJson((p) => !p)}
+            contentStyle={styles.walletToggleBtn}
+          >
+            <Text style={styles.walletToggleText}>
+              Apple Wallet (.pkpass) és Google Wallet Pass előnézet
+            </Text>
+            <AppIcon
+              name={showWalletPassJson ? "chevron-up" : "chevron-down"}
+              size={16}
+              color={KUPONGO_THEME.colors.textMuted}
+            />
+          </PressableScale>
+
+          {showWalletPassJson && passBundle ? (
+            <View style={styles.passBox}>
+              <Text style={styles.passTitle}>
+                relevantLocations (automatikus zárképernyős óra-felugrás)
+              </Text>
+              <Text style={styles.passCode}>
+                {JSON.stringify(
+                  {
+                    apple_pkpass: {
+                      passTypeIdentifier: passBundle.apple.passTypeIdentifier,
+                      relevantLocations: passBundle.apple.relevantLocations,
+                      barcodes: passBundle.apple.barcodes,
+                    },
+                    google_wallet: passBundle.google,
+                  },
+                  null,
+                  2
+                )}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </ScrollView>
+    </AppleSheet>
   );
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(9, 7, 20, 0.88)",
-    justifyContent: "center",
-    padding: 16,
-  },
-  sheet: {
-    backgroundColor: GTA6_THEME.colors.bgMidnight,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderPink,
-    maxHeight: "90%",
-    overflow: "hidden",
-  },
   topRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    padding: 16,
+    paddingHorizontal: 18,
+    paddingTop: 4,
+    paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: GTA6_THEME.colors.borderSubtle,
+    borderBottomColor: KUPONGO_THEME.colors.borderSubtle,
+  },
+  topTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  topIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: KUPONGO_THEME.colors.successBg,
+    alignItems: "center",
+    justifyContent: "center",
   },
   topTitle: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 16,
-    fontWeight: "900",
+    ...KUPONGO_THEME.typography.sectionTitle,
+    color: KUPONGO_THEME.colors.textIvory,
   },
   closeBtn: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 14,
-    fontWeight: "800",
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: KUPONGO_THEME.colors.neutralFill,
+    alignItems: "center",
+    justifyContent: "center",
   },
   body: {
-    padding: 16,
-    gap: 12,
+    padding: 18,
+    paddingBottom: 28,
+    gap: 14,
     alignItems: "center",
   },
   watchBezel: {
-    width: 248,
-    backgroundColor: "#06050D",
-    borderRadius: 38,
-    borderWidth: 4,
-    borderColor: "#332B59",
-    padding: 14,
+    width: 244,
+    backgroundColor: "#050509",
+    borderRadius: 40,
+    borderWidth: 3,
+    borderColor: "rgba(255, 255, 255, 0.16)",
+    padding: 15,
     gap: 8,
   },
   watchHeader: {
@@ -349,165 +412,203 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   watchBrand: {
-    color: GTA6_THEME.colors.hotPink,
+    ...KUPONGO_THEME.typography.eyebrow,
+    color: KUPONGO_THEME.colors.hotPink,
     fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 1,
   },
   watchComplication: {
-    color: GTA6_THEME.colors.turquoise,
+    ...KUPONGO_THEME.typography.eyebrow,
+    color: KUPONGO_THEME.colors.turquoise,
     fontSize: 10,
-    fontWeight: "900",
   },
   watchTag: {
-    borderRadius: 6,
-    paddingHorizontal: 7,
+    borderRadius: KUPONGO_THEME.radii.pill,
+    paddingHorizontal: 8,
     paddingVertical: 3,
     alignSelf: "flex-start",
   },
   watchTagText: {
-    color: "#090714",
     fontSize: 10,
-    fontWeight: "900",
+    fontWeight: "700",
+    letterSpacing: 0.3,
   },
   watchStore: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 15,
-    fontWeight: "900",
+    color: KUPONGO_THEME.colors.textIvory,
+    fontSize: 16,
+    fontWeight: "700",
+    letterSpacing: -0.2,
   },
   watchDeal: {
-    color: GTA6_THEME.colors.gold,
+    color: KUPONGO_THEME.colors.gold,
     fontSize: 12,
-    fontWeight: "800",
+    fontWeight: "600",
   },
   switchBarcodeBtn: {
-    backgroundColor: GTA6_THEME.colors.bgElevated,
-    borderRadius: 8,
-    paddingVertical: 5,
-    paddingHorizontal: 8,
+    backgroundColor: KUPONGO_THEME.colors.bgElevated,
+    borderRadius: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    alignItems: "center",
   },
   switchBarcodeText: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 10,
-    fontWeight: "800",
-    textAlign: "center",
+    color: KUPONGO_THEME.colors.turquoise,
+    fontSize: 11,
+    fontWeight: "600",
   },
   watchBarcodeWrap: {
     marginVertical: 2,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 10,
+    padding: 4,
   },
   originalLoyaltyImage: {
-    width: 230,
-    height: 88,
-    borderRadius: 8,
-    backgroundColor: "#FFFFFF",
+    width: "100%",
+    height: 82,
+    borderRadius: 6,
   },
   watchAppInfoBox: {
-    backgroundColor: GTA6_THEME.colors.bgInset,
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
-    borderRadius: 10,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    borderRadius: 12,
     padding: 9,
-    gap: 6,
+    gap: 7,
   },
   watchAppInfoText: {
-    color: GTA6_THEME.colors.textIvory,
+    color: KUPONGO_THEME.colors.textDusk,
     fontSize: 11,
-    fontWeight: "700",
     lineHeight: 15,
   },
   watchOpenAppBtn: {
-    backgroundColor: GTA6_THEME.colors.bgElevated,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    backgroundColor: KUPONGO_THEME.colors.successBg,
     borderRadius: 8,
     paddingVertical: 6,
     paddingHorizontal: 8,
-    alignItems: "center",
   },
   watchOpenAppText: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 10,
-    fontWeight: "900",
+    color: KUPONGO_THEME.colors.turquoise,
+    fontSize: 11,
+    fontWeight: "700",
   },
   watchBtns: {
     gap: 6,
+    marginTop: 2,
   },
   watchRedeemBtn: {
-    backgroundColor: GTA6_THEME.colors.turquoise,
-    borderRadius: 10,
-    paddingVertical: 8,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    backgroundColor: KUPONGO_THEME.colors.turquoise,
+    borderRadius: 12,
+    paddingVertical: 8,
   },
   watchSnoozeBtn: {
-    backgroundColor: GTA6_THEME.colors.bgElevated,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderGold,
-    borderRadius: 10,
-    paddingVertical: 7,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    backgroundColor: KUPONGO_THEME.colors.bgElevated,
+    borderRadius: 12,
+    paddingVertical: 7,
   },
   watchBtnDarkText: {
-    color: "#090714",
+    color: "#09090F",
     fontSize: 12,
-    fontWeight: "900",
+    fontWeight: "700",
   },
   watchBtnLightText: {
-    color: GTA6_THEME.colors.gold,
+    color: KUPONGO_THEME.colors.textDusk,
     fontSize: 11,
-    fontWeight: "800",
+    fontWeight: "600",
   },
   watchEmptyDesc: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 12,
-    marginBottom: 6,
+    color: KUPONGO_THEME.colors.textMuted,
+    fontSize: 11,
+    lineHeight: 16,
+  },
+  actionsStack: {
+    width: "100%",
+    gap: 9,
   },
   testPushBtn: {
     width: "100%",
-    backgroundColor: GTA6_THEME.colors.hotPink,
-    borderRadius: 12,
-    paddingVertical: 11,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: KUPONGO_THEME.colors.hotPink,
+    borderRadius: KUPONGO_THEME.radii.md,
+    paddingVertical: 13,
   },
   testPushText: {
-    color: GTA6_THEME.colors.textIvory,
-    fontSize: 12,
-    fontWeight: "900",
+    color: KUPONGO_THEME.colors.textIvory,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  wearModeBtn: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: KUPONGO_THEME.colors.successBg,
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderTurquoise,
+    borderRadius: KUPONGO_THEME.radii.md,
+    paddingVertical: 12,
+  },
+  wearModeText: {
+    color: KUPONGO_THEME.colors.turquoise,
+    fontSize: 13,
+    fontWeight: "700",
   },
   noticeText: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 12,
-    fontWeight: "700",
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.turquoise,
+    fontWeight: "600",
     textAlign: "center",
   },
-  walletToggleBtn: {
+  walletGroup: {
     width: "100%",
-    backgroundColor: GTA6_THEME.colors.bgTwilight,
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
     borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderSubtle,
-    borderRadius: 10,
-    padding: 10,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    borderRadius: KUPONGO_THEME.radii.lg,
+    overflow: "hidden",
+  },
+  walletToggleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   walletToggleText: {
-    color: GTA6_THEME.colors.textDusk,
-    fontSize: 11,
-    fontWeight: "800",
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textDusk,
+    fontWeight: "600",
+    flex: 1,
   },
   passBox: {
-    width: "100%",
-    backgroundColor: "#090714",
-    borderRadius: 10,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: GTA6_THEME.colors.borderTurquoise,
+    borderTopWidth: 1,
+    borderTopColor: KUPONGO_THEME.colors.borderSubtle,
+    backgroundColor: KUPONGO_THEME.colors.bgInset,
+    padding: 12,
+    gap: 6,
   },
   passTitle: {
-    color: GTA6_THEME.colors.turquoise,
-    fontSize: 11,
-    fontWeight: "800",
-    marginBottom: 6,
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.turquoise,
+    fontWeight: "600",
   },
   passCode: {
-    color: GTA6_THEME.colors.textDusk,
+    color: KUPONGO_THEME.colors.textDusk,
     fontSize: 10,
     fontFamily: "monospace",
   },
