@@ -28,7 +28,7 @@ export const VERIFIED_ONLINE_COUPONS: OnlineCoupon[] = [
     storeName: "Notino.hu",
     category: "Szépség & Drogéria",
     discountLabel: "-30%",
-    title: "Akár 30% kedvezmény parfümökre + GLAMOUR X-mas Week (dec. 10–13.)",
+    title: "Akár 30% kedvezmény parfümökre és szépségápolásra",
     code: "spring",
     minSpendHuf: 10000,
     estimatedSavingHuf: 3600,

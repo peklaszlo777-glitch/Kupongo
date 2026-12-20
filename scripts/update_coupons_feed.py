@@ -313,7 +313,31 @@ def format_discount_label(raw_desc: str) -> str | None:
     return None
 
 
-def scrape_kuponeria_slug(slug: str) -> tuple[str | None, str | None]:
+def extract_latest_valid_through(html: str, now: datetime) -> tuple[str | None, bool]:
+    """Return (latest future ISO validThrough, had_any_date) from kuponeria.hu JSON-LD."""
+    raw_dates = re.findall(r'"validThrough"\s*:\s*"([^"]+)"', html)
+    if not raw_dates:
+        return None, False
+
+    future_dates: list[datetime] = []
+    for raw in raw_dates:
+        try:
+            dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        if dt > now:
+            future_dates.append(dt)
+
+    if not future_dates:
+        return None, True
+
+    latest = max(future_dates)
+    return latest.isoformat().replace("+00:00", "Z"), True
+
+
+def scrape_kuponeria_slug(slug: str, now: datetime) -> tuple[str | None, str | None, str | None, bool]:
     url = f"https://www.kuponeria.hu/kuponok/{slug}"
     req = urllib.request.Request(
         url,
@@ -328,7 +352,12 @@ def scrape_kuponeria_slug(slug: str) -> tuple[str | None, str | None]:
         with urllib.request.urlopen(req, timeout=5) as resp:
             html = resp.read().decode("utf-8", errors="ignore")
     except Exception:
-        return None, None
+        return None, None, None, False
+
+    valid_through_iso, had_dates = extract_latest_valid_through(html, now)
+    if had_dates and not valid_through_iso:
+        # All structured offers on the merchant page are already expired.
+        return None, None, None, True
 
     # First check Next.js hydration payload
     m_hyd = re.search(
@@ -348,49 +377,64 @@ def scrape_kuponeria_slug(slug: str) -> tuple[str | None, str | None]:
         if CODE_PATTERN.match(cand):
             code = cand
         disc = format_discount_label(m_plain.group(2))
-        return code, disc
+        return code, disc, valid_through_iso, False
 
-    return code, None
+    return code, None, valid_through_iso, False
 
 
-def verify_foodora_new4000() -> str:
+def verify_foodora_new4000() -> bool:
     url = "https://www.foodora.hu/en/contents/ajanlo"
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
             html = resp.read().decode("utf-8", errors="ignore")
-        if "NEW4000" in html:
-            return "NEW4000"
+        return "NEW4000" in html
     except Exception:
-        pass
-    return "NEW4000"
+        return False
 
 
 def build_feed(skip_network: bool = False) -> dict:
     now = datetime.now(timezone.utc)
     synced_iso = now.isoformat().replace("+00:00", "Z")
-    expires_iso = (now + timedelta(days=14)).isoformat().replace("+00:00", "Z")
+    default_expires_iso = (now + timedelta(days=14)).isoformat().replace("+00:00", "Z")
 
     live_hits = 0
+    skipped_unverified = 0
     coupons = []
 
-    if not skip_network:
-        _ = verify_foodora_new4000()
+    foodora_verified = True if skip_network else verify_foodora_new4000()
 
     for idx, entry in enumerate(BASE_CATALOG):
         code = entry["code"]
         disc = entry["discountLabel"]
         slug = entry.get("slug")
+        item_expires_iso = default_expires_iso
 
-        if not skip_network and slug:
-            if idx > 0:
-                time.sleep(0.25)
-            scraped_code, scraped_disc = scrape_kuponeria_slug(slug)
-            if scraped_code and CODE_PATTERN.match(scraped_code):
+        if not skip_network:
+            if entry["id"] == "on-5":
+                if not foodora_verified:
+                    skipped_unverified += 1
+                    continue
+                live_hits += 1
+            elif slug:
+                if idx > 0:
+                    time.sleep(0.25)
+                scraped_code, scraped_disc, valid_through_iso, all_expired = (
+                    scrape_kuponeria_slug(slug, now)
+                )
+                if all_expired or not (scraped_code and CODE_PATTERN.match(scraped_code)):
+                    skipped_unverified += 1
+                    continue
                 code = scraped_code
                 live_hits += 1
-            if scraped_disc:
-                disc = scraped_disc
+                if scraped_disc:
+                    disc = scraped_disc
+                if valid_through_iso:
+                    item_expires_iso = valid_through_iso
+            else:
+                # Without a live verification source, do not stamp a coupon as freshly verified.
+                skipped_unverified += 1
+                continue
 
         coupons.append(
             {
@@ -403,7 +447,7 @@ def build_feed(skip_network: bool = False) -> dict:
                 "minSpendHuf": entry["minSpendHuf"],
                 "estimatedSavingHuf": entry["estimatedSavingHuf"],
                 "verifiedAtIso": synced_iso,
-                "expiresAtIso": expires_iso,
+                "expiresAtIso": item_expires_iso,
                 "worksCount": entry["worksCount"],
                 "failedCount": entry["failedCount"],
                 "status": "verified",
@@ -415,6 +459,7 @@ def build_feed(skip_network: bool = False) -> dict:
         "syncedAtIso": synced_iso,
         "source": "kupongo-daily-feed",
         "liveScrapedCount": live_hits,
+        "skippedUnverifiedCount": skipped_unverified,
         "count": len(coupons),
         "coupons": coupons,
     }

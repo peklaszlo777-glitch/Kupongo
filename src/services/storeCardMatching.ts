@@ -24,7 +24,28 @@ function normalizeMatchText(value: string): string {
     .replace(/\s+/g, " ");
 }
 
-function termScore(target: string, value: string): number {
+function foldAccentsLower(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function termScore(target: string, rawTarget: string, value: string): number {
+  const rawTerm = foldAccentsLower(value);
+  if (!rawTerm) return 0;
+  // Preserve '+' qualifiers (e.g. "Alma+") so "Zöldség és Alma" never matches Alma+ pharmacy cards.
+  if (rawTerm.includes("+")) {
+    const pattern = new RegExp(`(^|[^a-z0-9])${escapeRegExp(rawTerm)}(?=$|[^a-z0-9])`);
+    if (!pattern.test(rawTarget)) return 0;
+    return rawTerm.replace(/\s/g, "").length;
+  }
+
   const term = normalizeMatchText(value);
   if (!term || GENERIC_MATCH_TERMS.has(term)) return 0;
   if (!(` ${target} `).includes(` ${term} `)) return 0;
@@ -32,14 +53,14 @@ function termScore(target: string, value: string): number {
 }
 
 function loyaltyCardMatchScore(store: RetailStore, card: LoyaltyCard): number {
+  const rawTarget = foldAccentsLower(store.name);
   const target = normalizeMatchText(store.name);
   if (!target) return 0;
 
-  const brand = card.brandName.replace(/\+/g, " ");
-  const brandScore = termScore(target, brand);
+  const brandScore = termScore(target, rawTarget, card.brandName);
   const scores = [brandScore > 0 ? brandScore * 2 + 1 : 0];
   for (const keyword of card.matchKeywords) {
-    scores.push(termScore(target, keyword) * 2);
+    scores.push(termScore(target, rawTarget, keyword) * 2);
   }
   return Math.max(...scores);
 }

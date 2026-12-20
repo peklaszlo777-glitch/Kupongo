@@ -104,11 +104,16 @@ export async function refreshVerifiedOnlineCoupons(
           };
           return evaluateCouponStatus(merged);
         })
-        .filter((c) => c.status !== "expired");
+        .filter((c) => c.status === "verified");
 
       if (remoteList.length > 0) {
         return {
-          coupons: [...customCoupons.map(evaluateCouponStatus), ...remoteList],
+          coupons: [
+            ...customCoupons
+              .map(evaluateCouponStatus)
+              .filter((c) => c.status !== "expired"),
+            ...remoteList,
+          ],
           syncedAtIso: json.syncedAtIso || new Date().toISOString(),
         };
       }
@@ -120,7 +125,9 @@ export async function refreshVerifiedOnlineCoupons(
   }
 
   const nowIso = new Date().toISOString();
-  const refreshed = current.map((item) => evaluateCouponStatus({ ...item, verifiedAtIso: nowIso }));
+  const refreshed = current
+    .map((item) => evaluateCouponStatus({ ...item, verifiedAtIso: nowIso }))
+    .filter((c) => c.status === "verified" || (c.id.startsWith("custom-") && c.status !== "expired"));
   return {
     coupons: refreshed,
     syncedAtIso: nowIso,

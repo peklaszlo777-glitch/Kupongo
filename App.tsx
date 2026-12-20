@@ -194,6 +194,7 @@ export default function App() {
   const smartArrivalTaskActiveRef = useRef(false);
   const loyaltyCardsRef = useRef<LoyaltyCard[]>(loyaltyCards);
   const settingsRef = useRef<RadarSettings>(settings);
+  const mapRelevantStoresRef = useRef<RetailStore[]>([]);
 
   useEffect(() => {
     loyaltyCardsRef.current = loyaltyCards;
@@ -379,6 +380,10 @@ export default function App() {
       ),
     [mapNearbyStores, realLoyaltyCards]
   );
+
+  useEffect(() => {
+    mapRelevantStoresRef.current = mapRelevantStores;
+  }, [mapRelevantStores]);
 
   const mapProximities = useMemo(
     () =>
@@ -728,9 +733,7 @@ export default function App() {
         nextSettings: activeSettings,
         live: true,
       });
-      if (!smartArrivalTaskActiveRef.current) {
-        await processSmartArrivalLocation(current, false);
-      }
+      await processSmartArrivalLocation(current, false);
 
       locationSubRef.current = await Location.watchPositionAsync(
         {
@@ -757,9 +760,7 @@ export default function App() {
             nextAcc,
             loyaltyCardsRef.current
           );
-          if (!smartArrivalTaskActiveRef.current) {
-            processSmartArrivalLocation(loc, false);
-          }
+          processSmartArrivalLocation(loc, false);
         }
       );
 
@@ -1037,10 +1038,11 @@ export default function App() {
       smartArrival?: boolean;
     };
 
+    const latestCards = loyaltyCardsRef.current.filter(
+      (candidate) => candidate.isDemo !== true
+    );
     if (data.smartArrival && data.cardId) {
-      const card = loyaltyCards.find(
-        (candidate) => candidate.id === data.cardId && candidate.isDemo !== true
-      );
+      const card = latestCards.find((candidate) => candidate.id === data.cardId);
       if (card) {
         setActiveTab("wallet");
         setBoostBrightnessOnCardOpen(true);
@@ -1078,12 +1080,12 @@ export default function App() {
       if (actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) {
         const targetStore =
           stores.find((s) => s.id === data.storeId) ??
-          mapRelevantStores.find((s) => s.id === data.storeId) ??
+          mapRelevantStoresRef.current.find((s) => s.id === data.storeId) ??
           HUNGARIAN_STORES.find((s) => s.id === data.storeId) ??
           null;
         const matchedCard = findMatchingLoyaltyCardForStore(
           targetStore,
-          realLoyaltyCards
+          latestCards
         );
         if (matchedCard) {
           setActiveTab("wallet");

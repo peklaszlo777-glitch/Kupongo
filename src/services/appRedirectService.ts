@@ -546,6 +546,13 @@ export function findChainRedirect(storeNameOrBrand: string): ChainRedirectTarget
   return null;
 }
 
+function matchesStrictBrandKeyword(normalizedStore: string, keyword: string): boolean {
+  const cleanKw = normalizeBrandText(keyword);
+  if (!cleanKw) return false;
+  const escaped = cleanKw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`).test(normalizedStore);
+}
+
 export function inferLoyaltyPresetForStore(storeName: string): string | null {
   const redirect = findChainRedirect(storeName);
   if (redirect?.loyaltyPresetName) {
@@ -555,7 +562,7 @@ export function inferLoyaltyPresetForStore(storeName: string): string | null {
   if (!norm) return null;
 
   const matched = LOYALTY_BRAND_PRESETS.find((p) =>
-    p.matchKeywords.some((kw) => norm.includes(normalizeBrandText(kw)))
+    p.matchKeywords.some((kw) => matchesStrictBrandKeyword(norm, kw))
   );
   return matched ? matched.brandName : null;
 }

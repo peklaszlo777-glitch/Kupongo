@@ -90,7 +90,7 @@ export const CHAIN_COUPON_RULES: ChainCouponRule[] = [
   {
     tokens: ["rossmann"],
     coupon: {
-      title: "Rossmann+ VIP (-10% kártyával) & GLAMOUR X-mas Week (dec. 10–13.)",
+      title: "Rossmann+ VIP (-10% kártyával) & heti drogériás app-kuponok",
       discountBadge: "-20%",
       code: "Rossmann+ App",
       redemptionType: "app_redirect",
@@ -100,7 +100,7 @@ export const CHAIN_COUPON_RULES: ChainCouponRule[] = [
       expiresLabel: "2026.12.28.",
       verifiedLabel: "Hivatalos app-kupon",
       barcodeDigits: "",
-      note: "Pénztárnál 100% beváltás: aktiváld a Rossmann+ appban (vagy dec. 10–13. között GLAMOUR appal) és szkenneld le fizetéskor.",
+      note: "Pénztárnál 100% beváltás: aktiváld a Rossmann+ appban és szkenneld le fizetéskor.",
     },
   },
   {
@@ -979,7 +979,22 @@ export const CHAIN_COUPON_RULES: ChainCouponRule[] = [
   },
 ];
 
-export function matchChainCoupons(storeName: string): StoreCoupon[] {
+function isStoreCouponExpired(
+  coupon: Pick<StoreCoupon, "expiresLabel">,
+  nowMs: number = Date.now()
+): boolean {
+  const label = (coupon.expiresLabel || "").trim();
+  const match = label.match(/^(\d{4})\.(\d{2})\.(\d{2})\.?$/);
+  if (!match) return false;
+  const [, year, month, day] = match;
+  const endOfDayMs = Date.parse(`${year}-${month}-${day}T23:59:59+01:00`);
+  return Number.isFinite(endOfDayMs) && endOfDayMs < nowMs;
+}
+
+export function matchChainCoupons(
+  storeName: string,
+  nowMs: number = Date.now()
+): StoreCoupon[] {
   const norm = normalizeText(storeName);
   if (!norm) return [];
 
@@ -989,6 +1004,9 @@ export function matchChainCoupons(storeName: string): StoreCoupon[] {
 
   for (const rule of CHAIN_COUPON_RULES) {
     if (rule.tokens.some((tok) => hasBrandToken(norm, tok))) {
+      if (isStoreCouponExpired(rule.coupon, nowMs)) {
+        return [];
+      }
       const redirect =
         findChainRedirect(storeName) ?? findChainRedirect(rule.tokens[0]);
       return [
@@ -1017,9 +1035,7 @@ function matchesKnownLoyaltyProgram(
   const matchesKeyword = (keyword: string): boolean => {
     const token = normalizeText(keyword);
     if (!token || token.length < 2) return false;
-    return token.length <= 3
-      ? hasBrandToken(normalized, token)
-      : hasBrandToken(normalized, token) || normalized.includes(token);
+    return hasBrandToken(normalized, token);
   };
 
   if (extraLoyaltyKeywords.some(matchesKeyword)) {

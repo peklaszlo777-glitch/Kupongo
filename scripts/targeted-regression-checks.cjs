@@ -542,6 +542,137 @@ assert.equal(
   false
 );
 
+// === Pre-Play audit regressions: Alma+, word-boundary inference, expired store coupons ===
+const { LOYALTY_BRAND_PRESETS } = loadPureTypeScript("src/data/malls.ts");
+const { HUNGARIAN_STORES } = loadPureTypeScript("src/data/stores.ts");
+
+function loadTsWithLocalStubs(relativePath) {
+  const file = path.resolve(__dirname, "..", relativePath);
+  const source = fs.readFileSync(file, "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+    },
+  });
+  const loaded = { exports: {} };
+  const customRequire = (spec) => {
+    if (spec.startsWith(".")) {
+      const target = path.resolve(path.dirname(file), `${spec}.ts`);
+      if (fs.existsSync(target)) {
+        return loadTsWithLocalStubs(path.relative(path.resolve(__dirname, ".."), target));
+      }
+    }
+    if (spec === "expo-modules-core") return { requireOptionalNativeModule: () => null };
+    if (spec === "react-native") return { Linking: {}, Platform: { OS: "android" } };
+    return require(spec);
+  };
+  new Function("exports", "require", "module", compiled.outputText)(
+    loaded.exports,
+    customRequire,
+    loaded
+  );
+  return loaded.exports;
+}
+
+const { inferLoyaltyPresetForStore } = loadTsWithLocalStubs("src/services/appRedirectService.ts");
+const { matchChainCoupons } = loadTsWithLocalStubs("src/services/nearbyOsmService.ts");
+
+const presetCards = LOYALTY_BRAND_PRESETS.map((preset, idx) => ({
+  id: `preset-${idx}`,
+  brandName: preset.brandName,
+  brandShort: preset.brandShort,
+  accentHex: preset.accentHex,
+  matchKeywords: preset.matchKeywords,
+  note: preset.defaultNote,
+  createdAtIso: "2026-01-01T00:00:00.000Z",
+  isDemo: false,
+  imageUri: `local://preset-${idx}.png`,
+}));
+
+// Alma+ must match Alma Patika / Alma Gyógyszertár / Alma+, NOT generic "Zöldség és Alma"
+assert.equal(
+  findMatchingLoyaltyCardForStore({ ...store, name: "Zöldség és Alma" }, presetCards),
+  null
+);
+assert.equal(
+  findMatchingLoyaltyCardForStore({ ...store, name: "Alma Patika" }, presetCards)?.brandName,
+  "Alma+"
+);
+assert.equal(
+  findMatchingLoyaltyCardForStore({ ...store, name: "Alma+" }, presetCards)?.brandName,
+  "Alma+"
+);
+assert.equal(
+  findMatchingLoyaltyCardForStore({ ...store, name: "Rossmann Westend" }, presetCards)?.brandName,
+  "Rossmann+"
+);
+assert.equal(
+  findMatchingLoyaltyCardForStore({ ...store, name: "Príma Élelmiszer" }, presetCards)?.brandName,
+  "PontMaster (Príma)"
+);
+assert.equal(
+  findMatchingLoyaltyCardForStore({ ...store, name: "CBA ABC" }, presetCards),
+  null
+);
+
+// inferLoyaltyPresetForStore must use word boundaries (no substring mix-ups)
+for (const unrelated of [
+  "Mobil Szerviz",
+  "T-Mobil",
+  "Admirál Kaszinó",
+  "Molnár Pékség",
+  "Kikötő Étterem",
+  "Sparring Sport",
+  "Coopérative",
+  "PennyLane Kávézó",
+  "Tescos Bolt",
+  "Benuál",
+  "Shellter",
+  "Orlenka",
+  "BioAlma Patika",
+]) {
+  assert.equal(
+    inferLoyaltyPresetForStore(unrelated),
+    null,
+    `Expected no loyalty preset for "${unrelated}"`
+  );
+}
+assert.equal(inferLoyaltyPresetForStore("dm Drogéria"), "dm Active Beauty");
+assert.equal(inferLoyaltyPresetForStore("OBI Áruház"), "heyOBI");
+assert.equal(inferLoyaltyPresetForStore("CBA Príma"), "PontMaster (Príma)");
+
+// Expired chain coupons must be filtered out on 2026-12-20
+const auditNowMs = Date.parse("2026-12-20T10:00:00+01:00");
+for (const expiredChain of [
+  "Marionnaud",
+  "Unipatika",
+  "COOP",
+  "INTERSPORT",
+  "Praktiker",
+  "Mömax",
+  "XXXLutz",
+  "Diego",
+  "Libri",
+]) {
+  assert.deepEqual(
+    matchChainCoupons(expiredChain, auditNowMs),
+    [],
+    `Expected expired coupon rule for "${expiredChain}" to be hidden`
+  );
+}
+assert.equal(matchChainCoupons("Rossmann Westend", auditNowMs).length, 1);
+
+// Seeded HUNGARIAN_STORES must not ship coupons expired before 2026-12-20
+for (const s of HUNGARIAN_STORES) {
+  for (const c of s.coupons) {
+    assert.ok(
+      !c.expiresLabel || c.expiresLabel >= "2026.12.20.",
+      `Seed store ${s.name} ships expired coupon ${c.id} (${c.expiresLabel})`
+    );
+  }
+}
+
 process.stdout.write(
-  "Targeted checks passed: 45 m re-arm, GPS jitter latch, strict card matching, OSM-empty fallback, 60 s dwell guard, wallet backup round-trip.\n"
+  "Targeted checks passed: 45 m re-arm, GPS jitter latch, strict card matching, Alma+ & word-boundary checks, expired coupon guard, OSM-empty fallback, 60 s dwell guard, wallet backup round-trip.\n"
 );
