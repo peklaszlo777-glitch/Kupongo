@@ -65,7 +65,7 @@ function hasBrandToken(normalized: string, token: string): boolean {
   return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`).test(normalized);
 }
 
-interface ChainCouponRule {
+export interface ChainCouponRule {
   tokens: string[];
   coupon: Omit<StoreCoupon, "id">;
 }
@@ -86,900 +86,989 @@ const NO_ACTIVE_COUPON_TOKENS = [
 ];
 
 export const CHAIN_COUPON_RULES: ChainCouponRule[] = [
-  // --- DROGÉRIA, PARFÜMÉRIA & GYÓGYSZERTÁR ---
   {
-    tokens: ["rossmann"],
-    coupon: {
-      title: "Rossmann+ VIP (-10% kártyával) & heti drogériás app-kuponok",
-      discountBadge: "-20%",
-      code: "Rossmann+ App",
-      redemptionType: "app_redirect",
-      appName: "Rossmann+ App",
-      minSpendHuf: 4000,
-      estimatedSavingHuf: 1600,
-      expiresLabel: "2026.12.28.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Pénztárnál 100% beváltás: aktiváld a Rossmann+ appban és szkenneld le fizetéskor.",
-    },
+    "tokens": [
+      "rossmann"
+    ],
+    "coupon": {
+      "title": "Rossmann+ VIP (-10% kártyával) & heti drogériás app-kuponok",
+      "discountBadge": "-20%",
+      "code": "Rossmann+ App",
+      "redemptionType": "app_redirect",
+      "appName": "Rossmann+ App",
+      "minSpendHuf": 4000,
+      "estimatedSavingHuf": 1600,
+      "expiresLabel": "2026.12.28.",
+      "verifiedLabel": "Hivatalos app-kupon",
+      "barcodeDigits": "",
+      "note": "Pénztárnál 100% beváltás: aktiváld a Rossmann+ appban és szkenneld le fizetéskor.",
+      "offerKind": "coupon"
+    }
   },
   {
-    tokens: ["dm"],
-    coupon: {
-      title: "dm Active Beauty pontszorzó e-kuponok (10x–20x pont)",
-      discountBadge: "10x PONT",
-      code: "Mein dm App",
-      redemptionType: "app_redirect",
-      appName: "Mein dm App (Active Beauty)",
-      minSpendHuf: 3500,
-      estimatedSavingHuf: 1200,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Aktiváld a Mein dm appban a kuponokat, és csipogtasd le az Active Beauty kártyád a kasszánál.",
-    },
+    "tokens": [
+      "dm"
+    ],
+    "coupon": {
+      "title": "dm Active Beauty pontszorzó e-kuponok (10x–20x pont)",
+      "discountBadge": "10x PONT",
+      "code": "Mein dm App",
+      "redemptionType": "app_redirect",
+      "appName": "Mein dm App (Active Beauty)",
+      "minSpendHuf": 3500,
+      "estimatedSavingHuf": 1200,
+      "expiresLabel": "Heti / havi ajánlat",
+      "verifiedLabel": "Hivatalos app-kupon",
+      "barcodeDigits": "",
+      "note": "Aktiváld a Mein dm appban a kuponokat, és csipogtasd le az Active Beauty kártyád a kasszánál.",
+      "offerKind": "coupon"
+    }
   },
   {
-    tokens: ["muller", "müller"],
-    coupon: {
-      title: "Müller App digitális kuponok és Müller-virág pontbeváltás",
-      discountBadge: "MÜLLER APP",
-      code: "Müller App",
-      redemptionType: "app_redirect",
-      appName: "Müller App",
-      minSpendHuf: 3000,
-      estimatedSavingHuf: 1100,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Aktiváld az aktuális kuponokat a magyar Müller Appban, és olvasd le a vevőkártyádat a kasszánál.",
-    },
+    "tokens": [
+      "muller",
+      "müller"
+    ],
+    "coupon": {
+      "title": "Müller App digitális kuponok és Müller-virág pontbeváltás",
+      "discountBadge": "MÜLLER APP",
+      "code": "Müller App",
+      "redemptionType": "app_redirect",
+      "appName": "Müller App",
+      "minSpendHuf": 3000,
+      "estimatedSavingHuf": 1100,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos hűségapp",
+      "barcodeDigits": "",
+      "note": "Aktiváld az aktuális kuponokat a magyar Müller Appban, és olvasd le a vevőkártyádat a kasszánál.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["douglas"],
-    coupon: {
-      title: "Douglas Beauty Card pontgyűjtés + appos áruházi kedvezmények",
-      discountBadge: "BEAUTY CARD",
-      code: "Douglas App",
-      redemptionType: "app_redirect",
-      appName: "Douglas App (Beauty Card)",
-      minSpendHuf: 10000,
-      estimatedSavingHuf: 2500,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos klub",
-      barcodeDigits: "",
-      note: "A pénztárnál a Douglas Beauty Card QR-kódod szükséges (a webshopos XMAS20 kódot az Online fülön találod).",
-    },
+    "tokens": [
+      "douglas"
+    ],
+    "coupon": {
+      "title": "Douglas Beauty Card pontgyűjtés + appos áruházi kedvezmények",
+      "discountBadge": "BEAUTY CARD",
+      "code": "Douglas App",
+      "redemptionType": "app_redirect",
+      "appName": "Douglas App (Beauty Card)",
+      "minSpendHuf": 10000,
+      "estimatedSavingHuf": 2500,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos klub",
+      "barcodeDigits": "",
+      "note": "A pénztárnál a Douglas Beauty Card QR-kódod szükséges (a webshopos XMAS20 kódot az Online fülön találod).",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["marionnaud"],
-    coupon: {
-      title: "GLAMOUR X-mas Week (dec. 10–13.: 3 terméknél -30%) & Privilege kártya",
-      discountBadge: "-30%",
-      code: "Marionnaud App",
-      redemptionType: "app_redirect",
-      appName: "Marionnaud Privilege App",
-      minSpendHuf: 12000,
-      estimatedSavingHuf: 3500,
-      expiresLabel: "2026.12.13.",
-      verifiedLabel: "Hivatalos klub",
-      barcodeDigits: "",
-      note: "Mutasd fel a Marionnaud Privilege kártyád vagy dec. 10–13. között a GLAMOUR-kupont fizetésnél.",
-    },
+    "tokens": [
+      "yves rocher",
+      "yvesrocher"
+    ],
+    "coupon": {
+      "title": "Yves Rocher Törzsvásárlói program pont- és szintes kedvezmény",
+      "discountBadge": "KLUB",
+      "code": "Yves Rocher",
+      "redemptionType": "app_redirect",
+      "appName": "Yves Rocher Törzsvásárló",
+      "minSpendHuf": 5000,
+      "estimatedSavingHuf": 1200,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos klub",
+      "barcodeDigits": "",
+      "note": "Add meg a törzsvásárlói kártyaszámod vagy telefonszámod a kasszánál.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["yves rocher", "yvesrocher"],
-    coupon: {
-      title: "Yves Rocher Törzsvásárlói program pont- és szintes kedvezmény",
-      discountBadge: "KLUB",
-      code: "Yves Rocher",
-      redemptionType: "app_redirect",
-      appName: "Yves Rocher Törzsvásárló",
-      minSpendHuf: 5000,
-      estimatedSavingHuf: 1200,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos klub",
-      barcodeDigits: "",
-      note: "Add meg a törzsvásárlói kártyaszámod vagy telefonszámod a kasszánál.",
-    },
+    "tokens": [
+      "benu"
+    ],
+    "coupon": {
+      "title": "BENU Hűségkártya kuponok vitaminokra és dermokozmetikumra",
+      "discountBadge": "HŰSÉG",
+      "code": "BENU App",
+      "redemptionType": "app_redirect",
+      "appName": "BENU Gyógyszertár",
+      "minSpendHuf": 6000,
+      "estimatedSavingHuf": 1100,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "BENU Hűség",
+      "barcodeDigits": "",
+      "note": "BENU Gyógyszertár appban vagy saját BENU törzsvásárlói kártyával érvényes a kijelölt patikákban.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["benu"],
-    coupon: {
-      title: "BENU Hűségkártya kuponok vitaminokra és dermokozmetikumra",
-      discountBadge: "HŰSÉG",
-      code: "BENU App",
-      redemptionType: "app_redirect",
-      appName: "BENU Gyógyszertár",
-      minSpendHuf: 6000,
-      estimatedSavingHuf: 1100,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "BENU Hűség",
-      barcodeDigits: "",
-      note: "BENU Gyógyszertár appban vagy saját BENU törzsvásárlói kártyával érvényes a kijelölt patikákban.",
-    },
+    "tokens": [
+      "almapatika",
+      "alma patika",
+      "alma gyogyszertar",
+      "gyogyszertar alma",
+      "alma+"
+    ],
+    "coupon": {
+      "title": "Alma+ kétheti gyógyszertári app-kuponok & hűségkártya",
+      "discountBadge": "ALMA+ APP",
+      "code": "Alma+ App",
+      "redemptionType": "app_redirect",
+      "appName": "Alma+ Gyógyszertár App",
+      "minSpendHuf": 4000,
+      "estimatedSavingHuf": 950,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos hűségapp",
+      "barcodeDigits": "",
+      "note": "A kijelölt Alma Gyógyszertárakban az Alma+ digitális kártya / kuponok beolvasásával érvényes.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["almapatika", "alma patika", "alma gyogyszertar", "gyogyszertar alma", "alma+"],
-    coupon: {
-      title: "Alma+ kétheti gyógyszertári app-kuponok & hűségkártya",
-      discountBadge: "ALMA+ APP",
-      code: "Alma+ App",
-      redemptionType: "app_redirect",
-      appName: "Alma+ Gyógyszertár App",
-      minSpendHuf: 4000,
-      estimatedSavingHuf: 950,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "A kijelölt Alma Gyógyszertárakban az Alma+ digitális kártya / kuponok beolvasásával érvényes.",
-    },
+    "tokens": [
+      "pingvin patika",
+      "pingvin gyogyszertar"
+    ],
+    "coupon": {
+      "title": "Pingvin Patika Törzsvásárlói kártya & havi akciós kuponfüzet",
+      "discountBadge": "PINGVIN",
+      "code": "Pingvin App",
+      "redemptionType": "app_redirect",
+      "appName": "Pingvin Patika App",
+      "minSpendHuf": 4000,
+      "estimatedSavingHuf": 900,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos klub",
+      "barcodeDigits": "",
+      "note": "Pingvin Patika appos törzsvásárlói kártyával a kasszánál érvényesíthető.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["pingvin patika", "pingvin gyogyszertar"],
-    coupon: {
-      title: "Pingvin Patika Törzsvásárlói kártya & havi akciós kuponfüzet",
-      discountBadge: "PINGVIN",
-      code: "Pingvin App",
-      redemptionType: "app_redirect",
-      appName: "Pingvin Patika App",
-      minSpendHuf: 4000,
-      estimatedSavingHuf: 900,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos klub",
-      barcodeDigits: "",
-      note: "Pingvin Patika appos törzsvásárlói kártyával a kasszánál érvényesíthető.",
-    },
+    "tokens": [
+      "lidl"
+    ],
+    "coupon": {
+      "title": "Lidl Plus heti aktivált app-kuponok & Partner ajánlatok",
+      "discountBadge": "LIDL PLUS",
+      "code": "Lidl Plus App",
+      "redemptionType": "app_redirect",
+      "appName": "Lidl Plus",
+      "minSpendHuf": 4000,
+      "estimatedSavingHuf": 1200,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos hűségapp",
+      "barcodeDigits": "",
+      "note": "Aktiváld a kuponokat a Lidl Plus appban fizetés előtt, majd csipogtasd le a digitális kártyád.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["unipatika"],
-    coupon: {
-      title: "GLAMOUR X-mas Week (-25%, dec. 10–13.) & Unipatika digitális kártya",
-      discountBadge: "-25%",
-      code: "Unipatika Kártya",
-      redemptionType: "app_redirect",
-      appName: "Unipatika Hűségkártya",
-      minSpendHuf: 5000,
-      estimatedSavingHuf: 1400,
-      expiresLabel: "2026.12.13.",
-      verifiedLabel: "Hivatalos kampány",
-      barcodeDigits: "",
-      note: "Digitális Unipatika kártyával és dec. 10–13. között GLAMOUR kuponnal érvényes a résztvevő patikákban.",
-    },
-  },
-
-  // --- ÉLELMISZER & HIPERMARKET ---
-  {
-    tokens: ["lidl"],
-    coupon: {
-      title: "Lidl Plus heti aktivált app-kuponok & Partner ajánlatok",
-      discountBadge: "LIDL PLUS",
-      code: "Lidl Plus App",
-      redemptionType: "app_redirect",
-      appName: "Lidl Plus",
-      minSpendHuf: 4000,
-      estimatedSavingHuf: 1200,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Aktiváld a kuponokat a Lidl Plus appban fizetés előtt, majd csipogtasd le a digitális kártyád.",
-    },
+    "tokens": [
+      "aldi"
+    ],
+    "coupon": {
+      "title": "ALDI App digitális kuponok és heti tartós árcsökkentések",
+      "discountBadge": "ALDI APP",
+      "code": "ALDI App",
+      "redemptionType": "app_redirect",
+      "appName": "ALDI Magyarország",
+      "minSpendHuf": 5000,
+      "estimatedSavingHuf": 900,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos hűségapp",
+      "barcodeDigits": "",
+      "note": "A frissített ALDI Magyarország alkalmazásban elérhető kuponok a kasszánál közvetlenül beválthatók.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["aldi"],
-    coupon: {
-      title: "ALDI App digitális kuponok + karácsonyi tartós árcsökkentések",
-      discountBadge: "ALDI APP",
-      code: "ALDI App",
-      redemptionType: "app_redirect",
-      appName: "ALDI Magyarország",
-      minSpendHuf: 5000,
-      estimatedSavingHuf: 900,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "A frissített ALDI Magyarország alkalmazásban elérhető kuponok a kasszánál közvetlenül beválthatók.",
-    },
+    "tokens": [
+      "interspar",
+      "spar"
+    ],
+    "coupon": {
+      "title": "MySPAR 20% JOKER kupon & SuperShop appos kedvezmények",
+      "discountBadge": "-20%",
+      "code": "MySPAR App",
+      "redemptionType": "app_redirect",
+      "appName": "MySPAR",
+      "minSpendHuf": 3000,
+      "estimatedSavingHuf": 1200,
+      "expiresLabel": "Heti / havi ajánlat",
+      "verifiedLabel": "Hivatalos app-kupon",
+      "barcodeDigits": "",
+      "note": "Aktiváld a MySPAR appban a 20%-os JOKER kupont és olvasd le a pénztárnál.",
+      "offerKind": "coupon"
+    }
   },
   {
-    tokens: ["interspar", "spar"],
-    coupon: {
-      title: "MySPAR 20% JOKER kupon & SuperShop appos kedvezmények",
-      discountBadge: "-20%",
-      code: "MySPAR App",
-      redemptionType: "app_redirect",
-      appName: "MySPAR",
-      minSpendHuf: 3000,
-      estimatedSavingHuf: 1200,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Aktiváld a MySPAR appban a 20%-os JOKER kupont és olvasd le a pénztárnál.",
-    },
+    "tokens": [
+      "tesco"
+    ],
+    "coupon": {
+      "title": "Akár -50% Tesco Clubcard árak & személyre szabott kuponok",
+      "discountBadge": "-50%",
+      "code": "Clubcard App",
+      "redemptionType": "app_redirect",
+      "appName": "Tesco Clubcard",
+      "minSpendHuf": 5000,
+      "estimatedSavingHuf": 1400,
+      "expiresLabel": "Heti / havi ajánlat",
+      "verifiedLabel": "Hivatalos app-kupon",
+      "barcodeDigits": "",
+      "note": "Szkenneld be a saját Tesco Clubcard vonalkódod vagy a Clubcard appot fizetéskor.",
+      "offerKind": "coupon"
+    }
   },
   {
-    tokens: ["tesco"],
-    coupon: {
-      title: "Akár -50% Tesco Clubcard árak & személyre szabott kuponok",
-      discountBadge: "-50%",
-      code: "Clubcard App",
-      redemptionType: "app_redirect",
-      appName: "Tesco Clubcard",
-      minSpendHuf: 5000,
-      estimatedSavingHuf: 1400,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Szkenneld be a saját Tesco Clubcard vonalkódod vagy a Clubcard appot fizetéskor.",
-    },
+    "tokens": [
+      "auchan"
+    ],
+    "coupon": {
+      "title": "Auchan Bizalomkártya hétvégi kuponok & pontbeváltás",
+      "discountBadge": "BIZALOM",
+      "code": "OkosAuchan App",
+      "redemptionType": "app_redirect",
+      "appName": "OkosAuchan",
+      "minSpendHuf": 10000,
+      "estimatedSavingHuf": 1500,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Bizalomkártya",
+      "barcodeDigits": "",
+      "note": "Mutasd fel a saját Bizalomkártyád vagy az OkosAuchan alkalmazást a kasszánál.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["auchan"],
-    coupon: {
-      title: "Auchan Bizalomkártya hétvégi kuponok & pontbeváltás",
-      discountBadge: "BIZALOM",
-      code: "OkosAuchan App",
-      redemptionType: "app_redirect",
-      appName: "OkosAuchan",
-      minSpendHuf: 10000,
-      estimatedSavingHuf: 1500,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Bizalomkártya",
-      barcodeDigits: "",
-      note: "Mutasd fel a saját Bizalomkártyád vagy az OkosAuchan alkalmazást a kasszánál.",
-    },
+    "tokens": [
+      "penny"
+    ],
+    "coupon": {
+      "title": "PENNY Kártya extra kedvezmények & pontgyűjtő árak",
+      "discountBadge": "PENNY+",
+      "code": "PENNY App",
+      "redemptionType": "app_redirect",
+      "appName": "PENNY Magyarország",
+      "minSpendHuf": 4000,
+      "estimatedSavingHuf": 700,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "PENNY Kártya",
+      "barcodeDigits": "",
+      "note": "Csipogtasd le a saját PENNY Kártyádat vagy a PENNY appot fizetés előtt.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["penny"],
-    coupon: {
-      title: "PENNY Kártya extra kedvezmények & pontgyűjtő árak",
-      discountBadge: "PENNY+",
-      code: "PENNY App",
-      redemptionType: "app_redirect",
-      appName: "PENNY Magyarország",
-      minSpendHuf: 4000,
-      estimatedSavingHuf: 700,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "PENNY Kártya",
-      barcodeDigits: "",
-      note: "Csipogtasd le a saját PENNY Kártyádat vagy a PENNY appot fizetés előtt.",
-    },
+    "tokens": [
+      "prima",
+      "príma"
+    ],
+    "coupon": {
+      "title": "PontMaster (Príma) appos kuponok + 1 pont = 1 Ft beváltás",
+      "discountBadge": "PONTMASTER",
+      "code": "PontMaster App",
+      "redemptionType": "app_redirect",
+      "appName": "PontMaster (Príma)",
+      "minSpendHuf": 4000,
+      "estimatedSavingHuf": 850,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos hűségapp",
+      "barcodeDigits": "",
+      "note": "Válaszd ki a kuponokat a PontMaster appban és olvasd le a virtuális kártyát a Príma kasszánál.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["coop"],
-    coupon: {
-      title: "COOP Klub appos kuponnapok (dec. 10–16.) & törzsvásárlói árak",
-      discountBadge: "COOP KLUB",
-      code: "COOP Klub App",
-      redemptionType: "app_redirect",
-      appName: "COOP Klub App",
-      minSpendHuf: 3000,
-      estimatedSavingHuf: 800,
-      expiresLabel: "2026.12.16.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Aktiváld a heti exkluzív kuponokat a COOP Klub appban, és csipogtasd le a digitális kártyád.",
-    },
+    "tokens": [
+      "mol"
+    ],
+    "coupon": {
+      "title": "MOL Move üzemanyag-kedvezmény & Fresh Corner appos kuponok",
+      "discountBadge": "MOL MOVE",
+      "code": "MOL Move App",
+      "redemptionType": "app_redirect",
+      "appName": "MOL Move",
+      "minSpendHuf": 0,
+      "estimatedSavingHuf": 900,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos hűségapp",
+      "barcodeDigits": "",
+      "note": "Mutasd fel a MOL Move app QR-kódját tankolás és Fresh Corner kávé fizetésekor.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["prima", "príma"],
-    coupon: {
-      title: "PontMaster (Príma) appos kuponok + 1 pont = 1 Ft beváltás",
-      discountBadge: "PONTMASTER",
-      code: "PontMaster App",
-      redemptionType: "app_redirect",
-      appName: "PontMaster (Príma)",
-      minSpendHuf: 4000,
-      estimatedSavingHuf: 850,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Válaszd ki a kuponokat a PontMaster appban és olvasd le a virtuális kártyát a Príma kasszánál.",
-    },
-  },
-
-  // --- ÜZEMANYAG ---
-  {
-    tokens: ["mol"],
-    coupon: {
-      title: "MOL Move üzemanyag-kedvezmény & Fresh Corner appos kuponok",
-      discountBadge: "MOL MOVE",
-      code: "MOL Move App",
-      redemptionType: "app_redirect",
-      appName: "MOL Move",
-      minSpendHuf: 0,
-      estimatedSavingHuf: 900,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Mutasd fel a MOL Move app QR-kódját tankolás és Fresh Corner kávé fizetésekor.",
-    },
+    "tokens": [
+      "shell"
+    ],
+    "coupon": {
+      "title": "Shell App (ClubSmart) üzemanyag-, shop- és kávékuponok",
+      "discountBadge": "CLUBSMART",
+      "code": "Shell App",
+      "redemptionType": "app_redirect",
+      "appName": "Shell App (ClubSmart)",
+      "minSpendHuf": 0,
+      "estimatedSavingHuf": 950,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos hűségapp",
+      "barcodeDigits": "",
+      "note": "Olvasd le a Shell App digitális ClubSmart kártyádat fizetésnél.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["shell"],
-    coupon: {
-      title: "Shell App (ClubSmart) üzemanyag-, shop- és kávékuponok",
-      discountBadge: "CLUBSMART",
-      code: "Shell App",
-      redemptionType: "app_redirect",
-      appName: "Shell App (ClubSmart)",
-      minSpendHuf: 0,
-      estimatedSavingHuf: 950,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Olvasd le a Shell App digitális ClubSmart kártyádat fizetésnél.",
-    },
+    "tokens": [
+      "omv"
+    ],
+    "coupon": {
+      "title": "OMV MyStation app kedvezmények & SuperShop pontbeváltás",
+      "discountBadge": "MYSTATION",
+      "code": "OMV MyStation",
+      "redemptionType": "app_redirect",
+      "appName": "OMV MyStation",
+      "minSpendHuf": 0,
+      "estimatedSavingHuf": 750,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos hűségapp",
+      "barcodeDigits": "",
+      "note": "Aktiváld a kupont a MyStation appban, vagy olvasd le a SuperShop kártyádat.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["omv"],
-    coupon: {
-      title: "OMV MyStation app kedvezmények & SuperShop pontbeváltás",
-      discountBadge: "MYSTATION",
-      code: "OMV MyStation",
-      redemptionType: "app_redirect",
-      appName: "OMV MyStation",
-      minSpendHuf: 0,
-      estimatedSavingHuf: 750,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Aktiváld a kupont a MyStation appban, vagy olvasd le a SuperShop kártyádat.",
-    },
+    "tokens": [
+      "orlen"
+    ],
+    "coupon": {
+      "title": "ORLEN App -10 Ft/l kedvezmény (4x/hó, 20 l felett) + üdvözlő kávé",
+      "discountBadge": "-10 Ft/l",
+      "code": "ORLEN App",
+      "redemptionType": "app_redirect",
+      "appName": "ORLEN App",
+      "minSpendHuf": 0,
+      "estimatedSavingHuf": 900,
+      "expiresLabel": "Heti / havi ajánlat",
+      "verifiedLabel": "Hivatalos app-kupon",
+      "barcodeDigits": "",
+      "note": "Szkenneld le a személyes ORLEN QR-kódodat a kasszánál (első tankolás után üdvözlő kávé).",
+      "offerKind": "coupon"
+    }
   },
   {
-    tokens: ["orlen"],
-    coupon: {
-      title: "ORLEN App -10 Ft/l kedvezmény (4x/hó, 20 l felett) + üdvözlő kávé",
-      discountBadge: "-10 Ft/l",
-      code: "ORLEN App",
-      redemptionType: "app_redirect",
-      appName: "ORLEN App",
-      minSpendHuf: 0,
-      estimatedSavingHuf: 900,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Szkenneld le a személyes ORLEN QR-kódodat a kasszánál (első tankolás után üdvözlő kávé).",
-    },
-  },
-
-  // --- ÉTTEREM & KÁVÉZÓ ---
-  {
-    tokens: ["mcdonald", "meki"],
-    coupon: {
-      title: "MyMeki® App Ebédmenü 2 990 Ft + pontgyűjtő ajánlatok",
-      discountBadge: "2 990 Ft",
-      code: "MyMeki App",
-      redemptionType: "app_redirect",
-      appName: "MyMeki® (McDonald's App)",
-      minSpendHuf: 0,
-      estimatedSavingHuf: 850,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "A hivatalos McDonald's appból kapott QR-kód a kioszkon és a kasszánál is leolvasható.",
-    },
+    "tokens": [
+      "mcdonald",
+      "meki"
+    ],
+    "coupon": {
+      "title": "MyMeki® App Ebédmenü 2 990 Ft + pontgyűjtő ajánlatok",
+      "discountBadge": "2 990 Ft",
+      "code": "MyMeki App",
+      "redemptionType": "app_redirect",
+      "appName": "MyMeki® (McDonald's App)",
+      "minSpendHuf": 0,
+      "estimatedSavingHuf": 850,
+      "expiresLabel": "Heti / havi ajánlat",
+      "verifiedLabel": "Hivatalos app-kupon",
+      "barcodeDigits": "",
+      "note": "A hivatalos McDonald's appból kapott QR-kód a kioszkon és a kasszánál is leolvasható.",
+      "offerKind": "coupon"
+    }
   },
   {
-    tokens: ["burger king"],
-    coupon: {
-      title: "Burger King App menü- és szendvicskuponok (-15–30%)",
-      discountBadge: "-25%",
-      code: "BK App",
-      redemptionType: "app_redirect",
-      appName: "BURGER KING Magyarország",
-      minSpendHuf: 0,
-      estimatedSavingHuf: 1100,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Aktiváld a hivatalos Burger King appban a kioszkon vagy a Drive-nál.",
-    },
+    "tokens": [
+      "burger king"
+    ],
+    "coupon": {
+      "title": "Burger King App menü- és szendvicskuponok (-15–30%)",
+      "discountBadge": "-25%",
+      "code": "BK App",
+      "redemptionType": "app_redirect",
+      "appName": "BURGER KING Magyarország",
+      "minSpendHuf": 0,
+      "estimatedSavingHuf": 1100,
+      "expiresLabel": "Heti / havi ajánlat",
+      "verifiedLabel": "Hivatalos app-kupon",
+      "barcodeDigits": "",
+      "note": "Aktiváld a hivatalos Burger King appban a kioszkon vagy a Drive-nál.",
+      "offerKind": "coupon"
+    }
   },
   {
-    tokens: ["kfc"],
-    coupon: {
-      title: "KFC App kosár- és menükuponok (-20%)",
-      discountBadge: "-20%",
-      code: "KFC App",
-      redemptionType: "app_redirect",
-      appName: "KFC Magyarország",
-      minSpendHuf: 0,
-      estimatedSavingHuf: 900,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Használd a KFC Magyarország alkalmazás pénztárnál / kioszknál érvényes kuponjait.",
-    },
+    "tokens": [
+      "kfc"
+    ],
+    "coupon": {
+      "title": "KFC App kosár- és menükuponok (-20%)",
+      "discountBadge": "-20%",
+      "code": "KFC App",
+      "redemptionType": "app_redirect",
+      "appName": "KFC Magyarország",
+      "minSpendHuf": 0,
+      "estimatedSavingHuf": 900,
+      "expiresLabel": "Heti / havi ajánlat",
+      "verifiedLabel": "Hivatalos app-kupon",
+      "barcodeDigits": "",
+      "note": "Használd a KFC Magyarország alkalmazás pénztárnál / kioszknál érvényes kuponjait.",
+      "offerKind": "coupon"
+    }
   },
   {
-    tokens: ["starbucks"],
-    coupon: {
-      title: "Starbucks Rewards pontgyűjtés & ingyen ital kuponok",
-      discountBadge: "REWARDS",
-      code: "Starbucks App",
-      redemptionType: "app_redirect",
-      appName: "Starbucks Hungary",
-      minSpendHuf: 0,
-      estimatedSavingHuf: 650,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Szkenneld le a Starbucks Hungary app kódját a pultnál fizetés előtt.",
-    },
+    "tokens": [
+      "starbucks"
+    ],
+    "coupon": {
+      "title": "Starbucks Rewards pontgyűjtés & ingyen ital kuponok",
+      "discountBadge": "REWARDS",
+      "code": "Starbucks App",
+      "redemptionType": "app_redirect",
+      "appName": "Starbucks Hungary",
+      "minSpendHuf": 0,
+      "estimatedSavingHuf": 650,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos hűségapp",
+      "barcodeDigits": "",
+      "note": "Szkenneld le a Starbucks Hungary app kódját a pultnál fizetés előtt.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["pizza hut", "pizzahut"],
-    coupon: {
-      title: "Pizza Hut HU appos hűség- és menüajánlatok",
-      discountBadge: "PIZZA APP",
-      code: "Pizza Hut App",
-      redemptionType: "app_redirect",
-      appName: "Pizza Hut HU App",
-      minSpendHuf: 3000,
-      estimatedSavingHuf: 1000,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Éttermi elvitelhez és appos akciókhoz a Pizza Hut HU appból váltható be.",
-    },
+    "tokens": [
+      "pizza hut",
+      "pizzahut"
+    ],
+    "coupon": {
+      "title": "Pizza Hut HU appos hűség- és menüajánlatok",
+      "discountBadge": "PIZZA APP",
+      "code": "Pizza Hut App",
+      "redemptionType": "app_redirect",
+      "appName": "Pizza Hut HU App",
+      "minSpendHuf": 3000,
+      "estimatedSavingHuf": 1000,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos hűségapp",
+      "barcodeDigits": "",
+      "note": "Éttermi elvitelhez és appos akciókhoz a Pizza Hut HU appból váltható be.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["bellozzo"],
-    coupon: {
-      title: "Bellozzo App heti ajánlatok (Bellozzo Kedd & Happy Hour)",
-      discountBadge: "BELLOZZO",
-      code: "Bellozzo App",
-      redemptionType: "app_redirect",
-      appName: "Bellozzo App",
-      minSpendHuf: 2500,
-      estimatedSavingHuf: 800,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Szkenneld be a Bellozzo alkalmazás kuponját rendeléskor a pultnál.",
-    },
-  },
-
-  // --- DIVAT, SPORT & CIPŐ ---
-  {
-    tokens: ["h&m", "hm"],
-    coupon: {
-      title: "H&M Member digitális jutalomkuponok (-10–15% & születésnapi)",
-      discountBadge: "-15%",
-      code: "H&M App",
-      redemptionType: "app_redirect",
-      appName: "H&M App",
-      minSpendHuf: 8000,
-      estimatedSavingHuf: 1500,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Aktiváld fizetés közben a H&M alkalmazás Jutalmaim menüjéből (15 percig él a kód).",
-    },
+    "tokens": [
+      "bellozzo"
+    ],
+    "coupon": {
+      "title": "Bellozzo App heti ajánlatok (Bellozzo Kedd & Happy Hour)",
+      "discountBadge": "BELLOZZO",
+      "code": "Bellozzo App",
+      "redemptionType": "app_redirect",
+      "appName": "Bellozzo App",
+      "minSpendHuf": 2500,
+      "estimatedSavingHuf": 800,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos hűségapp",
+      "barcodeDigits": "",
+      "note": "Szkenneld be a Bellozzo alkalmazás kuponját rendeléskor a pultnál.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["decathlon"],
-    coupon: {
-      title: "Decathlon Membership pontbeváltás (1 000–3 000 Ft utalvány)",
-      discountBadge: "-3 000 Ft",
-      code: "Decathlon App",
-      redemptionType: "app_redirect",
-      appName: "Decathlon App",
-      minSpendHuf: 15000,
-      estimatedSavingHuf: 2500,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos klub",
-      barcodeDigits: "",
-      note: "Csipogtasd le a Decathlon kártyádat fizetéskor, a pontutalvány azonnal levonható.",
-    },
+    "tokens": [
+      "h&m",
+      "hm"
+    ],
+    "coupon": {
+      "title": "H&M Member digitális jutalomkuponok (-10–15% & születésnapi)",
+      "discountBadge": "-15%",
+      "code": "H&M App",
+      "redemptionType": "app_redirect",
+      "appName": "H&M App",
+      "minSpendHuf": 8000,
+      "estimatedSavingHuf": 1500,
+      "expiresLabel": "Heti / havi ajánlat",
+      "verifiedLabel": "Hivatalos app-kupon",
+      "barcodeDigits": "",
+      "note": "Aktiváld fizetés közben a H&M alkalmazás Jutalmaim menüjéből (15 percig él a kód).",
+      "offerKind": "coupon"
+    }
   },
   {
-    tokens: ["hervis"],
-    coupon: {
-      title: "Hervis SportsClub appos akciók & klubkedvezmények",
-      discountBadge: "KLUB",
-      code: "Hervis App",
-      redemptionType: "app_redirect",
-      appName: "Hervis Sports",
-      minSpendHuf: 12000,
-      estimatedSavingHuf: 2200,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hervis Club",
-      barcodeDigits: "",
-      note: "Hervis Sports alkalmazás és SportsClub vonalkód beolvasásával a kasszánál.",
-    },
+    "tokens": [
+      "decathlon"
+    ],
+    "coupon": {
+      "title": "Decathlon Membership pontbeváltás (1 000–3 000 Ft utalvány)",
+      "discountBadge": "-3 000 Ft",
+      "code": "Decathlon App",
+      "redemptionType": "app_redirect",
+      "appName": "Decathlon App",
+      "minSpendHuf": 15000,
+      "estimatedSavingHuf": 2500,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos klub",
+      "barcodeDigits": "",
+      "note": "Csipogtasd le a Decathlon kártyádat fizetéskor, a pontutalvány azonnal levonható.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["intersport"],
-    coupon: {
-      title: "4 000 Ft üdvözlő + 5 000 Ft síruházati app-kupon (dec. 17-ig)",
-      discountBadge: "-5 000 Ft",
-      code: "INTERSPORT App",
-      redemptionType: "app_redirect",
-      appName: "INTERSPORT Magyarország",
-      minSpendHuf: 20000,
-      estimatedSavingHuf: 4000,
-      expiresLabel: "2026.12.17.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "4 000 extra pont 20 000 Ft felett, 5 000 extra pont síruházatra (min. 49 990 Ft, dec. 17-ig) minden HU üzletben.",
-    },
+    "tokens": [
+      "hervis"
+    ],
+    "coupon": {
+      "title": "Hervis SportsClub appos akciók & klubkedvezmények",
+      "discountBadge": "KLUB",
+      "code": "Hervis App",
+      "redemptionType": "app_redirect",
+      "appName": "Hervis Sports",
+      "minSpendHuf": 12000,
+      "estimatedSavingHuf": 2200,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hervis Club",
+      "barcodeDigits": "",
+      "note": "Hervis Sports alkalmazás és SportsClub vonalkód beolvasásával a kasszánál.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["kik", "mykik"],
-    coupon: {
-      title: "myKiK kártya: havi -20% kedvezmény 1 termékre + vásárlási előnyök",
-      discountBadge: "-20%",
-      code: "myKiK App",
-      redemptionType: "app_redirect",
-      appName: "myKiK - Magyarország",
-      minSpendHuf: 3000,
-      estimatedSavingHuf: 1000,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Mutasd fel a myKiK alkalmazás digitális kártyáját fizetésnél minden KiK üzletben.",
-    },
+    "tokens": [
+      "kik",
+      "mykik"
+    ],
+    "coupon": {
+      "title": "myKiK kártya: havi -20% kedvezmény 1 termékre + vásárlási előnyök",
+      "discountBadge": "-20%",
+      "code": "myKiK App",
+      "redemptionType": "app_redirect",
+      "appName": "myKiK - Magyarország",
+      "minSpendHuf": 3000,
+      "estimatedSavingHuf": 1000,
+      "expiresLabel": "Heti / havi ajánlat",
+      "verifiedLabel": "Hivatalos app-kupon",
+      "barcodeDigits": "",
+      "note": "Mutasd fel a myKiK alkalmazás digitális kártyáját fizetésnél minden KiK üzletben.",
+      "offerKind": "coupon"
+    }
   },
   {
-    tokens: ["takko"],
-    coupon: {
-      title: "Takko Friends pontgyűjtés & aktiválható kasszás kedvezménykuponok",
-      discountBadge: "FRIENDS",
-      code: "Takko Friends",
-      redemptionType: "app_redirect",
-      appName: "Takko Friends",
-      minSpendHuf: 5000,
-      estimatedSavingHuf: 1400,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Aktiváld a kedvezményt a Takko Friends appban és olvasd le a digitális kártyád a pénztárnál.",
-    },
+    "tokens": [
+      "takko"
+    ],
+    "coupon": {
+      "title": "Takko Friends pontgyűjtés & aktiválható kasszás kedvezménykuponok",
+      "discountBadge": "FRIENDS",
+      "code": "Takko Friends",
+      "redemptionType": "app_redirect",
+      "appName": "Takko Friends",
+      "minSpendHuf": 5000,
+      "estimatedSavingHuf": 1400,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos hűségapp",
+      "barcodeDigits": "",
+      "note": "Aktiváld a kedvezményt a Takko Friends appban és olvasd le a digitális kártyád a pénztárnál.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["new yorker", "newyorker"],
-    coupon: {
-      title: "NEW YORKER GET MORE digitális klubkuponok az üzletben",
-      discountBadge: "GET MORE",
-      code: "GET MORE App",
-      redemptionType: "app_redirect",
-      appName: "NEW YORKER (GET MORE)",
-      minSpendHuf: 6000,
-      estimatedSavingHuf: 1500,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Mutasd fel a NEW YORKER alkalmazásban elérhető GET MORE klubkártyát és kuponokat a kasszánál.",
-    },
+    "tokens": [
+      "new yorker",
+      "newyorker"
+    ],
+    "coupon": {
+      "title": "NEW YORKER GET MORE digitális klubkuponok az üzletben",
+      "discountBadge": "GET MORE",
+      "code": "GET MORE App",
+      "redemptionType": "app_redirect",
+      "appName": "NEW YORKER (GET MORE)",
+      "minSpendHuf": 6000,
+      "estimatedSavingHuf": 1500,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos hűségapp",
+      "barcodeDigits": "",
+      "note": "Mutasd fel a NEW YORKER alkalmazásban elérhető GET MORE klubkártyát és kuponokat a kasszánál.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["c&a", "c & a", "canda"],
-    coupon: {
-      title: "C&A for you: -10% üdvözlő kedvezmény & tagi pénztári kuponok",
-      discountBadge: "-10%",
-      code: "C&A App",
-      redemptionType: "app_redirect",
-      appName: "C&A App (C&A for you)",
-      minSpendHuf: 8000,
-      estimatedSavingHuf: 1500,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos klub",
-      barcodeDigits: "",
-      note: "Szkenneld be a C&A appos tagsági QR-kódod a kasszánál az azonnali kedvezményért.",
-    },
+    "tokens": [
+      "c&a",
+      "c & a",
+      "canda"
+    ],
+    "coupon": {
+      "title": "C&A for you: -10% üdvözlő kedvezmény & tagi pénztári kuponok",
+      "discountBadge": "-10%",
+      "code": "C&A App",
+      "redemptionType": "app_redirect",
+      "appName": "C&A App (C&A for you)",
+      "minSpendHuf": 8000,
+      "estimatedSavingHuf": 1500,
+      "expiresLabel": "Heti / havi ajánlat",
+      "verifiedLabel": "Hivatalos klub",
+      "barcodeDigits": "",
+      "note": "Szkenneld be a C&A appos tagsági QR-kódod a kasszánál az azonnali kedvezményért.",
+      "offerKind": "coupon"
+    }
   },
   {
-    tokens: ["ccc"],
-    coupon: {
-      title: "CCC Klub / MODIVOclub (-20% 16 995 Ft felett + táska akciók)",
-      discountBadge: "-20%",
-      code: "CCC Klub App",
-      redemptionType: "app_redirect",
-      appName: "CCC Klub App (MODIVOclub)",
-      minSpendHuf: 16995,
-      estimatedSavingHuf: 3400,
-      expiresLabel: "2026.12.24.",
-      verifiedLabel: "Hivatalos klub",
-      barcodeDigits: "",
-      note: "Kasszánál csak a CCC Klub app / telefonszámos MODIVOclub azonosítás él.",
-    },
+    "tokens": [
+      "ccc"
+    ],
+    "coupon": {
+      "title": "CCC Klub / MODIVOclub (-20% 16 995 Ft felett + táska akciók)",
+      "discountBadge": "-20%",
+      "code": "CCC Klub App",
+      "redemptionType": "app_redirect",
+      "appName": "CCC Klub App (MODIVOclub)",
+      "minSpendHuf": 16995,
+      "estimatedSavingHuf": 3400,
+      "expiresLabel": "2026.12.24.",
+      "verifiedLabel": "Hivatalos klub",
+      "barcodeDigits": "",
+      "note": "Kasszánál csak a CCC Klub app / telefonszámos MODIVOclub azonosítás él.",
+      "offerKind": "coupon"
+    }
   },
   {
-    tokens: ["sinsay"],
-    coupon: {
-      title: "Sinsay Club pontgyűjtés & beváltható utalványok a kasszánál",
-      discountBadge: "SINSAY CLUB",
-      code: "Sinsay App",
-      redemptionType: "app_redirect",
-      appName: "Sinsay App (Sinsay Club)",
-      minSpendHuf: 5000,
-      estimatedSavingHuf: 1500,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos klub",
-      barcodeDigits: "",
-      note: "A kasszánál a Sinsay Club kártya/utalvány érvényes (online webshop kód: SECOND27 az Online fülön).",
-    },
+    "tokens": [
+      "sinsay"
+    ],
+    "coupon": {
+      "title": "Sinsay Club pontgyűjtés & beváltható utalványok a kasszánál",
+      "discountBadge": "SINSAY CLUB",
+      "code": "Sinsay App",
+      "redemptionType": "app_redirect",
+      "appName": "Sinsay App (Sinsay Club)",
+      "minSpendHuf": 5000,
+      "estimatedSavingHuf": 1500,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos klub",
+      "barcodeDigits": "",
+      "note": "A kasszánál a Sinsay Club kártya/utalvány érvényes (online webshop kód: SECOND27 az Online fülön).",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["reserved"],
-    coupon: {
-      title: "Reserved App tagi ajánlatok & áruházi Click&Collect kedvezmények",
-      discountBadge: "APP KLUB",
-      code: "Reserved App",
-      redemptionType: "app_redirect",
-      appName: "Reserved App",
-      minSpendHuf: 10000,
-      estimatedSavingHuf: 2200,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app",
-      barcodeDigits: "",
-      note: "Használd a Reserved App akcióit, webshop rendeléshez pedig az Online fül kódját.",
-    },
+    "tokens": [
+      "reserved"
+    ],
+    "coupon": {
+      "title": "Reserved App tagi ajánlatok & áruházi Click&Collect kedvezmények",
+      "discountBadge": "APP KLUB",
+      "code": "Reserved App",
+      "redemptionType": "app_redirect",
+      "appName": "Reserved App",
+      "minSpendHuf": 10000,
+      "estimatedSavingHuf": 2200,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos app",
+      "barcodeDigits": "",
+      "note": "Használd a Reserved App akcióit, webshop rendeléshez pedig az Online fül kódját.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["cropp"],
-    coupon: {
-      title: "Cropp App áruházi ajánlatok & Click&Collect rendelés",
-      discountBadge: "APP AKCIÓ",
-      code: "Cropp App",
-      redemptionType: "app_redirect",
-      appName: "Cropp App",
-      minSpendHuf: 9000,
-      estimatedSavingHuf: 2000,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app",
-      barcodeDigits: "",
-      note: "Pénztárnál a Cropp appos ajánlatok érvényesek; a MAGICALCODE30 online webshop kód.",
-    },
+    "tokens": [
+      "cropp"
+    ],
+    "coupon": {
+      "title": "Cropp App áruházi ajánlatok & Click&Collect rendelés",
+      "discountBadge": "APP AKCIÓ",
+      "code": "Cropp App",
+      "redemptionType": "app_redirect",
+      "appName": "Cropp App",
+      "minSpendHuf": 9000,
+      "estimatedSavingHuf": 2000,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos app",
+      "barcodeDigits": "",
+      "note": "Pénztárnál a Cropp appos ajánlatok érvényesek; a MAGICALCODE30 online webshop kód.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["mohito"],
-    coupon: {
-      title: "MOHITO App áruházi ajánlatok & Click&Collect kedvezmény",
-      discountBadge: "APP AKCIÓ",
-      code: "MOHITO App",
-      redemptionType: "app_redirect",
-      appName: "MOHITO App",
-      minSpendHuf: 10000,
-      estimatedSavingHuf: 2200,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app",
-      barcodeDigits: "",
-      note: "Üzletben a MOHITO App ajánlatai érvényesek; online rendeléshez az EXTRA25 az Online fülön.",
-    },
+    "tokens": [
+      "mohito"
+    ],
+    "coupon": {
+      "title": "MOHITO App áruházi ajánlatok & Click&Collect kedvezmény",
+      "discountBadge": "APP AKCIÓ",
+      "code": "MOHITO App",
+      "redemptionType": "app_redirect",
+      "appName": "MOHITO App",
+      "minSpendHuf": 10000,
+      "estimatedSavingHuf": 2200,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos app",
+      "barcodeDigits": "",
+      "note": "Üzletben a MOHITO App ajánlatai érvényesek; online rendeléshez az EXTRA25 az Online fülön.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["ecipo", "modivo"],
-    coupon: {
-      title: "MODIVOclub / ecipo App pontbeváltás & Click&Collect próbapont",
-      discountBadge: "MODIVOCLUB",
-      code: "MODIVO App",
-      redemptionType: "app_redirect",
-      appName: "MODIVO / ecipo App",
-      minSpendHuf: 15000,
-      estimatedSavingHuf: 3000,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos klub",
-      barcodeDigits: "",
-      note: "Üzleti átvételnél a MODIVOclub tagság él (online MYAPP kód az Online fülön érhető el).",
-    },
-  },
-
-  // --- OTTHON, BARKÁCS, ELEKTRONIKA, KÖNYV & EGYÉB ---
-  {
-    tokens: ["obi"],
-    coupon: {
-      title: "heyOBI app barkács- és karácsonyi klubkedvezmények",
-      discountBadge: "heyOBI",
-      code: "heyOBI App",
-      redemptionType: "app_redirect",
-      appName: "heyOBI",
-      minSpendHuf: 10000,
-      estimatedSavingHuf: 1800,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Olvasd le a heyOBI digitális kártyádat fizetés előtt az OBI pénztárnál.",
-    },
+    "tokens": [
+      "ecipo",
+      "modivo"
+    ],
+    "coupon": {
+      "title": "MODIVOclub / ecipo App pontbeváltás & Click&Collect próbapont",
+      "discountBadge": "MODIVOCLUB",
+      "code": "MODIVO App",
+      "redemptionType": "app_redirect",
+      "appName": "MODIVO / ecipo App",
+      "minSpendHuf": 15000,
+      "estimatedSavingHuf": 3000,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos klub",
+      "barcodeDigits": "",
+      "note": "Üzleti átvételnél a MODIVOclub tagság él (online MYAPP kód az Online fülön érhető el).",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["praktiker"],
-    coupon: {
-      title: "GLAMOUR X-mas Week -20% (dec. 10–13.) & Praktiker Plusz kuponok",
-      discountBadge: "-20%",
-      code: "Praktiker App",
-      redemptionType: "app_redirect",
-      appName: "Praktiker Magyarország",
-      minSpendHuf: 10000,
-      estimatedSavingHuf: 2400,
-      expiresLabel: "2026.12.13.",
-      verifiedLabel: "Hivatalos kampány",
-      barcodeDigits: "",
-      note: "Praktiker Plusz alkalmazással vagy dec. 10–13. között GLAMOUR kuponnal érvényes a kasszánál.",
-    },
+    "tokens": [
+      "obi"
+    ],
+    "coupon": {
+      "title": "heyOBI app barkács- és szezonális klubkedvezmények",
+      "discountBadge": "heyOBI",
+      "code": "heyOBI App",
+      "redemptionType": "app_redirect",
+      "appName": "heyOBI",
+      "minSpendHuf": 10000,
+      "estimatedSavingHuf": 1800,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos hűségapp",
+      "barcodeDigits": "",
+      "note": "Olvasd le a heyOBI digitális kártyádat fizetés előtt az OBI pénztárnál.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["ikea"],
-    coupon: {
-      title: "IKEA Family klubárak téli bútorokra & svéd bisztróra",
-      discountBadge: "FAMILY",
-      code: "IKEA App",
-      redemptionType: "app_redirect",
-      appName: "IKEA App (Family)",
-      minSpendHuf: 5000,
-      estimatedSavingHuf: 2000,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "IKEA Family",
-      barcodeDigits: "",
-      note: "Használd a saját IKEA Family kártyádat vagy az IKEA appot az azonnali klubárakért.",
-    },
+    "tokens": [
+      "ikea"
+    ],
+    "coupon": {
+      "title": "IKEA Family klubárak téli bútorokra & svéd bisztróra",
+      "discountBadge": "FAMILY",
+      "code": "IKEA App",
+      "redemptionType": "app_redirect",
+      "appName": "IKEA App (Family)",
+      "minSpendHuf": 5000,
+      "estimatedSavingHuf": 2000,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "IKEA Family",
+      "barcodeDigits": "",
+      "note": "Használd a saját IKEA Family kártyádat vagy az IKEA appot az azonnali klubárakért.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["moemax", "momax", "mömax"],
-    coupon: {
-      title: "GLAMOUR X-mas Week -20% áruházakban is (2026. dec. 10–13.)",
-      discountBadge: "-20%",
-      code: "Mömax App / GLAMOUR",
-      redemptionType: "app_redirect",
-      appName: "Mömax App (GLAMOUR)",
-      minSpendHuf: 15000,
-      estimatedSavingHuf: 4000,
-      expiresLabel: "2026.12.13.",
-      verifiedLabel: "Hivatalos kampány",
-      barcodeDigits: "",
-      note: "Dec. 10–13. között a GLAMOUR kupon bemutatásával minden áruházban -20% (online dekorációhoz: KARI2630).",
-    },
+    "tokens": [
+      "fressnapf"
+    ],
+    "coupon": {
+      "title": "Fressnapf Friends app kuponok kisállateledelre és felszerelésre",
+      "discountBadge": "FRIENDS",
+      "code": "Fressnapf HU",
+      "redemptionType": "app_redirect",
+      "appName": "Fressnapf HU",
+      "minSpendHuf": 6000,
+      "estimatedSavingHuf": 1200,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos hűségapp",
+      "barcodeDigits": "",
+      "note": "Aktiváld a Fressnapf HU alkalmazásban és olvasd le a Friends kódot fizetésnél.",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["xxxlutz", "xxx lutz"],
-    coupon: {
-      title: "GLAMOUR X-mas Week -20% (dec. 10–13.) & Freundschaftskarte",
-      discountBadge: "-20%",
-      code: "XXXLutz App",
-      redemptionType: "app_redirect",
-      appName: "XXXLutz App (GLAMOUR)",
-      minSpendHuf: 20000,
-      estimatedSavingHuf: 5000,
-      expiresLabel: "2026.12.13.",
-      verifiedLabel: "Hivatalos kampány",
-      barcodeDigits: "",
-      note: "XXXLutz barátságkártyával és dec. 10–13. között GLAMOUR kuponnal érvényes az áruházban.",
-    },
+    "tokens": [
+      "mediamarkt",
+      "media markt"
+    ],
+    "coupon": {
+      "title": "myMediaMarkt pontgyűjtés & áruházi klubajánlatok (app QR)",
+      "discountBadge": "MYMEDIAMARKT",
+      "code": "myMediaMarkt App",
+      "redemptionType": "app_redirect",
+      "appName": "myMediaMarkt App",
+      "minSpendHuf": 10000,
+      "estimatedSavingHuf": 2000,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos klub",
+      "barcodeDigits": "",
+      "note": "Kasszánál csak a myMediaMarkt app digitális kártya él (az online Tefal kód az Online fülön van).",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["diego"],
-    coupon: {
-      title: "GLAMOUR X-mas Week -20% (dec. 10–13.) & DIEGO adventi naptár",
-      discountBadge: "-20%",
-      code: "GLAMOUR / DIEGO",
-      redemptionType: "app_redirect",
-      appName: "GLAMOUR Hungary / DIEGO.hu",
-      minSpendHuf: 10000,
-      estimatedSavingHuf: 2600,
-      expiresLabel: "2026.12.13.",
-      verifiedLabel: "Hivatalos kampány",
-      barcodeDigits: "",
-      note: "Dec. 10–13. között a GLAMOUR appból vagy újságból bemutatott kuponnal -20% a pénztárnál.",
-    },
+    "tokens": [
+      "alza"
+    ],
+    "coupon": {
+      "title": "Alza App & AlzaPlus+ szaküzleti átvételi kedvezmények",
+      "discountBadge": "ALZAPLUS+",
+      "code": "Alza App",
+      "redemptionType": "app_redirect",
+      "appName": "Alza App (AlzaPlus+)",
+      "minSpendHuf": 10000,
+      "estimatedSavingHuf": 2000,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos app",
+      "barcodeDigits": "",
+      "note": "Szaküzletben az appban előre rögzített rendelés/AlzaPlus+ QR érvényes (ALZANAPOK webkód az Online fülön).",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["fressnapf"],
-    coupon: {
-      title: "Fressnapf Friends app kuponok kisállateledelre és felszerelésre",
-      discountBadge: "FRIENDS",
-      code: "Fressnapf HU",
-      redemptionType: "app_redirect",
-      appName: "Fressnapf HU",
-      minSpendHuf: 6000,
-      estimatedSavingHuf: 1200,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app-kupon",
-      barcodeDigits: "",
-      note: "Aktiváld a Fressnapf HU alkalmazásban és olvasd le a Friends kódot fizetésnél.",
-    },
+    "tokens": [
+      "emag"
+    ],
+    "coupon": {
+      "title": "eMAG Genius & App áruházi átvételi kedvezmények",
+      "discountBadge": "GENIUS",
+      "code": "eMAG App",
+      "redemptionType": "app_redirect",
+      "appName": "eMAG App (Genius)",
+      "minSpendHuf": 10000,
+      "estimatedSavingHuf": 2200,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos app",
+      "barcodeDigits": "",
+      "note": "A showroomban az appban előre megrendelt kosárra él a kedvezmény (online szezon20 kód az Online fülön).",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["mediamarkt", "media markt"],
-    coupon: {
-      title: "myMediaMarkt pontgyűjtés & áruházi klubajánlatok (app QR)",
-      discountBadge: "MYMEDIAMARKT",
-      code: "myMediaMarkt App",
-      redemptionType: "app_redirect",
-      appName: "myMediaMarkt App",
-      minSpendHuf: 10000,
-      estimatedSavingHuf: 2000,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos klub",
-      barcodeDigits: "",
-      note: "Kasszánál csak a myMediaMarkt app digitális kártya él (az online Tefal kód az Online fülön van).",
-    },
+    "tokens": [
+      "mountex"
+    ],
+    "coupon": {
+      "title": "Mountex Törzsvásárlói Program áruházi kedvezmények",
+      "discountBadge": "TÖRZSVÁSÁRLÓ",
+      "code": "Mountex Kártya",
+      "redemptionType": "app_redirect",
+      "appName": "Mountex.hu",
+      "minSpendHuf": 15000,
+      "estimatedSavingHuf": 3000,
+      "expiresLabel": "Folyamatos",
+      "verifiedLabel": "Hivatalos klub",
+      "barcodeDigits": "",
+      "note": "Üzletben törzsvásárlói név/kártya alapján él a kedvezmény (webshop kódok az Online fülön).",
+      "offerKind": "loyalty_app"
+    }
   },
   {
-    tokens: ["alza"],
-    coupon: {
-      title: "Alza App & AlzaPlus+ szaküzleti átvételi kedvezmények",
-      discountBadge: "ALZAPLUS+",
-      code: "Alza App",
-      redemptionType: "app_redirect",
-      appName: "Alza App (AlzaPlus+)",
-      minSpendHuf: 10000,
-      estimatedSavingHuf: 2000,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app",
-      barcodeDigits: "",
-      note: "Szaküzletben az appban előre rögzített rendelés/AlzaPlus+ QR érvényes (ALZANAPOK webkód az Online fülön).",
-    },
-  },
-  {
-    tokens: ["emag"],
-    coupon: {
-      title: "eMAG Genius & App áruházi átvételi kedvezmények",
-      discountBadge: "GENIUS",
-      code: "eMAG App",
-      redemptionType: "app_redirect",
-      appName: "eMAG App (Genius)",
-      minSpendHuf: 10000,
-      estimatedSavingHuf: 2200,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos app",
-      barcodeDigits: "",
-      note: "A showroomban az appban előre megrendelt kosárra él a kedvezmény (online szezon20 kód az Online fülön).",
-    },
-  },
-  {
-    tokens: ["libri"],
-    coupon: {
-      title: "-10% XMASTV10 nyomtatott könyvekre (dec. 1–18., Libri app + kártya)",
-      discountBadge: "-10%",
-      code: "Libri App + XMASTV10",
-      redemptionType: "app_redirect",
-      appName: "Libri App",
-      minSpendHuf: 5000,
-      estimatedSavingHuf: 1000,
-      expiresLabel: "2026.12.18.",
-      verifiedLabel: "Hivatalos akció",
-      barcodeDigits: "",
-      note: "Könyvesboltban a kasszánál kizárólag a Libri App + Törzsvásárlói kártya bemutatásával és XMASTV10 jelzéssel él (dec. 18-ig).",
-    },
-  },
-  {
-    tokens: ["mountex"],
-    coupon: {
-      title: "Mountex Törzsvásárlói Program áruházi kedvezmények",
-      discountBadge: "TÖRZSVÁSÁRLÓ",
-      code: "Mountex Kártya",
-      redemptionType: "app_redirect",
-      appName: "Mountex.hu",
-      minSpendHuf: 15000,
-      estimatedSavingHuf: 3000,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos klub",
-      barcodeDigits: "",
-      note: "Üzletben törzsvásárlói név/kártya alapján él a kedvezmény (webshop kódok az Online fülön).",
-    },
-  },
-  {
-    tokens: ["cinema city", "telekom", "magenta"],
-    coupon: {
-      title: "Telekom Magenta Moments -15% mozijegy (hétfő–péntek) a pénztárnál",
-      discountBadge: "-15%",
-      code: "Telekom App",
-      redemptionType: "app_redirect",
-      appName: "Telekom App (Magenta Moments)",
-      minSpendHuf: 2000,
-      estimatedSavingHuf: 600,
-      expiresLabel: "2026.12.31.",
-      verifiedLabel: "Hivatalos kampány",
-      barcodeDigits: "",
-      note: "Nyisd meg a Telekom App -> Magenta Moments menüt a helyszínen generált kedvezménykódért.",
-    },
-  },
+    "tokens": [
+      "cinema city",
+      "telekom",
+      "magenta"
+    ],
+    "coupon": {
+      "title": "Telekom Magenta Moments -15% mozijegy (hétfő–péntek) a pénztárnál",
+      "discountBadge": "-15%",
+      "code": "Telekom App",
+      "redemptionType": "app_redirect",
+      "appName": "Telekom App (Magenta Moments)",
+      "minSpendHuf": 2000,
+      "estimatedSavingHuf": 600,
+      "expiresLabel": "Heti / havi ajánlat",
+      "verifiedLabel": "Hivatalos kampány",
+      "barcodeDigits": "",
+      "note": "Nyisd meg a Telekom App -> Magenta Moments menüt a helyszínen generált kedvezménykódért.",
+      "offerKind": "coupon"
+    }
+  }
 ];
 
-function isStoreCouponExpired(
+let activeChainCouponRules: ChainCouponRule[] = CHAIN_COUPON_RULES;
+
+const DEFAULT_CHAIN_RULES_FEED_URL =
+  "https://peklaszlo777-glitch.github.io/Kupongo/chain-rules-feed.json";
+
+function getChainRulesCandidateUrls(): string[] {
+  const urls: string[] = [];
+  if (typeof window !== "undefined" && window.location?.origin) {
+    const path = window.location.pathname || "/";
+    const base = path.startsWith("/Kupongo") ? "/Kupongo" : "";
+    urls.push(`${window.location.origin}${base}/chain-rules-feed.json`);
+  }
+  if (!urls.includes(DEFAULT_CHAIN_RULES_FEED_URL)) {
+    urls.push(DEFAULT_CHAIN_RULES_FEED_URL);
+  }
+  return urls;
+}
+
+function isValidChainCouponRule(raw: unknown): raw is ChainCouponRule {
+  if (!raw || typeof raw !== "object") return false;
+  const item = raw as Record<string, unknown>;
+  if (!Array.isArray(item.tokens) || item.tokens.length === 0) return false;
+  if (!item.tokens.every((t) => typeof t === "string" && t.trim().length >= 2)) {
+    return false;
+  }
+  if (!item.coupon || typeof item.coupon !== "object") return false;
+  const coupon = item.coupon as Record<string, unknown>;
+  return (
+    typeof coupon.title === "string" &&
+    coupon.title.trim().length > 0 &&
+    typeof coupon.discountBadge === "string" &&
+    typeof coupon.expiresLabel === "string"
+  );
+}
+
+export function applyRemoteChainCouponRules(rules: unknown[]): number {
+  const valid = rules.filter(isValidChainCouponRule);
+  if (valid.length === 0) return 0;
+  activeChainCouponRules = valid;
+  return valid.length;
+}
+
+export function resetChainCouponRulesToBundled(): void {
+  activeChainCouponRules = CHAIN_COUPON_RULES;
+}
+
+export function getActiveChainCouponRulesCount(): number {
+  return activeChainCouponRules.length;
+}
+
+export async function refreshChainCouponRules(): Promise<{
+  count: number;
+  source: "remote" | "bundled";
+  updatedAtIso?: string;
+}> {
+  for (const baseUrl of getChainRulesCandidateUrls()) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5500);
+    try {
+      const sep = baseUrl.includes("?") ? "&" : "?";
+      const res = await fetch(`${baseUrl}${sep}t=${Date.now()}`, {
+        signal: controller.signal,
+      });
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        updatedAtIso?: string;
+        rules?: unknown[];
+      };
+      if (!Array.isArray(json.rules) || json.rules.length === 0) continue;
+      const applied = applyRemoteChainCouponRules(json.rules);
+      if (applied > 0) {
+        return {
+          count: applied,
+          source: "remote",
+          updatedAtIso: json.updatedAtIso,
+        };
+      }
+    } catch {
+      // fallback to next endpoint or bundled rules
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return { count: activeChainCouponRules.length, source: "bundled" };
+}
+
+export function isStoreCouponExpired(
   coupon: Pick<StoreCoupon, "expiresLabel">,
   nowMs: number = Date.now()
 ): boolean {
@@ -1002,7 +1091,7 @@ export function matchChainCoupons(
     return [];
   }
 
-  for (const rule of CHAIN_COUPON_RULES) {
+  for (const rule of activeChainCouponRules) {
     if (rule.tokens.some((tok) => hasBrandToken(norm, tok))) {
       if (isStoreCouponExpired(rule.coupon, nowMs)) {
         return [];

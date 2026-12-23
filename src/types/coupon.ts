@@ -22,6 +22,8 @@ export type OnlineCategory =
 
 export type CouponRedemptionType = "code" | "app_redirect";
 
+export type StoreOfferKind = "coupon" | "loyalty_app";
+
 export interface StoreCoupon {
   id: string;
   title: string;
@@ -33,6 +35,7 @@ export interface StoreCoupon {
   verifiedLabel: string;
   barcodeDigits: string;
   note: string;
+  offerKind?: StoreOfferKind;
   redemptionType?: CouponRedemptionType;
   appName?: string;
   officialUrl?: string;
@@ -162,6 +165,7 @@ export interface OnlineCoupon {
   failedCount: number;
   status: CouponVerificationStatus;
   affiliateUrl: string;
+  sourceLabel?: string;
 }
 
 export type SmartArrivalVisitStatus = "outside" | "approaching" | "notified";

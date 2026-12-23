@@ -7,10 +7,28 @@ const SAVED_IDS_KEY = "kupongo.saved.online.ids.v1";
 const SETTINGS_KEY = "kupongo.radar.settings.v1";
 const CUSTOM_COUPONS_KEY = "kupongo.custom.online.coupons.v1";
 
+export function getCouponVoteCount(coupon: Pick<OnlineCoupon, "worksCount" | "failedCount">): number {
+  return Math.max(0, coupon.worksCount || 0) + Math.max(0, coupon.failedCount || 0);
+}
+
 export function computeTrustScore(coupon: OnlineCoupon): number {
-  const total = coupon.worksCount + coupon.failedCount;
+  const total = getCouponVoteCount(coupon);
   if (total <= 0) return 100;
-  return Math.round((coupon.worksCount / total) * 100);
+  return Math.round((Math.max(0, coupon.worksCount || 0) / total) * 100);
+}
+
+export function formatCouponTrustBadge(coupon: OnlineCoupon): string {
+  if (coupon.status === "expired") return "Lejárt";
+  const total = getCouponVoteCount(coupon);
+  if (total <= 0) {
+    return coupon.sourceLabel
+      ? `Ellenőrizve · ${coupon.sourceLabel}`
+      : "Forrás ellenőrizve";
+  }
+  const trust = computeTrustScore(coupon);
+  return coupon.status === "warning"
+    ? `Ellenőrizendő · ${trust}% (${total})`
+    : `Ellenőrzött · ${trust}% (${total})`;
 }
 
 export function evaluateCouponStatus(coupon: OnlineCoupon): OnlineCoupon {
@@ -18,6 +36,10 @@ export function evaluateCouponStatus(coupon: OnlineCoupon): OnlineCoupon {
   const expMs = Date.parse(coupon.expiresAtIso);
   if (!Number.isNaN(expMs) && expMs < nowMs) {
     return { ...coupon, status: "expired" };
+  }
+  const total = getCouponVoteCount(coupon);
+  if (total <= 0) {
+    return { ...coupon, status: "verified" };
   }
   const trust = computeTrustScore(coupon);
   return {
@@ -99,7 +121,7 @@ export async function refreshVerifiedOnlineCoupons(
           const prev = currentMap.get(remote.id);
           const merged: OnlineCoupon = {
             ...remote,
-            worksCount: Math.max(remote.worksCount ?? 1, prev?.worksCount ?? 0),
+            worksCount: Math.max(remote.worksCount ?? 0, prev?.worksCount ?? 0),
             failedCount: Math.max(remote.failedCount ?? 0, prev?.failedCount ?? 0),
           };
           return evaluateCouponStatus(merged);

@@ -190,7 +190,14 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
             <View style={styles.offerHero}>
               {/* 3. Kedvezmény mértéke és lejárata */}
               <View style={styles.offerTopRow}>
-                <Text style={[styles.heroDiscount, KUPONGO_THEME.typography.tabular]}>
+                <Text
+                  style={[
+                    styles.heroDiscount,
+                    activeCoupon.offerKind === "loyalty_app" &&
+                      styles.heroDiscountLoyalty,
+                    KUPONGO_THEME.typography.tabular,
+                  ]}
+                >
                   {activeCoupon.discountBadge || "Aktív ajánlat"}
                 </Text>
                 {activeCoupon.expiresLabel ? (
@@ -201,6 +208,35 @@ export const StoreDetailModal: React.FC<StoreDetailModalProps> = ({
                     </Text>
                   </View>
                 ) : null}
+              </View>
+
+              <View
+                style={[
+                  styles.offerKindPill,
+                  activeCoupon.offerKind === "loyalty_app" &&
+                    styles.offerKindPillLoyalty,
+                ]}
+              >
+                <AppIcon
+                  name={activeCoupon.offerKind === "loyalty_app" ? "card" : "tag"}
+                  size={11}
+                  color={
+                    activeCoupon.offerKind === "loyalty_app"
+                      ? KUPONGO_THEME.colors.turquoise
+                      : KUPONGO_THEME.colors.hotPink
+                  }
+                />
+                <Text
+                  style={[
+                    styles.offerKindText,
+                    activeCoupon.offerKind === "loyalty_app" &&
+                      styles.offerKindTextLoyalty,
+                  ]}
+                >
+                  {activeCoupon.offerKind === "loyalty_app"
+                    ? "Hűségprogram / hivatalos app"
+                    : activeCoupon.verifiedLabel || "Aktuális kedvezmény"}
+                </Text>
               </View>
 
               <Text style={styles.offerTitle}>{activeCoupon.title}</Text>
@@ -501,6 +537,31 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: "800",
     letterSpacing: -0.6,
+  },
+  heroDiscountLoyalty: {
+    color: KUPONGO_THEME.colors.turquoise,
+    fontSize: 22,
+  },
+  offerKindPill: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
+    borderRadius: KUPONGO_THEME.radii.pill,
+    backgroundColor: KUPONGO_THEME.colors.dangerBg,
+  },
+  offerKindPillLoyalty: {
+    backgroundColor: KUPONGO_THEME.colors.successBg,
+  },
+  offerKindText: {
+    color: KUPONGO_THEME.colors.hotPink,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  offerKindTextLoyalty: {
+    color: KUPONGO_THEME.colors.turquoise,
   },
   expiryPill: {
     flexDirection: "row",

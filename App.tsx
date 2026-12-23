@@ -7,6 +7,8 @@ import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AppState,
+  BackHandler,
   Platform,
   StyleSheet,
   Text,
@@ -15,6 +17,7 @@ import {
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
+import { AppErrorBoundary } from "./src/components/AppErrorBoundary";
 import { AppIcon } from "./src/components/AppIcon";
 import { LiquidGlassView, PressableScale } from "./src/components/AppleUI";
 import { CardUploadModal } from "./src/components/CardUploadModal";
@@ -88,6 +91,7 @@ import {
 } from "./src/services/smartArrivalService";
 import {
   fetchRealNearbyStores,
+  refreshChainCouponRules,
 } from "./src/services/nearbyOsmService";
 import { deleteStoredLoyaltyImage } from "./src/services/loyaltyImageStorage";
 import {
@@ -191,10 +195,16 @@ export default function App() {
   const webWatchCleanupRef = useRef<(() => void) | null>(null);
   const lastOsmFetchRef = useRef<{ lat: number; lng: number } | null>(null);
   const backgroundPermissionGrantedRef = useRef(false);
+  const foregroundPermissionGrantedRef = useRef(false);
+  const gpsModeRef = useRef<"demo" | "live">(gpsMode);
   const smartArrivalTaskActiveRef = useRef(false);
   const loyaltyCardsRef = useRef<LoyaltyCard[]>(loyaltyCards);
   const settingsRef = useRef<RadarSettings>(settings);
   const mapRelevantStoresRef = useRef<RetailStore[]>([]);
+
+  useEffect(() => {
+    gpsModeRef.current = gpsMode;
+  }, [gpsMode]);
 
   useEffect(() => {
     loyaltyCardsRef.current = loyaltyCards;
@@ -308,6 +318,9 @@ export default function App() {
         setOnlineCoupons(initialOnline);
       }
 
+      // Háttérben frissíti a távoli bolti hűségprogram/kupon szabályokat (2026 dec. 31. utáni Build-mentes frissítéshez).
+      refreshChainCouponRules().catch(() => {});
+
       if (loadedSettings.apiBaseUrl) {
         const apiOnline = await fetchOnlineCouponsFromApi(loadedSettings.apiBaseUrl);
         if (apiOnline) {
@@ -326,6 +339,103 @@ export default function App() {
       webWatchCleanupRef.current?.();
     };
   }, []);
+
+  // App visszatérésekor (pl. Rendszerbeállítások után) automatikus engedély-újraellenőrzés és szabályfrissítés.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    let lastState = AppState.currentState;
+    const sub = AppState.addEventListener("change", (nextState) => {
+      const cameToForeground =
+        (lastState === "background" || lastState === "inactive") &&
+        nextState === "active";
+      lastState = nextState;
+      if (!cameToForeground) return;
+
+      refreshChainCouponRules().catch(() => {});
+      (async () => {
+        try {
+          const fg = await Location.getForegroundPermissionsAsync();
+          if (fg.status !== "granted") return;
+          let bgGranted = false;
+          try {
+            const bg = await Location.getBackgroundPermissionsAsync();
+            bgGranted = bg.status === "granted";
+          } catch {
+            bgGranted = false;
+          }
+          const prevFg = foregroundPermissionGrantedRef.current;
+          const prevBg = backgroundPermissionGrantedRef.current;
+          foregroundPermissionGrantedRef.current = true;
+          backgroundPermissionGrantedRef.current = bgGranted;
+          if (!locationSubRef.current && (!prevFg || gpsModeRef.current === "live")) {
+            await startLiveGpsTracking({
+              foreground: true,
+              background: bgGranted,
+              cards: loyaltyCardsRef.current,
+              radarSettings: settingsRef.current,
+            });
+          } else if (gpsModeRef.current === "live" && bgGranted !== prevBg) {
+            await syncSmartArrivalBackgroundTracking({
+              cards: loyaltyCardsRef.current,
+              candidateStores: mapRelevantStoresRef.current,
+              nextSettings: settingsRef.current,
+              live: true,
+            });
+          }
+        } catch {
+          // ignore permission check failures on resume
+        }
+      })();
+    });
+    return () => sub.remove();
+  }, []);
+
+  // Android hardveres Vissza gomb: előbb a nyitott lapot/modalt zárja be, majd a Radar fülre tér vissza.
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (selectedLoyaltyCard) {
+        setSelectedLoyaltyCard(null);
+        setBoostBrightnessOnCardOpen(false);
+        return true;
+      }
+      if (cardEditorRequest) {
+        setCardEditorRequest(null);
+        return true;
+      }
+      if (watchPreviewStoreId) {
+        setWatchPreviewStoreId(null);
+        return true;
+      }
+      if (selectedStoreId) {
+        setSelectedStoreId(null);
+        return true;
+      }
+      if (showOnboarding) {
+        setShowOnboarding(false);
+        return true;
+      }
+      if (manualWatchMode && !isHardwareWatch) {
+        setManualWatchMode(false);
+        return true;
+      }
+      if (activeTab !== "radar") {
+        setActiveTab("radar");
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [
+    selectedLoyaltyCard,
+    cardEditorRequest,
+    watchPreviewStoreId,
+    selectedStoreId,
+    showOnboarding,
+    manualWatchMode,
+    isHardwareWatch,
+    activeTab,
+  ]);
 
   // Backend opcionális szinkron mozgáskor
   useEffect(() => {
@@ -581,6 +691,7 @@ export default function App() {
     const activeCards = perms.cards ?? loyaltyCardsRef.current;
     const activeSettings = perms.radarSettings ?? settingsRef.current;
     if (!perms.foreground) {
+      foregroundPermissionGrantedRef.current = false;
       backgroundPermissionGrantedRef.current = false;
       smartArrivalTaskActiveRef.current = false;
       await stopSmartArrivalBackgroundUpdates();
@@ -603,6 +714,7 @@ export default function App() {
     setGpsErrorMessage(null);
     lastCheckedZoneRef.current = null;
     setIsLocatingGps(true);
+    foregroundPermissionGrantedRef.current = true;
     backgroundPermissionGrantedRef.current = perms.background;
 
     if (Platform.OS === "web") {
@@ -955,6 +1067,7 @@ export default function App() {
   const handleRefreshOnline = async () => {
     setIsSyncing(true);
     try {
+      refreshChainCouponRules().catch(() => {});
       if (settings.apiBaseUrl) {
         const apiOnline = await fetchOnlineCouponsFromApi(settings.apiBaseUrl);
         if (apiOnline) {
@@ -1299,6 +1412,7 @@ export default function App() {
   );
 
   return (
+    <AppErrorBoundary>
     <SafeAreaProvider>
       <View
         style={[
@@ -1456,6 +1570,7 @@ export default function App() {
                 }}
                 onRequestCardUpload={(brandName) => requestCardUpload(brandName)}
                 onDeleteLoyaltyCard={handleDeleteLoyaltyCard}
+                onOpenBackup={() => setActiveTab("profile")}
                 onCopyCode={(c) => handleCopyCode(c.code)}
                 onToggleSave={handleToggleSave}
                 onVote={handleVote}
@@ -1645,6 +1760,7 @@ export default function App() {
         </SafeAreaView>
       </View>
     </SafeAreaProvider>
+    </AppErrorBoundary>
   );
 }
 

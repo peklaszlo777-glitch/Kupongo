@@ -31,6 +31,7 @@ interface WalletScreenProps {
   onOpenLoyaltyCard: (card: LoyaltyCard) => void;
   onRequestCardUpload: (brandName?: string) => void;
   onDeleteLoyaltyCard: (cardId: string) => void;
+  onOpenBackup?: () => void;
   onCopyCode: (coupon: OnlineCoupon) => void;
   onToggleSave: (couponId: string) => void;
   onVote: (couponId: string, worked: boolean) => void;
@@ -144,12 +145,14 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
   onOpenLoyaltyCard,
   onRequestCardUpload,
   onDeleteLoyaltyCard: _onDeleteLoyaltyCard,
+  onOpenBackup,
   onCopyCode,
   onToggleSave,
   onVote,
   onRedeemOnlineCoupon,
   onSubmitCoupon,
 }) => {
+  const [cardSearch, setCardSearch] = useState("");
   // Közösségi kupon beküldő (összecsukható, hogy a tárca letisztult maradjon)
   const [showSubmitForm, setShowSubmitForm] = useState(false);
   const [storeName, setStoreName] = useState("");
@@ -161,6 +164,16 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
     kind: "success" | "error";
     text: string;
   } | null>(null);
+
+  const normalizedCardQuery = cardSearch.trim().toLowerCase();
+  const visibleLoyaltyCards = normalizedCardQuery
+    ? loyaltyCards.filter(
+        (c) =>
+          c.brandName.toLowerCase().includes(normalizedCardQuery) ||
+          c.note.toLowerCase().includes(normalizedCardQuery) ||
+          c.matchKeywords.some((k) => k.toLowerCase().includes(normalizedCardQuery))
+      )
+    : loyaltyCards;
 
   const handleSubmit = () => {
     if (!storeName.trim() || !title.trim() || !code.trim()) {
@@ -264,15 +277,70 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
             </PressableScale>
           </View>
         ) : (
-          <View style={styles.groupedSurface}>
-            {loyaltyCards.map((card, index) => (
-              <LoyaltyCardRow
-                key={card.id}
-                card={card}
-                isLast={index === loyaltyCards.length - 1}
-                onPress={() => onOpenLoyaltyCard(card)}
-              />
-            ))}
+          <View style={styles.walletListWrap}>
+            {loyaltyCards.length >= 6 ? (
+              <View style={styles.cardSearchBox}>
+                <AppIcon name="search" size={15} color={KUPONGO_THEME.colors.textMuted} />
+                <TextInput
+                  value={cardSearch}
+                  onChangeText={setCardSearch}
+                  placeholder="Kártya keresése..."
+                  placeholderTextColor={KUPONGO_THEME.colors.textMuted}
+                  style={styles.cardSearchInput}
+                />
+                {cardSearch.length > 0 ? (
+                  <PressableScale
+                    haptic="selection"
+                    onPress={() => setCardSearch("")}
+                    hitSlop={8}
+                    accessibilityLabel="Keresés törlése"
+                  >
+                    <AppIcon name="close" size={14} color={KUPONGO_THEME.colors.textMuted} />
+                  </PressableScale>
+                ) : null}
+              </View>
+            ) : null}
+
+            <View style={styles.groupedSurface}>
+              {visibleLoyaltyCards.length === 0 ? (
+                <View style={styles.emptyCompact}>
+                  <Text style={styles.emptyCompactText}>
+                    Nincs ilyen nevű hűségkártya.
+                  </Text>
+                </View>
+              ) : (
+                visibleLoyaltyCards.map((card, index) => (
+                  <LoyaltyCardRow
+                    key={card.id}
+                    card={card}
+                    isLast={index === visibleLoyaltyCards.length - 1}
+                    onPress={() => onOpenLoyaltyCard(card)}
+                  />
+                ))
+              )}
+            </View>
+
+            {loyaltyCards.length >= 2 && onOpenBackup ? (
+              <PressableScale
+                haptic="selection"
+                onPress={onOpenBackup}
+                contentStyle={styles.backupHintRow}
+              >
+                <AppIcon
+                  name="shield"
+                  size={14}
+                  color={KUPONGO_THEME.colors.turquoise}
+                />
+                <Text style={styles.backupHintText}>
+                  A kártyák csak ezen a készüléken vannak — érdemes menteni őket a Profil fülön.
+                </Text>
+                <AppIcon
+                  name="chevron-right"
+                  size={14}
+                  color={KUPONGO_THEME.colors.textMuted}
+                />
+              </PressableScale>
+            ) : null}
           </View>
         )}
       </View>
@@ -547,6 +615,44 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: KUPONGO_THEME.colors.borderSubtle,
     overflow: "hidden",
+  },
+  walletListWrap: {
+    gap: 10,
+  },
+  cardSearchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+  },
+  cardSearchInput: {
+    flex: 1,
+    minWidth: 0,
+    color: KUPONGO_THEME.colors.textIvory,
+    fontSize: 14,
+    paddingVertical: 6,
+  },
+  backupHintRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: KUPONGO_THEME.colors.bgSurface,
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+  },
+  backupHintText: {
+    flex: 1,
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textDusk,
+    lineHeight: 16,
   },
   cardRow: {
     flexDirection: "row",

@@ -85,7 +85,7 @@ self.addEventListener("fetch", (event) => {{
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || !url.pathname.startsWith("{scope}")) return;
-  if (url.pathname.endsWith("coupons-feed.json")) return;
+  if (url.pathname.endsWith("coupons-feed.json") || url.pathname.endsWith("chain-rules-feed.json")) return;
 
   event.respondWith(
     fetch(req)
@@ -153,7 +153,7 @@ def write_privacy_policy(dist_dir: Path, base_url: str) -> None:
   <main>
     <div class="badge">hu.kupongo.app · Magyar &amp; English</div>
     <h1>Kupongo — Adatvédelmi Tájékoztató</h1>
-    <p class="meta">Hatályos: 2026. december 17. · Alkalmazásazonosító: <code>hu.kupongo.app</code> · <a href="{home_url}">Vissza a Kupongo webalkalmazáshoz</a></p>
+    <p class="meta">Hatályos: 2026. december 22. · Alkalmazásazonosító: <code>hu.kupongo.app</code> · <a href="{home_url}">Vissza a Kupongo webalkalmazáshoz</a></p>
 
     <h2>1. Milyen adatokat kezel az alkalmazás?</h2>
     <ul>
@@ -166,7 +166,7 @@ def write_privacy_policy(dist_dir: Path, base_url: str) -> None:
     <h2>2. Harmadik fél szolgáltatások</h2>
     <ul>
       <li><strong>OpenStreetMap (Overpass API, Nominatim &amp; térképcsempék):</strong> Valós közeli üzletek és térkép megjelenítéséhez a körzet koordinátáit továbbítja HTTPS kapcsolaton keresztül.</li>
-      <li><strong>GitHub Pages kuponlista (<code>coupons-feed.json</code>):</strong> Nyilvánosan ellenőrzött magyar online kuponlista letöltése HTTPS kapcsolaton.</li>
+      <li><strong>GitHub Pages ajánlatlisták (<code>coupons-feed.json</code> és <code>chain-rules-feed.json</code>):</strong> Nyilvánosan karbantartott magyar online kuponlista és bolti hűségprogram-szabályok letöltése HTTPS kapcsolaton (személyes adat továbbítása nélkül).</li>
       <li><strong>Hivatalos bolti alkalmazások és térkép megnyitása:</strong> Ha egy üzlet saját alkalmazását, weboldalát vagy a Google Maps útvonaltervezőt nyitod meg, az adott szolgáltató saját adatkezelése lép érvénybe. A Kupongo független alkalmazás; a megjelenített védjegyek a jogosultak tulajdonai.</li>
     </ul>
 
@@ -179,9 +179,9 @@ def write_privacy_policy(dist_dir: Path, base_url: str) -> None:
     <hr />
 
     <h1>Kupongo — Privacy Policy (English Summary)</h1>
-    <p class="meta">Effective Date: December 17, 2026 · Package: <code>hu.kupongo.app</code></p>
+    <p class="meta">Effective Date: December 22, 2026 · Package: <code>hu.kupongo.app</code></p>
     <p><strong>Location Data (Foreground &amp; Optional Background):</strong> Kupongo accesses device location (including in the background when the app is closed or not in use, if explicitly permitted by the user) solely to discover nearby Hungarian retail stores and shopping malls and to deliver local arrival/geofence notifications (after a configurable dwell time, 60 seconds by default) to your phone and paired smartwatch. Location coordinates are processed ephemerally over HTTPS (OpenStreetMap), are never sold, and are never used for advertising.</p>
-    <p><strong>Loyalty Card Photos &amp; Local Storage (No User Accounts):</strong> Original loyalty card images selected from your photo library or captured via camera, along with saved coupons, preferences, and optional user-initiated JSON backups, are stored strictly on your device and are never uploaded to our servers. No account sign-up is required. You can delete all locally stored data anytime in-app via <em>Profil → Adatvédelem és visszajelzés → Helyi Kupongo-adatok törlése</em> or by uninstalling the app.</p>
+    <p><strong>Loyalty Card Photos &amp; Local Storage (No User Accounts):</strong> Original loyalty card images selected from your photo library or captured via camera, along with saved coupons, preferences, and optional user-initiated JSON backups, are stored strictly on your device and are never uploaded to our servers. No account sign-up is required. Public coupon and retail chain rule lists are fetched over HTTPS without sending personal data. You can delete all locally stored data anytime in-app via <em>Profil → Adatvédelem és visszajelzés → Helyi Kupongo-adatok törlése</em> or by uninstalling the app.</p>
     <p><strong>Contact:</strong> <a href="https://github.com/peklaszlo777-glitch/Kupongo/issues">github.com/peklaszlo777-glitch/Kupongo/issues</a></p>
   </main>
 </body>

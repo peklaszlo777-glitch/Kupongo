@@ -85,7 +85,7 @@ export const OnlineScreen: React.FC<OnlineScreenProps> = ({
           <Text style={styles.eyebrow}>ONLINE AJÁNLATOK</Text>
           <Text style={styles.title}>Online kuponok</Text>
           <Text style={[styles.subtitle, KUPONGO_THEME.typography.tabular]}>
-            {formatRelativeMinutes(lastSyncIso)} · {coupons.length} aktív kód
+            {formatRelativeMinutes(lastSyncIso)} · {coupons.length} ellenőrzött kód
           </Text>
         </View>
 

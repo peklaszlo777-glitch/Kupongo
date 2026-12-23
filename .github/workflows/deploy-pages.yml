@@ -44,7 +44,9 @@ jobs:
         run: npx expo export --platform web
 
       - name: Update daily verified Hungarian coupons feed
-        run: python3 scripts/update_coupons_feed.py --out dist/coupons-feed.json
+        run: |
+          python3 scripts/update_coupons_feed.py --out dist/coupons-feed.json
+          cp -f public/chain-rules-feed.json dist/chain-rules-feed.json
 
       - name: Prepare GitHub Pages output & installable Android PWA
         run: |

@@ -565,6 +565,16 @@ function loadTsWithLocalStubs(relativePath) {
     }
     if (spec === "expo-modules-core") return { requireOptionalNativeModule: () => null };
     if (spec === "react-native") return { Linking: {}, Platform: { OS: "android" } };
+    if (spec === "@react-native-async-storage/async-storage") {
+      return { default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} } };
+    }
+    if (spec === "expo-notifications") {
+      return { setNotificationHandler: () => {} };
+    }
+    if (spec === "expo-task-manager") {
+      return { defineTask: () => {}, isTaskDefined: () => false };
+    }
+    if (spec.startsWith("expo-")) return {};
     return require(spec);
   };
   new Function("exports", "require", "module", compiled.outputText)(
@@ -575,8 +585,16 @@ function loadTsWithLocalStubs(relativePath) {
   return loaded.exports;
 }
 
-const { inferLoyaltyPresetForStore } = loadTsWithLocalStubs("src/services/appRedirectService.ts");
-const { matchChainCoupons } = loadTsWithLocalStubs("src/services/nearbyOsmService.ts");
+const {
+  inferLoyaltyPresetForStore,
+} = loadTsWithLocalStubs("src/services/appRedirectService.ts");
+const nearbyOsmModule = loadTsWithLocalStubs("src/services/nearbyOsmService.ts");
+const {
+  matchChainCoupons,
+  applyRemoteChainCouponRules,
+  resetChainCouponRulesToBundled,
+  isStoreCouponExpired,
+} = nearbyOsmModule;
 
 const presetCards = LOYALTY_BRAND_PRESETS.map((preset, idx) => ({
   id: `preset-${idx}`,
@@ -673,6 +691,84 @@ for (const s of HUNGARIAN_STORES) {
   }
 }
 
+// === v2.14 regressions: remote chain rules, offerKind, zero fake votes, honest badges ===
+const { VERIFIED_ONLINE_COUPONS } = loadPureTypeScript("src/data/onlineCoupons.ts");
+const {
+  formatCouponTrustBadge,
+  getCouponVoteCount,
+  computeTrustScore,
+} = loadTsWithLocalStubs("src/services/couponService.ts");
+
+// Ongoing loyalty rules never expire, dated past rules expire cleanly
+assert.equal(isStoreCouponExpired({ expiresLabel: "Folyamatos" }, auditNowMs), false);
+assert.equal(isStoreCouponExpired({ expiresLabel: "Heti / havi ajánlat" }, auditNowMs), false);
+assert.equal(isStoreCouponExpired({ expiresLabel: "2026.12.18." }, auditNowMs), true);
+assert.equal(isStoreCouponExpired({ expiresLabel: "2026.12.28." }, auditNowMs), false);
+
+// public/chain-rules-feed.json must be valid, non-empty, and free of the old 2026.12.31. cliff
+const chainFeedRaw = fs.readFileSync(
+  path.resolve(__dirname, "..", "public/chain-rules-feed.json"),
+  "utf8"
+);
+const chainFeed = JSON.parse(chainFeedRaw);
+assert.ok(Array.isArray(chainFeed.rules) && chainFeed.rules.length >= 40);
+assert.equal(
+  chainFeed.rules.some((r) => r.coupon.expiresLabel === "2026.12.31."),
+  false,
+  "chain-rules-feed.json should not contain artificial 2026.12.31. expiry cliffs"
+);
+assert.ok(chainFeed.rules.some((r) => r.coupon.offerKind === "coupon"));
+assert.ok(chainFeed.rules.some((r) => r.coupon.offerKind === "loyalty_app"));
+
+// Remote rules override bundled matching and reset restores bundled cleanly
+const appliedCount = applyRemoteChainCouponRules([
+  {
+    tokens: ["tesztbolt"],
+    coupon: {
+      title: "Távoli tesztkedvezmény",
+      discountBadge: "-15%",
+      code: "REMOTE15",
+      minSpendHuf: 0,
+      expiresLabel: "Folyamatos",
+      verifiedLabel: "Távoli feed",
+      barcodeDigits: "",
+      note: "Teszt",
+      offerKind: "coupon",
+    },
+  },
+]);
+assert.equal(appliedCount, 1);
+assert.equal(matchChainCoupons("Tesztbolt Budapest", auditNowMs)[0]?.code, "REMOTE15");
+resetChainCouponRulesToBundled();
+assert.equal(matchChainCoupons("Tesztbolt Budapest", auditNowMs).length, 0);
+assert.equal(matchChainCoupons("Rossmann Westend", auditNowMs).length, 1);
+
+// No fabricated vote counts in default online catalog
+for (const c of VERIFIED_ONLINE_COUPONS) {
+  assert.equal(getCouponVoteCount(c), 0, `Expected 0 fabricated votes for ${c.id}`);
+  assert.equal(computeTrustScore(c), 100);
+  assert.ok(
+    !formatCouponTrustBadge(c).includes("%"),
+    `Expected honest non-percentage badge when 0 votes exist for ${c.id}`
+  );
+}
+assert.equal(
+  formatCouponTrustBadge({
+    ...VERIFIED_ONLINE_COUPONS[0],
+    sourceLabel: "kuponeria.hu",
+  }),
+  "Ellenőrizve · kuponeria.hu"
+);
+assert.equal(
+  formatCouponTrustBadge({
+    ...VERIFIED_ONLINE_COUPONS[0],
+    worksCount: 3,
+    failedCount: 1,
+    status: "verified",
+  }),
+  "Ellenőrzött · 75% (4)"
+);
+
 process.stdout.write(
-  "Targeted checks passed: 45 m re-arm, GPS jitter latch, strict card matching, Alma+ & word-boundary checks, expired coupon guard, OSM-empty fallback, 60 s dwell guard, wallet backup round-trip.\n"
+  "Targeted checks passed: 45 m re-arm, GPS jitter latch, strict card matching, Alma+ & word-boundary checks, expired coupon guard, remote chain rules feed, honest zero-vote badges, OSM-empty fallback, 60 s dwell guard, wallet backup round-trip.\n"
 );

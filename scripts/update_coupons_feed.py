@@ -27,8 +27,8 @@ BASE_CATALOG = [
         "code": "ALZANAPOK",
         "minSpendHuf": 20000,
         "estimatedSavingHuf": 3500,
-        "worksCount": 148,
-        "failedCount": 6,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.alza.hu",
     },
     {
@@ -41,8 +41,8 @@ BASE_CATALOG = [
         "code": "spring",
         "minSpendHuf": 10000,
         "estimatedSavingHuf": 3600,
-        "worksCount": 132,
-        "failedCount": 8,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.notino.hu",
     },
     {
@@ -55,8 +55,8 @@ BASE_CATALOG = [
         "code": "szezon20",
         "minSpendHuf": 15000,
         "estimatedSavingHuf": 3200,
-        "worksCount": 118,
-        "failedCount": 9,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.emag.hu",
     },
     {
@@ -69,8 +69,8 @@ BASE_CATALOG = [
         "code": "7C8V6BC",
         "minSpendHuf": 4000,
         "estimatedSavingHuf": 2000,
-        "worksCount": 104,
-        "failedCount": 7,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://wolt.com/hu/hun",
     },
     {
@@ -83,8 +83,8 @@ BASE_CATALOG = [
         "code": "NEW4000",
         "minSpendHuf": 5000,
         "estimatedSavingHuf": 4000,
-        "worksCount": 164,
-        "failedCount": 5,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.foodora.hu",
     },
     {
@@ -97,8 +97,8 @@ BASE_CATALOG = [
         "code": "MMTEFAL1000ONL",
         "minSpendHuf": 10000,
         "estimatedSavingHuf": 1500,
-        "worksCount": 92,
-        "failedCount": 6,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.mediamarkt.hu",
     },
     {
@@ -111,8 +111,8 @@ BASE_CATALOG = [
         "code": "15SPOOKY",
         "minSpendHuf": 15000,
         "estimatedSavingHuf": 2700,
-        "worksCount": 97,
-        "failedCount": 7,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.zalando.hu",
     },
     {
@@ -125,8 +125,8 @@ BASE_CATALOG = [
         "code": "anyasutfoz4000",
         "minSpendHuf": 15000,
         "estimatedSavingHuf": 4000,
-        "worksCount": 141,
-        "failedCount": 6,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.kifli.hu",
     },
     {
@@ -139,8 +139,8 @@ BASE_CATALOG = [
         "code": "MYAPP",
         "minSpendHuf": 25000,
         "estimatedSavingHuf": 3500,
-        "worksCount": 86,
-        "failedCount": 5,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://modivo.hu",
     },
     {
@@ -153,8 +153,8 @@ BASE_CATALOG = [
         "code": "MYAPP",
         "minSpendHuf": 22000,
         "estimatedSavingHuf": 3500,
-        "worksCount": 89,
-        "failedCount": 5,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.ecipo.hu",
     },
     {
@@ -167,8 +167,8 @@ BASE_CATALOG = [
         "code": "SECOND27",
         "minSpendHuf": 8000,
         "estimatedSavingHuf": 2100,
-        "worksCount": 109,
-        "failedCount": 4,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.sinsay.com/hu/hu/",
     },
     {
@@ -181,8 +181,8 @@ BASE_CATALOG = [
         "code": "MODIVOCLUB",
         "minSpendHuf": 16995,
         "estimatedSavingHuf": 3400,
-        "worksCount": 112,
-        "failedCount": 4,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://ccc.eu/hu",
     },
     {
@@ -195,8 +195,8 @@ BASE_CATALOG = [
         "code": "XMAS20",
         "minSpendHuf": 18000,
         "estimatedSavingHuf": 3800,
-        "worksCount": 95,
-        "failedCount": 5,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.douglas.hu",
     },
     {
@@ -209,8 +209,8 @@ BASE_CATALOG = [
         "code": "KARI2630",
         "minSpendHuf": 10000,
         "estimatedSavingHuf": 3900,
-        "worksCount": 78,
-        "failedCount": 4,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.moemax.hu",
     },
     {
@@ -223,8 +223,8 @@ BASE_CATALOG = [
         "code": "XMASTV10",
         "minSpendHuf": 5000,
         "estimatedSavingHuf": 900,
-        "worksCount": 84,
-        "failedCount": 4,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.libri.hu",
     },
     {
@@ -237,8 +237,8 @@ BASE_CATALOG = [
         "code": "FEST",
         "minSpendHuf": 20000,
         "estimatedSavingHuf": 4000,
-        "worksCount": 74,
-        "failedCount": 5,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://answear.hu",
     },
     {
@@ -251,8 +251,8 @@ BASE_CATALOG = [
         "code": "MAGICALCODE30",
         "minSpendHuf": 9000,
         "estimatedSavingHuf": 2900,
-        "worksCount": 68,
-        "failedCount": 3,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.cropp.com/hu/hu/",
     },
     {
@@ -265,8 +265,8 @@ BASE_CATALOG = [
         "code": "EXTRA25",
         "minSpendHuf": 10000,
         "estimatedSavingHuf": 2800,
-        "worksCount": 71,
-        "failedCount": 4,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.mohito.com/hu/hu/",
     },
     {
@@ -279,8 +279,8 @@ BASE_CATALOG = [
         "code": "0124",
         "minSpendHuf": 10000,
         "estimatedSavingHuf": 2600,
-        "worksCount": 82,
-        "failedCount": 6,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.deichmann.com/hu-hu/",
     },
     {
@@ -293,8 +293,8 @@ BASE_CATALOG = [
         "code": "DYSON10SHINE",
         "minSpendHuf": 100000,
         "estimatedSavingHuf": 15000,
-        "worksCount": 62,
-        "failedCount": 4,
+        "worksCount": 0,
+        "failedCount": 0,
         "affiliateUrl": "https://www.dyson.hu",
     },
 ]
@@ -369,7 +369,7 @@ def scrape_kuponeria_slug(slug: str, now: datetime) -> tuple[str | None, str | N
     plain = re.sub(r"<[^>]+>", " ", html)
     plain = re.sub(r"\s+", " ", plain)
     m_plain = re.search(
-        r"A legjobb elérhető\s+[^:]+:\s*([A-Za-z0-9_-]{3,24})\.\s*Ez a kód\s*([^.]+)",
+        r"A legjobb elérhető\s+[^:]+:\s*([A-Za-z0-9_-]{3,24})\s*\.\s*Ez a kód\s*([^.]+)",
         plain,
     )
     if m_plain:
@@ -407,14 +407,18 @@ def build_feed(skip_network: bool = False) -> dict:
     for idx, entry in enumerate(BASE_CATALOG):
         code = entry["code"]
         disc = entry["discountLabel"]
+        title = entry["title"]
+        min_spend = entry["minSpendHuf"]
         slug = entry.get("slug")
         item_expires_iso = default_expires_iso
+        source_label = "Alapértelmezett lista"
 
         if not skip_network:
             if entry["id"] == "on-5":
                 if not foodora_verified:
                     skipped_unverified += 1
                     continue
+                source_label = "foodora.hu"
                 live_hits += 1
             elif slug:
                 if idx > 0:
@@ -425,10 +429,28 @@ def build_feed(skip_network: bool = False) -> dict:
                 if all_expired or not (scraped_code and CODE_PATTERN.match(scraped_code)):
                     skipped_unverified += 1
                     continue
+                rotated = scraped_code.lower() != entry["code"].lower()
                 code = scraped_code
+                source_label = "kuponeria.hu"
                 live_hits += 1
                 if scraped_disc:
                     disc = scraped_disc
+                if rotated or scraped_disc:
+                    article = "az" if entry["storeName"][:1].lower() in "aáeéiíoóöőuúüű" else "a"
+                    if scraped_disc:
+                        clean_disc = disc.lstrip("-")
+                        title = (
+                            f"{clean_disc} kedvezmény {article} {entry['storeName']} "
+                            f"webáruházban ({code} kóddal)"
+                        )
+                    else:
+                        disc = "KUPON"
+                        title = (
+                            f"Ellenőrzött kuponkód {article} {entry['storeName']} "
+                            f"webáruházban ({code})"
+                        )
+                if rotated:
+                    min_spend = 0
                 if valid_through_iso:
                     item_expires_iso = valid_through_iso
             else:
@@ -442,16 +464,17 @@ def build_feed(skip_network: bool = False) -> dict:
                 "storeName": entry["storeName"],
                 "category": entry["category"],
                 "discountLabel": disc,
-                "title": entry["title"],
+                "title": title,
                 "code": code,
-                "minSpendHuf": entry["minSpendHuf"],
+                "minSpendHuf": min_spend,
                 "estimatedSavingHuf": entry["estimatedSavingHuf"],
                 "verifiedAtIso": synced_iso,
                 "expiresAtIso": item_expires_iso,
-                "worksCount": entry["worksCount"],
-                "failedCount": entry["failedCount"],
+                "worksCount": 0,
+                "failedCount": 0,
                 "status": "verified",
                 "affiliateUrl": entry["affiliateUrl"],
+                "sourceLabel": source_label,
             }
         )
 

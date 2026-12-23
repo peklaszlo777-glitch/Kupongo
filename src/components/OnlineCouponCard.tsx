@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { openExternalTarget } from "../services/appRedirectService";
 import {
-  computeTrustScore,
+  formatCouponTrustBadge,
   formatExpiryDays,
 } from "../services/couponService";
 import { KUPONGO_THEME } from "../theme/gta6Theme";
@@ -30,7 +30,6 @@ export const OnlineCouponCard: React.FC<OnlineCouponCardProps> = ({
   onVote,
   onRedeem,
 }) => {
-  const trust = computeTrustScore(coupon);
   const isWarning = coupon.status === "warning";
   const isExpired = coupon.status === "expired";
 
@@ -46,11 +45,7 @@ export const OnlineCouponCard: React.FC<OnlineCouponCardProps> = ({
       ? KUPONGO_THEME.colors.warningBg
       : KUPONGO_THEME.colors.successBg;
 
-  const statusLabel = isExpired
-    ? "Lejárt"
-    : isWarning
-      ? `Ellenőrizendő · ${trust}%`
-      : `Ellenőrzött · ${trust}%`;
+  const statusLabel = formatCouponTrustBadge(coupon);
 
   return (
     <View style={[styles.card, isExpired && styles.cardExpired]}>
@@ -163,23 +158,29 @@ export const OnlineCouponCard: React.FC<OnlineCouponCardProps> = ({
           <PressableScale
             haptic="selection"
             onPress={() => onVote(coupon.id, true)}
+            accessibilityLabel="Működött a kód"
             contentStyle={styles.votePill}
           >
             <AppIcon name="thumbs-up" size={13} color={KUPONGO_THEME.colors.textDusk} />
-            <Text style={[styles.voteCount, KUPONGO_THEME.typography.tabular]}>
-              {coupon.worksCount}
-            </Text>
+            {coupon.worksCount > 0 ? (
+              <Text style={[styles.voteCount, KUPONGO_THEME.typography.tabular]}>
+                {coupon.worksCount}
+              </Text>
+            ) : null}
           </PressableScale>
 
           <PressableScale
             haptic="selection"
             onPress={() => onVote(coupon.id, false)}
+            accessibilityLabel="Nem működött a kód"
             contentStyle={styles.votePill}
           >
             <AppIcon name="thumbs-down" size={13} color={KUPONGO_THEME.colors.textMuted} />
-            <Text style={[styles.voteCount, KUPONGO_THEME.typography.tabular]}>
-              {coupon.failedCount}
-            </Text>
+            {coupon.failedCount > 0 ? (
+              <Text style={[styles.voteCount, KUPONGO_THEME.typography.tabular]}>
+                {coupon.failedCount}
+              </Text>
+            ) : null}
           </PressableScale>
 
           {onRedeem ? (

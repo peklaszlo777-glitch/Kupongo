@@ -1,12 +1,15 @@
+import * as Clipboard from "expo-clipboard";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
   Linking,
   Platform,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from "react-native";
 
@@ -137,6 +140,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     kind: "success" | "error";
     text: string;
   } | null>(null);
+  const [showFeedbackForm, setShowFeedbackForm] = useState(false);
+  const [feedbackCategory, setFeedbackCategory] = useState<
+    "Nem jelzett" | "Téves bolt" | "Ötlet / egyéb"
+  >("Nem jelzett");
+  const [feedbackNote, setFeedbackNote] = useState("");
+  const [feedbackStatus, setFeedbackStatus] = useState<string>("");
 
   const update = (patch: Partial<RadarSettings>) =>
     onUpdateSettings({ ...settings, ...patch });
@@ -168,20 +177,38 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     }
   };
 
-  const handleOpenFeedback = () => {
-    const title = encodeURIComponent("Kupongo visszajelzés / hibás vagy hiányzó üzlet");
-    const body = encodeURIComponent(
-      [
-        "### Mi történt / melyik üzlet vagy kártya hiányzik?",
-        "- Üzlet neve és városa: ",
-        "- Hűségkártya neve (ha releváns): ",
-        "- Tapasztalat (pl. nem jelzett, tévesen jelzett, kártya megnyitása): ",
-        "",
-        "---",
-        `Platform: ${Platform.OS}`,
-        `Tartózkodási idő: ${settings.dwellSeconds} mp · Smart Arrival cél: ${settings.smartArrivalCoreRadiusMeters} m`,
-      ].join("\n")
-    );
+  const buildFeedbackReport = () =>
+    [
+      `Kupongo visszajelzés — ${feedbackCategory}`,
+      feedbackNote.trim() ? `Megjegyzés: ${feedbackNote.trim()}` : "Megjegyzés: (nincs megadva)",
+      `Platform: ${Platform.OS}`,
+      `Tartózkodási idő: ${settings.dwellSeconds} mp · Közelségi cél: ${settings.smartArrivalCoreRadiusMeters} m · GPS limit: ±${settings.smartArrivalMaxAccuracyMeters} m`,
+    ].join("\n");
+
+  const handleShareFeedback = async () => {
+    const message = buildFeedbackReport();
+    try {
+      await Share.share({
+        title: `Kupongo visszajelzés (${feedbackCategory})`,
+        message,
+      });
+      setFeedbackStatus("Kész — válassz üzenetküldőt vagy e-mail appot a küldéshez.");
+    } catch {
+      await Clipboard.setStringAsync(message).catch(() => {});
+      setFeedbackStatus("A jelentés a vágólapra került.");
+    }
+  };
+
+  const handleCopyFeedback = async () => {
+    const message = buildFeedbackReport();
+    await Clipboard.setStringAsync(message).catch(() => {});
+    hapticSuccess();
+    setFeedbackStatus("Visszajelzés kimásolva a vágólapra.");
+  };
+
+  const handleOpenFeedbackGithub = () => {
+    const title = encodeURIComponent(`Kupongo visszajelzés: ${feedbackCategory}`);
+    const body = encodeURIComponent(buildFeedbackReport());
     Linking.openURL(`${FEEDBACK_ISSUE_BASE_URL}?title=${title}&body=${body}`).catch(
       () => {}
     );
@@ -458,6 +485,41 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onValueChange={(value) => update({ backgroundAlertsEnabled: value })}
           />
 
+          {Platform.OS !== "web" ? (
+            <>
+              <View style={styles.insetDivider} />
+              <PressableScale
+                haptic="selection"
+                scaleTo={0.99}
+                onPress={() => Linking.openSettings().catch(() => {})}
+                contentStyle={styles.actionRow}
+              >
+                <View style={[styles.actionIcon, styles.iconBgGold]}>
+                  <AppIcon
+                    name="shield"
+                    size={16}
+                    color={KUPONGO_THEME.colors.gold}
+                  />
+                </View>
+                <View style={styles.actionText}>
+                  <Text style={styles.actionTitle}>
+                    Akkumulátorkímélő kivétel (Xiaomi / Samsung / Huawei)
+                  </Text>
+                  <Text style={styles.actionDescription}>
+                    Ha zárt állapotban elmarad az értesítés, állítsd „Nincs korlátozás” módra.
+                  </Text>
+                </View>
+                <AppIcon
+                  name="external"
+                  size={15}
+                  color={KUPONGO_THEME.colors.textMuted}
+                />
+              </PressableScale>
+            </>
+          ) : null}
+
+          <View style={styles.insetDivider} />
+
           <PressableScale
             haptic="light"
             scaleTo={0.99}
@@ -576,7 +638,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <PressableScale
             haptic="selection"
             scaleTo={0.99}
-            onPress={handleOpenFeedback}
+            onPress={() => {
+              setShowFeedbackForm((prev) => !prev);
+              setFeedbackStatus("");
+            }}
             contentStyle={styles.actionRow}
           >
             <View style={[styles.actionIcon, styles.iconBgGold]}>
@@ -591,15 +656,82 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 Visszajelzés vagy hibás üzlet jelzése
               </Text>
               <Text style={styles.actionDescription}>
-                Hiányzó kártya, téves jelzés vagy ötlet beküldése
+                Fiók nélkül · megosztás üzenetben, e-mailben vagy másolással
               </Text>
             </View>
             <AppIcon
-              name="external"
-              size={15}
+              name={showFeedbackForm ? "chevron-up" : "chevron-down"}
+              size={16}
               color={KUPONGO_THEME.colors.textMuted}
             />
           </PressableScale>
+
+          {showFeedbackForm ? (
+            <View style={styles.feedbackComposer}>
+              <ChoiceRow
+                value={
+                  feedbackCategory === "Nem jelzett"
+                    ? 0
+                    : feedbackCategory === "Téves bolt"
+                      ? 1
+                      : 2
+                }
+                choices={[
+                  { value: 0, label: "Nem jelzett" },
+                  { value: 1, label: "Téves bolt" },
+                  { value: 2, label: "Ötlet / egyéb" },
+                ]}
+                onSelect={(val) =>
+                  setFeedbackCategory(
+                    val === 0
+                      ? "Nem jelzett"
+                      : val === 1
+                        ? "Téves bolt"
+                        : "Ötlet / egyéb"
+                  )
+                }
+              />
+              <TextInput
+                value={feedbackNote}
+                onChangeText={setFeedbackNote}
+                placeholder="Üzlet neve, város és röviden mi történt..."
+                placeholderTextColor={KUPONGO_THEME.colors.textMuted}
+                multiline
+                style={styles.feedbackInput}
+              />
+              <View style={styles.feedbackActions}>
+                <PressableScale
+                  haptic="light"
+                  onPress={handleShareFeedback}
+                  style={{ flex: 1 }}
+                  contentStyle={styles.feedbackPrimaryBtn}
+                >
+                  <AppIcon name="external" size={14} color="#09090F" />
+                  <Text style={styles.feedbackPrimaryText}>Megosztás</Text>
+                </PressableScale>
+                <PressableScale
+                  haptic="selection"
+                  onPress={handleCopyFeedback}
+                  contentStyle={styles.feedbackSecondaryBtn}
+                >
+                  <AppIcon name="copy" size={14} color={KUPONGO_THEME.colors.textIvory} />
+                  <Text style={styles.feedbackSecondaryText}>Másolás</Text>
+                </PressableScale>
+              </View>
+              <PressableScale
+                haptic="selection"
+                onPress={handleOpenFeedbackGithub}
+                hitSlop={6}
+              >
+                <Text style={styles.feedbackGithubLink}>
+                  Haladó: megnyitás GitHub Issue-ként
+                </Text>
+              </PressableScale>
+              {feedbackStatus ? (
+                <Text style={styles.backupFeedback}>{feedbackStatus}</Text>
+              ) : null}
+            </View>
+          ) : null}
 
           <View style={styles.insetDivider} />
 
@@ -918,5 +1050,64 @@ const styles = StyleSheet.create({
   },
   deleteTitleConfirm: {
     color: KUPONGO_THEME.colors.hotPink,
+  },
+  feedbackComposer: {
+    borderTopWidth: 1,
+    borderTopColor: KUPONGO_THEME.colors.borderSubtle,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 10,
+  },
+  feedbackInput: {
+    minHeight: 74,
+    backgroundColor: KUPONGO_THEME.colors.bgInset,
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: KUPONGO_THEME.colors.textIvory,
+    fontSize: 13.5,
+    textAlignVertical: "top",
+  },
+  feedbackActions: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  feedbackPrimaryBtn: {
+    minHeight: 40,
+    borderRadius: 11,
+    backgroundColor: KUPONGO_THEME.colors.turquoise,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  feedbackPrimaryText: {
+    color: "#09090F",
+    fontSize: 13.5,
+    fontWeight: "700",
+  },
+  feedbackSecondaryBtn: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: 11,
+    backgroundColor: KUPONGO_THEME.colors.bgElevated,
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderSubtle,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  feedbackSecondaryText: {
+    color: KUPONGO_THEME.colors.textIvory,
+    fontSize: 13.5,
+    fontWeight: "600",
+  },
+  feedbackGithubLink: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textMuted,
+    textDecorationLine: "underline",
   },
 });
