@@ -917,7 +917,7 @@ export const CHAIN_COUPON_RULES: ChainCouponRule[] = [
       "expiresLabel": "Folyamatos",
       "verifiedLabel": "Hivatalos app",
       "barcodeDigits": "",
-      "note": "Szaküzletben az appban előre rögzített rendelés/AlzaPlus+ QR érvényes (ALZANAPOK webkód az Online fülön).",
+      "note": "Szaküzletben az appban előre rögzített rendelés és az AlzaPlus+ QR-kedvezmények érvényesek.",
       "offerKind": "loyalty_app"
     }
   },

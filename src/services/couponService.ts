@@ -93,6 +93,25 @@ function isValidFeedCoupon(raw: unknown): raw is OnlineCoupon {
   );
 }
 
+export function mergeRemoteCouponWithLocalVotes(
+  remote: OnlineCoupon,
+  prev?: OnlineCoupon
+): OnlineCoupon {
+  const sameCode =
+    Boolean(prev) &&
+    prev!.code.trim().toUpperCase() === remote.code.trim().toUpperCase();
+  const merged: OnlineCoupon = {
+    ...remote,
+    worksCount: sameCode
+      ? Math.max(remote.worksCount ?? 0, prev!.worksCount ?? 0)
+      : remote.worksCount ?? 0,
+    failedCount: sameCode
+      ? Math.max(remote.failedCount ?? 0, prev!.failedCount ?? 0)
+      : remote.failedCount ?? 0,
+  };
+  return evaluateCouponStatus(merged);
+}
+
 // Napi automatikusan frissülő magyar kupon feed szinkron (GitHub Pages JSON + offline tartalék)
 export async function refreshVerifiedOnlineCoupons(
   current: OnlineCoupon[]
@@ -117,15 +136,9 @@ export async function refreshVerifiedOnlineCoupons(
 
       const remoteList = json.coupons
         .filter(isValidFeedCoupon)
-        .map((remote) => {
-          const prev = currentMap.get(remote.id);
-          const merged: OnlineCoupon = {
-            ...remote,
-            worksCount: Math.max(remote.worksCount ?? 0, prev?.worksCount ?? 0),
-            failedCount: Math.max(remote.failedCount ?? 0, prev?.failedCount ?? 0),
-          };
-          return evaluateCouponStatus(merged);
-        })
+        .map((remote) =>
+          mergeRemoteCouponWithLocalVotes(remote, currentMap.get(remote.id))
+        )
         .filter((c) => c.status === "verified");
 
       if (remoteList.length > 0) {

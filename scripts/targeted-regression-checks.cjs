@@ -755,9 +755,9 @@ for (const c of VERIFIED_ONLINE_COUPONS) {
 assert.equal(
   formatCouponTrustBadge({
     ...VERIFIED_ONLINE_COUPONS[0],
-    sourceLabel: "kuponeria.hu",
+    sourceLabel: "notino.hu",
   }),
-  "Ellenőrizve · kuponeria.hu"
+  "Ellenőrizve · notino.hu"
 );
 assert.equal(
   formatCouponTrustBadge({
@@ -768,6 +768,133 @@ assert.equal(
   }),
   "Ellenőrzött · 75% (4)"
 );
+
+// === v2.16 regressions: 100% official-only Hungarian online coupons (zero 3rd-party spam) ===
+const { mergeRemoteCouponWithLocalVotes } = loadTsWithLocalStubs(
+  "src/services/couponService.ts"
+);
+
+const BANNED_EXPIRED_OR_UNVERIFIED_CODES = new Set([
+  "spring",
+  "alzanapok",
+  "xmastv10",
+  "cyber20",
+  "xmas20",
+  "15spooky",
+  "bts10",
+  "affwolthun24",
+  "7c8v6bc",
+  "0124",
+  "szezon20",
+  "second27",
+  "modivoclub",
+  "kari2630",
+  "fest",
+  "magicalcode30",
+  "extra25",
+  "dyson10shine",
+  "mmtefal1000onl",
+  "anyasutfoz4000",
+  "szerencse",
+  "wnight20",
+]);
+
+const BANNED_THIRD_PARTY_SOURCES = [
+  "kuponeria.hu",
+  "kuponmanias.hu",
+  "kuponkodok.hu",
+  "helyi lista",
+];
+
+const updaterSource = fs.readFileSync(
+  path.resolve(__dirname, "..", "scripts/update_coupons_feed.py"),
+  "utf8"
+);
+for (const bannedSrc of ["kuponeria.hu", "kuponmanias.hu", "kuponkodok.hu"]) {
+  assert.equal(
+    updaterSource.toLowerCase().includes(bannedSrc),
+    false,
+    `scripts/update_coupons_feed.py must NOT reference 3rd-party aggregator ${bannedSrc}`
+  );
+}
+
+const couponsFeed = JSON.parse(
+  fs.readFileSync(
+    path.resolve(__dirname, "..", "public/coupons-feed.json"),
+    "utf8"
+  )
+);
+assert.equal(couponsFeed.source, "kupongo-official-merchant-feed");
+assert.ok(Array.isArray(couponsFeed.coupons) && couponsFeed.coupons.length >= 10);
+
+for (const [label, list] of [
+  ["public/coupons-feed.json", couponsFeed.coupons],
+  ["src/data/onlineCoupons.ts", VERIFIED_ONLINE_COUPONS],
+]) {
+  for (const c of list) {
+    assert.equal(
+      BANNED_EXPIRED_OR_UNVERIFIED_CODES.has(String(c.code || "").trim().toLowerCase()),
+      false,
+      `${label} must NOT contain banned/expired code "${c.code}" (${c.storeName})`
+    );
+    assert.ok(
+      typeof c.sourceLabel === "string" && c.sourceLabel.includes("."),
+      `${label} coupon ${c.id} must specify an official merchant domain sourceLabel`
+    );
+    assert.equal(
+      BANNED_THIRD_PARTY_SOURCES.includes(c.sourceLabel.toLowerCase()),
+      false,
+      `${label} coupon ${c.id} must NOT use 3rd-party/placeholder sourceLabel "${c.sourceLabel}"`
+    );
+    assert.ok(
+      typeof c.affiliateUrl === "string" && c.affiliateUrl.startsWith("https://"),
+      `${label} coupon ${c.id} must link to an https:// official URL`
+    );
+    assert.equal(c.worksCount, 0);
+    assert.equal(c.failedCount, 0);
+  }
+}
+
+const notinoFeed = couponsFeed.coupons.find((c) => c.storeName === "Notino.hu");
+assert.ok(notinoFeed, "Notino.hu official coupon must be present");
+assert.equal(notinoFeed.code, "holiday");
+assert.equal(notinoFeed.discountLabel, "-15%");
+assert.equal(notinoFeed.minSpendHuf, 4000);
+assert.equal(notinoFeed.sourceLabel, "notino.hu");
+
+const ecipoFeed = couponsFeed.coupons.find((c) => c.storeName === "ecipo.hu");
+assert.ok(ecipoFeed, "ecipo.hu official coupon must be present");
+assert.equal(ecipoFeed.code, "MYAPP");
+assert.equal(ecipoFeed.minSpendHuf, 33000);
+assert.equal(ecipoFeed.sourceLabel, "ecipo.hu");
+
+const foodoraNewFeed = couponsFeed.coupons.find((c) => c.code === "NEW4000");
+assert.ok(foodoraNewFeed, "foodora NEW4000 official coupon must be present");
+assert.equal(foodoraNewFeed.minSpendHuf, 0);
+assert.equal(foodoraNewFeed.sourceLabel, "foodora.hu");
+
+// Rotating an ID to a new code must reset old votes instead of leaking downvotes
+const prevDeadCode = {
+  ...notinoFeed,
+  code: "spring",
+  worksCount: 0,
+  failedCount: 5,
+  status: "warning",
+};
+const mergedFreshCode = mergeRemoteCouponWithLocalVotes(notinoFeed, prevDeadCode);
+assert.equal(mergedFreshCode.worksCount, 0);
+assert.equal(mergedFreshCode.failedCount, 0);
+assert.equal(mergedFreshCode.status, "verified");
+
+// Keeping the same code preserves local votes
+const prevSameCode = {
+  ...notinoFeed,
+  worksCount: 2,
+  failedCount: 0,
+};
+const mergedSameCode = mergeRemoteCouponWithLocalVotes(notinoFeed, prevSameCode);
+assert.equal(mergedSameCode.worksCount, 2);
+assert.equal(mergedSameCode.failedCount, 0);
 
 // === v2.15 regressions: tester-gift Tetris feature flags + Kupongo Tetris engine ===
 const {
@@ -852,5 +979,5 @@ assert.ok(quadGold.label.includes("B2B KUPONGO!"));
 assert.equal(formatTetrisFt(12500), "12 500\u00A0Ft");
 
 process.stdout.write(
-  "Targeted checks passed: 45 m re-arm, GPS jitter latch, strict card matching, Alma+ & word-boundary checks, expired coupon guard, remote chain rules feed, honest zero-vote badges, OSM-empty fallback, 60 s dwell guard, wallet backup round-trip, dormant Tetris feature flag & Tetris engine.\n"
+  "Targeted checks passed: 45 m re-arm, GPS jitter latch, strict card matching, Alma+ & word-boundary checks, expired coupon guard, remote chain rules feed, honest zero-vote badges, 100% official-only online coupons, OSM-empty fallback, 60 s dwell guard, wallet backup round-trip, tester-gift Tetris feature flag & Tetris engine.\n"
 );

@@ -47,6 +47,7 @@ import {
 } from "./src/services/appRedirectService";
 import {
   createUserSubmittedCoupon,
+  evaluateCouponStatus,
   loadCustomCoupons,
   loadRadarSettings,
   loadSavedCouponIds,
@@ -180,8 +181,10 @@ export default function App() {
   const [watchPreviewStoreId, setWatchPreviewStoreId] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
 
-  const [onlineCoupons, setOnlineCoupons] = useState<OnlineCoupon[]>(
-    VERIFIED_ONLINE_COUPONS
+  const [onlineCoupons, setOnlineCoupons] = useState<OnlineCoupon[]>(() =>
+    VERIFIED_ONLINE_COUPONS.map(evaluateCouponStatus).filter(
+      (c) => c.status === "verified"
+    )
   );
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -336,10 +339,13 @@ export default function App() {
         }
       }
 
+      const activeBundledOnline = VERIFIED_ONLINE_COUPONS.map(
+        evaluateCouponStatus
+      ).filter((c) => c.status === "verified");
       const initialOnline =
         loadedCustom.length > 0
-          ? [...loadedCustom, ...VERIFIED_ONLINE_COUPONS]
-          : VERIFIED_ONLINE_COUPONS;
+          ? [...loadedCustom, ...activeBundledOnline]
+          : activeBundledOnline;
       if (loadedCustom.length > 0) {
         setOnlineCoupons(initialOnline);
       }

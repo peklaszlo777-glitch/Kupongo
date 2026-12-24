@@ -85,7 +85,7 @@ export const OnlineScreen: React.FC<OnlineScreenProps> = ({
           <Text style={styles.eyebrow}>ONLINE AJÁNLATOK</Text>
           <Text style={styles.title}>Online kuponok</Text>
           <Text style={[styles.subtitle, KUPONGO_THEME.typography.tabular]}>
-            {formatRelativeMinutes(lastSyncIso)} · {coupons.length} ellenőrzött kód
+            {formatRelativeMinutes(lastSyncIso)} · {coupons.length} hivatalos kód
           </Text>
         </View>
 
@@ -174,7 +174,11 @@ export const OnlineScreen: React.FC<OnlineScreenProps> = ({
       {filtered.length === 0 ? (
         <View style={styles.emptyBox}>
           <AppIcon name="search" size={22} color={KUPONGO_THEME.colors.textMuted} />
-          <Text style={styles.emptyText}>Nincs találat a megadott szűrőkre.</Text>
+          <Text style={styles.emptyText}>
+            {!search.trim() && !onlyTrusted90 && selectedCat !== "Mind"
+              ? "Ebben a kategóriában jelenleg nincs aktív, hivatalos webáruház-oldalon igazolt kuponkód."
+              : "Nincs találat a megadott szűrőkre."}
+          </Text>
         </View>
       ) : (
         filtered.map((c) => (
@@ -330,5 +334,6 @@ const styles = StyleSheet.create({
   emptyText: {
     color: KUPONGO_THEME.colors.textDusk,
     ...KUPONGO_THEME.typography.subhead,
+    textAlign: "center",
   },
 });

@@ -165,7 +165,7 @@ export const HUNGARIAN_STORES: RetailStore[] = [
         expiresLabel: "2026.12.31.",
         verifiedLabel: "Hivatalos app",
         barcodeDigits: "",
-        note: "Szaküzletben az appban előre rögzített rendelés/AlzaPlus+ QR érvényes (ALZANAPOK webkód az Online fülön).",
+        note: "Szaküzletben az appban előre rögzített rendelés és az AlzaPlus+ QR-kedvezmények érvényesek.",
       },
     ],
   },
