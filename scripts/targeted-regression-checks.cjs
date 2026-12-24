@@ -769,6 +769,88 @@ assert.equal(
   "Ellenőrzött · 75% (4)"
 );
 
+// === v2.15 regressions: tester-gift Tetris feature flags + Kupongo Tetris engine ===
+const {
+  DEFAULT_FEATURE_FLAGS,
+  parseFeatureFlags,
+  isTetrisAvailable,
+} = loadTsWithLocalStubs("src/services/featureFlagsService.ts");
+
+assert.equal(DEFAULT_FEATURE_FLAGS.tetrisEnabled, true);
+assert.equal(parseFeatureFlags(null).tetrisEnabled, true);
+assert.equal(parseFeatureFlags({ features: { tetrisEnabled: false } }).tetrisEnabled, false);
+assert.equal(parseFeatureFlags({ features: { tetrisEnabled: true } }).tetrisEnabled, true);
+assert.equal(isTetrisAvailable({ tetrisEnabled: false }, false), false);
+assert.equal(isTetrisAvailable({ tetrisEnabled: false }, true), true);
+assert.equal(isTetrisAvailable({ tetrisEnabled: true }, false), true);
+
+const appConfigRaw = fs.readFileSync(
+  path.resolve(__dirname, "..", "public/app-config.json"),
+  "utf8"
+);
+const appConfig = JSON.parse(appConfigRaw);
+assert.equal(
+  parseFeatureFlags(appConfig).tetrisEnabled,
+  true,
+  "public/app-config.json must ship with tetrisEnabled: true as a gift for testers"
+);
+
+const {
+  createEmptyGrid,
+  createShuffledBag,
+  makePiece,
+  pieceHasGoldCell,
+  collides,
+  getGhostY,
+  tryRotateWithKicks,
+  detectTSpin,
+  computeClearReward,
+  formatTetrisFt,
+  TETRIS_ROWS,
+} = loadPureTypeScript("src/services/tetrisEngine.ts");
+
+const bag = createShuffledBag();
+assert.equal(bag.length, 7);
+assert.equal(new Set(bag).size, 7);
+
+const goldT = makePiece("T", true);
+assert.equal(pieceHasGoldCell(goldT), true);
+assert.equal(pieceHasGoldCell(makePiece("T", false)), false);
+
+const emptyGrid = createEmptyGrid();
+const ghostBottom = getGhostY(emptyGrid, goldT);
+assert.equal(ghostBottom, TETRIS_ROWS - 2);
+assert.equal(collides(emptyGrid, goldT, 0, ghostBottom + 1), true);
+
+// Wall kick near left wall
+const wallI = { ...makePiece("I", false), x: -1, y: 5 };
+const rotatedI = tryRotateWithKicks(emptyGrid, wallI, 1);
+assert.ok(rotatedI !== null, "I piece should wall-kick cleanly inside board");
+
+// T-Spin detection when 3 of 4 diagonal corners are occupied
+const tSpinGrid = createEmptyGrid();
+const tPiece = { ...makePiece("T", false), x: 3, y: 15 };
+tSpinGrid[15][3] = { color: "#fff", hi: "#fff", lo: "#000", gold: false };
+tSpinGrid[15][5] = { color: "#fff", hi: "#fff", lo: "#000", gold: false };
+tSpinGrid[17][3] = { color: "#fff", hi: "#fff", lo: "#000", gold: false };
+assert.equal(detectTSpin(tSpinGrid, tPiece, true), true);
+assert.equal(detectTSpin(tSpinGrid, tPiece, false), false);
+
+// Reward scoring: 4-line B2B KUPONGO! + gold % coupon bonus
+const quadGold = computeClearReward({
+  linesCleared: 4,
+  level: 2,
+  combo: 2,
+  goldCleared: 1,
+  tSpin: false,
+  wasB2B: true,
+  isPerfectClear: false,
+});
+assert.equal(quadGold.totalGain, 8000 * 2 * 1.5 + 600 + 2500);
+assert.equal(quadGold.b2bApplied, true);
+assert.ok(quadGold.label.includes("B2B KUPONGO!"));
+assert.equal(formatTetrisFt(12500), "12 500\u00A0Ft");
+
 process.stdout.write(
-  "Targeted checks passed: 45 m re-arm, GPS jitter latch, strict card matching, Alma+ & word-boundary checks, expired coupon guard, remote chain rules feed, honest zero-vote badges, OSM-empty fallback, 60 s dwell guard, wallet backup round-trip.\n"
+  "Targeted checks passed: 45 m re-arm, GPS jitter latch, strict card matching, Alma+ & word-boundary checks, expired coupon guard, remote chain rules feed, honest zero-vote badges, OSM-empty fallback, 60 s dwell guard, wallet backup round-trip, dormant Tetris feature flag & Tetris engine.\n"
 );

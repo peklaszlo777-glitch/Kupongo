@@ -49,7 +49,13 @@ export type AppIconName =
   | "tag"
   | "lock"
   | "phone"
-  | "clock";
+  | "clock"
+  | "game"
+  | "pause"
+  | "play"
+  | "chevron-left"
+  | "volume-on"
+  | "volume-off";
 
 interface AppIconProps {
   name: AppIconName;
@@ -91,6 +97,7 @@ const IONICON_MAP: Record<
   brightness: "sunny-outline",
   bell: "notifications-outline",
   "chevron-right": "chevron-forward",
+  "chevron-left": "chevron-back",
   "chevron-down": "chevron-down",
   "chevron-up": "chevron-up",
   search: "search-outline",
@@ -106,6 +113,11 @@ const IONICON_MAP: Record<
   lock: "lock-closed-outline",
   phone: "phone-portrait-outline",
   clock: "time-outline",
+  game: "game-controller-outline",
+  pause: "pause",
+  play: "play",
+  "volume-on": "volume-medium-outline",
+  "volume-off": "volume-mute-outline",
 };
 
 export const AppIcon: React.FC<AppIconProps> = ({

@@ -20,6 +20,7 @@ import {
   hapticSuccess,
   hapticWarning,
 } from "../services/hapticsService";
+import { formatTetrisFt } from "../services/tetrisEngine";
 import type {
   WalletBackupExportResult,
   WalletBackupImportResult,
@@ -51,6 +52,11 @@ interface ProfileScreenProps {
   settings: RadarSettings;
   loyaltyCardCount: number;
   firstLoyaltyCard?: LoyaltyCard | null;
+  tetrisAvailable?: boolean;
+  tetrisRemoteEnabled?: boolean;
+  tetrisBestScore?: number;
+  onOpenTetris?: () => void;
+  onToggleLocalTetrisPreview?: () => Promise<boolean> | boolean;
   onUpdateSettings: (next: RadarSettings) => void;
   onOpenOnboarding: () => void;
   onClearCooldowns: () => void;
@@ -121,6 +127,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   settings,
   loyaltyCardCount,
   firstLoyaltyCard = null,
+  tetrisAvailable = false,
+  tetrisRemoteEnabled = false,
+  tetrisBestScore = 0,
+  onOpenTetris,
+  onToggleLocalTetrisPreview,
   onUpdateSettings,
   onOpenOnboarding,
   onClearCooldowns,
@@ -146,6 +157,25 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   >("Nem jelzett");
   const [feedbackNote, setFeedbackNote] = useState("");
   const [feedbackStatus, setFeedbackStatus] = useState<string>("");
+  const [versionTapCount, setVersionTapCount] = useState(0);
+  const [previewNotice, setPreviewNotice] = useState("");
+
+  const handleVersionFooterTap = async () => {
+    if (!onToggleLocalTetrisPreview) return;
+    const nextCount = versionTapCount + 1;
+    if (nextCount < 5) {
+      setVersionTapCount(nextCount);
+      return;
+    }
+    setVersionTapCount(0);
+    const enabled = await onToggleLocalTetrisPreview();
+    hapticSuccess();
+    setPreviewNotice(
+      enabled
+        ? "Kupongo Tetris helyi előnézet bekapcsolva (fent elérhető)."
+        : "Kupongo Tetris helyi előnézet kikapcsolva."
+    );
+  };
 
   const update = (patch: Partial<RadarSettings>) =>
     onUpdateSettings({ ...settings, ...patch });
@@ -294,6 +324,49 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </Text>
         </View>
       </View>
+
+      {/* Ajándék minijáték a tesztelőknek (távoli app-config.json-ból bármikor szabályozható) */}
+      {tetrisAvailable && onOpenTetris ? (
+        <View style={styles.groupBlock}>
+          <Text style={styles.groupHeader}>Ajándék a tesztelőknek</Text>
+          <View style={styles.groupedPanel}>
+            <PressableScale
+              haptic="light"
+              scaleTo={0.99}
+              onPress={onOpenTetris}
+              contentStyle={styles.actionRow}
+            >
+              <View style={[styles.actionIcon, styles.iconBgTurquoise]}>
+                <AppIcon
+                  name="game"
+                  size={17}
+                  color={KUPONGO_THEME.colors.turquoise}
+                />
+              </View>
+              <View style={styles.actionText}>
+                <View style={styles.tetrisTitleRow}>
+                  <Text style={styles.actionTitle}>Kupongo Tetris</Text>
+                  <View style={styles.previewBadge}>
+                    <Text style={styles.previewBadgeText}>
+                      {tetrisRemoteEnabled ? "AJÁNDÉK" : "ELŐNÉZET"}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={styles.actionDescription}>
+                  {tetrisBestScore > 0
+                    ? `Rekord: ${formatTetrisFt(tetrisBestScore)} · Köszönjük, hogy tesztelsz!`
+                    : "Köszönjük, hogy tesztelsz! · Reklámmentes 10×20-as minijáték"}
+                </Text>
+              </View>
+              <AppIcon
+                name="chevron-right"
+                size={17}
+                color={KUPONGO_THEME.colors.textMuted}
+              />
+            </PressableScale>
+          </View>
+        </View>
+      ) : null}
 
       {/* 1. Csoport: Biztonsági mentés és visszaállítás */}
       <View style={styles.groupBlock}>
@@ -814,6 +887,20 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           A hűségkártya képek, mentett kuponok és beállítások kizárólag ezen a készüléken tárolódnak. A GPS-adatot csak a közeli üzletek megjelenítéséhez és az érkezési értesítéshez használja az app.
         </Text>
       </View>
+
+      {/* Diszkrét verzió lábléc (5 koppintással helyi Tetris előnézet a teszt időszaka alatt) */}
+      <View style={styles.versionFooter}>
+        <PressableScale
+          scaleTo={0.98}
+          onPress={handleVersionFooterTap}
+          hitSlop={8}
+        >
+          <Text style={styles.versionFooterText}>Kupongo v1.0.2</Text>
+        </PressableScale>
+        {previewNotice ? (
+          <Text style={styles.previewNoticeText}>{previewNotice}</Text>
+        ) : null}
+      </View>
     </ScrollView>
   );
 };
@@ -1109,5 +1196,39 @@ const styles = StyleSheet.create({
     ...KUPONGO_THEME.typography.footnote,
     color: KUPONGO_THEME.colors.textMuted,
     textDecorationLine: "underline",
+  },
+  tetrisTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  previewBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: KUPONGO_THEME.colors.warningBg,
+    borderWidth: 1,
+    borderColor: KUPONGO_THEME.colors.borderGold,
+  },
+  previewBadgeText: {
+    color: KUPONGO_THEME.colors.gold,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+  },
+  versionFooter: {
+    alignItems: "center",
+    paddingTop: 4,
+    gap: 6,
+  },
+  versionFooterText: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.textMuted,
+    opacity: 0.72,
+  },
+  previewNoticeText: {
+    ...KUPONGO_THEME.typography.footnote,
+    color: KUPONGO_THEME.colors.turquoise,
+    textAlign: "center",
   },
 });

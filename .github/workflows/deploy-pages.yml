@@ -47,6 +47,7 @@ jobs:
         run: |
           python3 scripts/update_coupons_feed.py --out dist/coupons-feed.json
           cp -f public/chain-rules-feed.json dist/chain-rules-feed.json
+          cp -f public/app-config.json dist/app-config.json
 
       - name: Prepare GitHub Pages output & installable Android PWA
         run: |

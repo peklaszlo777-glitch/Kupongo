@@ -66,7 +66,7 @@ def write_manifest(dist_dir: Path, base_url: str) -> None:
 def write_service_worker(dist_dir: Path, base_url: str) -> None:
     prefix = base_url.rstrip("/")
     scope = f"{prefix}/" if prefix else "/"
-    sw_js = f"""const CACHE_NAME = "kupongo-shell-v212";
+    sw_js = f"""const CACHE_NAME = "kupongo-shell-v215";
 
 self.addEventListener("install", (event) => {{
   self.skipWaiting();
@@ -85,7 +85,11 @@ self.addEventListener("fetch", (event) => {{
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || !url.pathname.startsWith("{scope}")) return;
-  if (url.pathname.endsWith("coupons-feed.json") || url.pathname.endsWith("chain-rules-feed.json")) return;
+  if (
+    url.pathname.endsWith("coupons-feed.json") ||
+    url.pathname.endsWith("chain-rules-feed.json") ||
+    url.pathname.endsWith("app-config.json")
+  ) return;
 
   event.respondWith(
     fetch(req)

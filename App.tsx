@@ -21,6 +21,7 @@ import { AppErrorBoundary } from "./src/components/AppErrorBoundary";
 import { AppIcon } from "./src/components/AppIcon";
 import { LiquidGlassView, PressableScale } from "./src/components/AppleUI";
 import { CardUploadModal } from "./src/components/CardUploadModal";
+import { KupongoTetrisModal } from "./src/components/KupongoTetrisModal";
 import { LoyaltyCardModal } from "./src/components/LoyaltyCardModal";
 import { PermissionOnboardingModal } from "./src/components/PermissionOnboardingModal";
 import { StoreDetailModal } from "./src/components/StoreDetailModal";
@@ -55,6 +56,15 @@ import {
   saveSavedCouponIds,
   voteOnCoupon,
 } from "./src/services/couponService";
+import {
+  DEFAULT_FEATURE_FLAGS,
+  isTetrisAvailable,
+  KupongoFeatureFlags,
+  loadCachedFeatureFlags,
+  loadLocalTetrisPreview,
+  refreshFeatureFlags,
+  saveLocalTetrisPreview,
+} from "./src/services/featureFlagsService";
 import {
   buildGeofenceAlertForStore,
   canAlertStore,
@@ -93,6 +103,7 @@ import {
   fetchRealNearbyStores,
   refreshChainCouponRules,
 } from "./src/services/nearbyOsmService";
+import { TETRIS_BEST_KEY } from "./src/services/tetrisEngine";
 import { deleteStoredLoyaltyImage } from "./src/services/loyaltyImageStorage";
 import {
   exportWalletBackupToFile,
@@ -189,6 +200,12 @@ export default function App() {
   } | null>(null);
   const [boostBrightnessOnCardOpen, setBoostBrightnessOnCardOpen] = useState(false);
   const [savingsStats, setSavingsStats] = useState<SavingsStats>(DEFAULT_SAVINGS_STATS);
+  const [featureFlags, setFeatureFlags] = useState<KupongoFeatureFlags>(
+    DEFAULT_FEATURE_FLAGS
+  );
+  const [localTetrisPreview, setLocalTetrisPreview] = useState(false);
+  const [showTetrisModal, setShowTetrisModal] = useState(false);
+  const [tetrisBestScore, setTetrisBestScore] = useState(0);
 
   const lastCheckedZoneRef = useRef<string | null>(null);
   const locationSubRef = useRef<Location.LocationSubscription | null>(null);
@@ -259,6 +276,9 @@ export default function App() {
         loadedStats,
         loadedCooldowns,
         onboardingDone,
+        cachedFlags,
+        savedLocalPreview,
+        savedTetrisBestRaw,
       ] = await Promise.all([
         loadRadarSettings(),
         loadSavedCouponIds(),
@@ -267,6 +287,9 @@ export default function App() {
         loadSavingsStats(),
         loadAlertCooldowns(),
         loadOnboardingDone(),
+        loadCachedFeatureFlags(),
+        loadLocalTetrisPreview(),
+        AsyncStorage.getItem(TETRIS_BEST_KEY).catch(() => null),
       ]);
 
       setSettings(loadedSettings);
@@ -275,6 +298,9 @@ export default function App() {
       setLoyaltyCardsLoaded(true);
       setSavingsStats(loadedStats);
       setAlertCooldowns(loadedCooldowns);
+      setFeatureFlags(cachedFlags);
+      setLocalTetrisPreview(savedLocalPreview);
+      setTetrisBestScore(Number(savedTetrisBestRaw || 0) || 0);
 
       if (!onboardingDone && !androidWatchInfo.isWatch && !isSmallWatchScreen) {
         setShowOnboarding(true);
@@ -318,8 +344,11 @@ export default function App() {
         setOnlineCoupons(initialOnline);
       }
 
-      // Háttérben frissíti a távoli bolti hűségprogram/kupon szabályokat (2026 dec. 31. utáni Build-mentes frissítéshez).
+      // Háttérben frissíti a távoli bolti hűségprogram/kupon szabályokat és feature kapcsolókat.
       refreshChainCouponRules().catch(() => {});
+      refreshFeatureFlags()
+        .then((nextFlags) => setFeatureFlags(nextFlags))
+        .catch(() => {});
 
       if (loadedSettings.apiBaseUrl) {
         const apiOnline = await fetchOnlineCouponsFromApi(loadedSettings.apiBaseUrl);
@@ -352,6 +381,9 @@ export default function App() {
       if (!cameToForeground) return;
 
       refreshChainCouponRules().catch(() => {});
+      refreshFeatureFlags()
+        .then((nextFlags) => setFeatureFlags(nextFlags))
+        .catch(() => {});
       (async () => {
         try {
           const fg = await Location.getForegroundPermissionsAsync();
@@ -394,6 +426,10 @@ export default function App() {
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (showTetrisModal) {
+        setShowTetrisModal(false);
+        return true;
+      }
       if (selectedLoyaltyCard) {
         setSelectedLoyaltyCard(null);
         setBoostBrightnessOnCardOpen(false);
@@ -427,6 +463,7 @@ export default function App() {
     });
     return () => sub.remove();
   }, [
+    showTetrisModal,
     selectedLoyaltyCard,
     cardEditorRequest,
     watchPreviewStoreId,
@@ -1344,6 +1381,8 @@ export default function App() {
         "kupongo.onboarding.done.v1",
         "kupongo.saved.online.ids.v1",
         "kupongo.custom.online.coupons.v1",
+        "kupongo.tetris.local_preview.v1",
+        TETRIS_BEST_KEY,
       ]);
     } catch {
       // ignore storage clear error
@@ -1365,6 +1404,9 @@ export default function App() {
     setAlertCooldowns({});
     setCooldownMutedMessage(null);
     setOnlineCoupons(VERIFIED_ONLINE_COUPONS);
+    setLocalTetrisPreview(false);
+    setTetrisBestScore(0);
+    setShowTetrisModal(false);
     await saveLoyaltyCards([]);
     await saveSavingsStats(emptyStats);
     await saveSavedCouponIds([]);
@@ -1593,6 +1635,16 @@ export default function App() {
                 settings={settings}
                 loyaltyCardCount={realLoyaltyCards.length}
                 firstLoyaltyCard={realLoyaltyCards[0] ?? null}
+                tetrisAvailable={isTetrisAvailable(featureFlags, localTetrisPreview)}
+                tetrisRemoteEnabled={featureFlags.tetrisEnabled}
+                tetrisBestScore={tetrisBestScore}
+                onOpenTetris={() => setShowTetrisModal(true)}
+                onToggleLocalTetrisPreview={async () => {
+                  const next = !localTetrisPreview;
+                  setLocalTetrisPreview(next);
+                  await saveLocalTetrisPreview(next);
+                  return next;
+                }}
                 onUpdateSettings={handleUpdateSettings}
                 onOpenOnboarding={() => setShowOnboarding(true)}
                 onClearCooldowns={handleClearCooldowns}
@@ -1741,6 +1793,15 @@ export default function App() {
               setManualWatchMode(true);
             }}
           />
+
+          {/* Kupongo Tetris minijáték (teszt alatt rejtett, távoli kapcsolóval aktiválható) */}
+          {showTetrisModal ? (
+            <KupongoTetrisModal
+              visible={showTetrisModal}
+              onClose={() => setShowTetrisModal(false)}
+              onBestScoreChange={setTetrisBestScore}
+            />
+          ) : null}
 
           {/* App Store & Google Play 3-lépéses engedély varázsló */}
           <PermissionOnboardingModal
